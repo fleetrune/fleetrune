@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan or rematch. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A scan writes 1.3 with --client or a known state from --wp-cli. A rematch keeps those fields and otherwise writes 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A scan writes 1.3 with --client or a known state from --wp-cli. A component scan or a Composer branch checked by hand needs 1.4. A rematch keeps the component scope, client and activation states, drops branch reviews and writes at least 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,13 +22,14 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A scan writes 1.3 with --client or a known state from --wp-cli. A rematch keeps those fields and otherwise writes 1.2.",
+      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A scan writes 1.3 with --client or a known state from --wp-cli. A component scan or a Composer branch checked by hand needs 1.4. A rematch keeps the component scope, client and activation states, drops branch reviews and writes at least 1.2.",
       "type": "string",
       "enum": [
         "1.0",
         "1.1",
         "1.2",
-        "1.3"
+        "1.3",
+        "1.4"
       ]
     },
     "scanner_version": {
@@ -63,7 +64,7 @@
       "const": true
     },
     "client": {
-      "description": "Format 1.3 only. Client name from --client. Absent when not given.",
+      "description": "Since 1.3. Client name from --client. Absent when not given.",
       "type": "string",
       "minLength": 1,
       "maxLength": 100,
@@ -229,8 +230,50 @@
   },
   "allOf": [
     {
-      "description": "Only format 1.3 allows a client name or a known plugin or theme state. Earlier formats require null for active.",
-      "if": { "properties": { "schema_version": { "const": "1.3" } } },
+      "description": "Only format 1.4 records a component repository or a manual branch check.",
+      "if": { "properties": { "schema_version": { "const": "1.4" } } },
+      "then": {
+        "anyOf": [
+          { "properties": { "wordpress": { "required": ["component"] } } },
+          { "properties": { "composer_advisories": { "type": "object", "properties": {
+            "undetermined": { "contains": { "required": ["checked_by_hand"] } }
+          } } } }
+        ]
+      },
+      "else": {
+        "properties": {
+          "wordpress": { "properties": { "component": false } },
+          "composer_advisories": { "properties": { "undetermined": { "items": { "properties": { "checked_by_hand": false } } } } }
+        }
+      }
+    },
+    {
+      "description": "A rematch drops manual branch checks.",
+      "if": { "required": ["rematched"] },
+      "then": { "properties": {
+        "composer_advisories": { "properties": { "undetermined": { "items": { "properties": { "checked_by_hand": false } } } } }
+      } }
+    },
+    {
+      "description": "A component scan has one plugin or theme, a custom layout, no core version and no release data.",
+      "if": { "properties": { "wordpress": { "required": ["component"] } } },
+      "then": {
+        "properties": {
+          "wordpress": { "properties": { "layout": { "const": "custom" }, "version": { "type": "null" } } },
+          "release_data": false,
+          "core_checksums": { "type": "null" },
+          "checks": { "prefixItems": [{ "properties": { "status": { "const": "skipped" }, "reason": { "const": "not_enabled" } } }] },
+          "plugins": { "items": { "properties": { "kind": { "const": "standard" }, "active": { "type": "null" } } } },
+          "themes": { "items": { "properties": { "active": { "type": "null" } } } }
+        },
+        "if": { "properties": { "plugins": { "type": "array" } } },
+        "then": { "properties": { "plugins": { "minItems": 1, "maxItems": 1 }, "themes": { "type": "null" } } },
+        "else": { "properties": { "themes": { "type": "array", "minItems": 1, "maxItems": 1 } } }
+      }
+    },
+    {
+      "description": "Format 1.3 or later allows a client name or a known plugin or theme state. Earlier formats require null for active.",
+      "if": { "properties": { "schema_version": { "enum": ["1.3", "1.4"] } } },
       "else": {
         "properties": {
           "client": false,
@@ -243,7 +286,7 @@
       "description": "Format 1.2 or later can name an unreadable directory. The prefix is wp-content/ for standard, web/app/ for Bedrock and empty for a custom layout.",
       "if": { "properties": { "checks": { "contains": { "required": ["reason_detail"] } } } },
       "then": {
-        "properties": { "schema_version": { "enum": ["1.2", "1.3"] } },
+        "properties": { "schema_version": { "enum": ["1.2", "1.3", "1.4"] } },
         "allOf": [
           {
             "if": { "properties": { "wordpress": { "properties": { "layout": { "const": "standard" } } } } },
@@ -264,14 +307,14 @@
       "description": "Format 1.2 or later can report an absent optional composer.lock.",
       "if": { "properties": { "checks": { "contains": { "properties": { "reason": { "const": "optional_not_found" } } } } } },
       "then": { "properties": {
-        "schema_version": { "enum": ["1.2", "1.3"] },
+        "schema_version": { "enum": ["1.2", "1.3", "1.4"] },
         "composer": { "type": "null" },
         "missing_software": { "type": "null" }
       } }
     },
     {
       "description": "Format 1.2 or later requires a writer no older than the 0.3.1 line. This allows source builds after 0.3.1. The 0.3.1 release itself supports only 1.0 and 1.1. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected_at.",
-      "if": { "properties": { "schema_version": { "enum": ["1.2", "1.3"] } } },
+      "if": { "properties": { "schema_version": { "enum": ["1.2", "1.3", "1.4"] } } },
       "then": {
         "if": { "required": ["rematched"] },
         "then": { "properties": { "matched_by": { "not": { "$ref": "#/$defs/before12" } } } },
@@ -279,11 +322,11 @@
       }
     },
     {
-      "description": "Only a rematch has matched_at, matched_by and rematched. It writes 1.2 or 1.3. A stale collection makes the result partial.",
+      "description": "Only a rematch has matched_at, matched_by and rematched. It writes 1.2 or later. A stale collection makes the result partial.",
       "if": { "required": ["rematched"] },
       "then": {
         "required": ["matched_at", "matched_by"],
-        "properties": { "schema_version": { "enum": ["1.2", "1.3"] } },
+        "properties": { "schema_version": { "enum": ["1.2", "1.3", "1.4"] } },
         "if": { "properties": { "composer": { "type": "array", "minItems": 1 } } },
         "else": { "properties": { "composer_advisories": { "type": "null" } } }
       },
@@ -305,7 +348,7 @@
       "if": { "required": ["release_data"] },
       "then": {
         "properties": {
-          "schema_version": { "enum": ["1.2", "1.3"] },
+          "schema_version": { "enum": ["1.2", "1.3", "1.4"] },
           "scanner_version": { "not": { "$ref": "#/$defs/before12" } },
           "wordpress": { "required": ["release"], "properties": { "release": { "properties": {
             "latest": { "type": "string" }, "requires_wp": { "type": "null" }, "requires_php": { "type": "null" }
@@ -366,7 +409,8 @@
             "enum": [
               "1.1",
               "1.2",
-              "1.3"
+              "1.3",
+              "1.4"
             ]
           }
         }
@@ -438,7 +482,7 @@
       "if": {
         "properties": {
           "schema_version": {
-            "enum": ["1.2", "1.3"]
+            "enum": ["1.2", "1.3", "1.4"]
           }
         }
       },
@@ -627,6 +671,7 @@
         "version"
       ],
       "properties": {
+        "component": { "type": "boolean", "const": true, "description": "Since 1.4. One plugin or theme repository." },
         "release": { "$ref": "#/$defs/coreRelease" },
         "layout": {
           "type": "string",
@@ -718,7 +763,7 @@
           ]
         },
         "active": {
-          "description": "Format 1.3 can give the state from --wp-cli. Must-use plugins are then active. Otherwise null.",
+          "description": "Format 1.3 or later can give the state from --wp-cli. Must-use plugins are then active. Otherwise null.",
           "type": ["boolean", "null"]
         }
       }
@@ -779,7 +824,7 @@
           "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
         },
         "active": {
-          "description": "Format 1.3 can give the state from --wp-cli. Otherwise null.",
+          "description": "Format 1.3 or later can give the state from --wp-cli. Otherwise null.",
           "type": ["boolean", "null"]
         }
       }
@@ -1041,6 +1086,17 @@
       }
     },
     "undeterminedPackage": {
+      "allOf": [{
+        "description": "A manual check requires a branch and complete advisory details.",
+        "if": { "required": ["checked_by_hand"] },
+        "then": {
+          "required": ["details"],
+          "properties": {
+            "installed_version": { "pattern": "^dev-.+|^[0-9]+([.][0-9]+){0,2}[.]x-dev$" },
+            "details": { "items": { "properties": { "incomplete": { "const": false } } } }
+          }
+        }
+      }],
       "description": "A Composer package that could not be compared, in one version. When both groups have it in that version, the runtime one stands for both.",
       "type": "object",
       "additionalProperties": false,
@@ -1052,6 +1108,7 @@
         "composer_group"
       ],
       "properties": {
+        "checked_by_hand": { "type": "boolean", "const": true, "description": "Since 1.4. The operator reviewed this branch for this scan." },
         "component_type": {
           "type": "string",
           "enum": [

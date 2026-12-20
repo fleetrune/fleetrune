@@ -9,6 +9,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [`scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
+  checks one theme or plugin repository and reads `composer.lock` if
+  present. Use `--slug` when the checkout has a different name.
+- [`--composer-unversioned=vendor/package`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
+  records a branch checked by hand for one scan or one site in a list.
+  The item stays in the work list and no longer makes the scan partial.
+  Component scans and branch reviews use [inventory 1.4](docs/reference/inventory-schema.md#what-14-adds).
+  The uploader still reads through 1.3.
+
 - **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
@@ -27,6 +36,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- [`accept --from-report`](docs/guides/accept-findings.md#known-exploited-vulnerabilities)
+  refuses to add a finding marked as exploited without `--accept-exploited`.
+  The flag sets the existing `accept_exploited` field.
 - The token file for `fleetrune-upload` must belong to the job user or root
   with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and

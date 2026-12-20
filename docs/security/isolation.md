@@ -38,6 +38,12 @@ A warning about stale data can include a fetch command. Run it on
 machine A. Check the directory on that machine and copy the fresh
 data back to the scanner. Keep the scanner offline.
 
+For a [theme or plugin repository](../guides/ci.md#theme-and-plugin-repositories),
+mount just its top-level header files and any `composer.lock` under
+`/site`, read-only. Use `scan --component /site --slug=sample-theme`
+with the installed slug. Keep secrets and the parent checkout unmounted.
+Mount advisory files outside `/site`. Leave the network disabled.
+
 For [plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation),
 export the list separately on a trusted host. WP-CLI can run PHP. Never
 install it or mount database credentials in the scan container. Mount

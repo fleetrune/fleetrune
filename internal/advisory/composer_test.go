@@ -575,3 +575,30 @@ func TestSeverityFromTheSameSource(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+func TestManualBranchCheck(t *testing.T) {
+	ranged := rec("GHSA-1", model.ComponentComposer, "acme/http", span("1.0", "2.0"))
+	all := rec("GHSA-2", model.ComponentComposer, "acme/http", span("", ""))
+	for _, tc := range []struct {
+		version              string
+		incomplete, reviewed bool
+	}{
+		{"dev-main", false, true},
+		{"1.x-dev", false, true},
+		{"dev-main", true, false},
+		{"dev-", false, false},
+		{"1.0.5.1.2", false, false},
+		{"2.5", true, false},
+	} {
+		ranged.Incomplete = tc.incomplete
+		inv := withPackages(pkg("acme/http", tc.version))
+		c, err := Match([]string{writeDataset(t, nil), writeComposer(t, ranged, all)}, inv, Options{Now: fetched.Add(time.Hour), ComposerUnversioned: []string{"acme/http"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs := inv.ComposerAdvisories.Undetermined
+		if len(inv.Findings) != 1 || inv.Findings[0].AdvisoryID != "GHSA-2" || len(refs) != 1 || refs[0].CheckedByHand != tc.reviewed || (c.Status == model.CheckOK) != tc.reviewed {
+			t.Errorf("%+v: check %v, findings %v, unconfirmed %v", tc, c, inv.Findings, refs)
+		}
+	}
+}

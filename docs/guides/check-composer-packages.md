@@ -57,7 +57,8 @@ VULNERABILITIES
 ```
 
 Each dataset says what it covers, so FleetRune knows which is which. Two datasets for
-the same kind of component, or a Composer dataset without `--include-composer`, stop
+the same kind of component, or a Composer dataset without `--include-composer`
+or [`--component`](../reference/cli/scan.md#component-repositories), stop
 the scan with exit code 2. Add [the exploited list](known-exploited.md#fetch-the-list-and-scan-with-it)
 to mark the findings attackers are known to use.
 
@@ -98,7 +99,7 @@ $ fleetrune scan testdata/sites/bedrock --include-composer --no-composer-dev --f
 **"Could not be checked".** A package locked to a branch, such as `dev-main`, has no
 version number to compare. When it has advisories, it is listed here, never as safe, and
 the scan is partial (exit code 1). Compare the commit in `composer.lock` with the
-advisory by hand, or lock a release.
+advisory by hand, or lock a release. On `next` you can [record the check](#check-a-branch-by-hand).
 
 **"Malicious package: remove it".** The package itself is malware. There is no version to
 update to. Remove it, and treat what it could reach (files, database, keys) as exposed.
@@ -121,6 +122,38 @@ itself was checked. The default exit code stays the same.
 among them. Then `fleet diff --fail-on` ends with 1. With
 [`--fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage),
 `scan`, `scan-all` and `fleet findings` give 6 unless a higher priority code applies.
+
+## Check a branch by hand
+
+A private package can share a name with a public one. Check the source
+and the locked commit against each unconfirmed advisory. If you have
+done that for `acme/private-toolkit`, repeat the scan with its name.
+Use the long age limit only for these sample files.
+
+```sh
+fleetrune scan testdata/sites/bedrock --include-composer \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-composer-advisories.json \
+  --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
+```
+
+The sample now exits 0. The work list says "Checked by hand" and keeps
+the advisory ID and severity. The scanner still cannot order the branch.
+[Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps the
+ranges and fixes in `composer_advisories.undetermined`.
+
+Give `--composer-unversioned=vendor/package` once per package. Names
+ignore ASCII letter case. No wildcards. In `scan-all` put it after the
+directory and a tab on that site's line in [the list](../reference/cli/scan-all.md).
+It needs a Composer dataset. It applies to `dev-` branches and numeric
+branches such as `2.x-dev`. An incomplete advisory still needs checking.
+An advisory for every version still gives a finding. Other packages,
+failures and thresholds keep their usual rules.
+
+The option records your review for this scan. It cannot verify the
+commit. Review again when the lockfile or data changes. A saved option
+on a site line repeats the decision each run. A [rematch](../reference/cli/rematch.md)
+drops it. The accepted file is for findings only.
 
 ## What is not checked
 

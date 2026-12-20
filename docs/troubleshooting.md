@@ -92,6 +92,12 @@ also works; the scan reads only the fixed WordPress paths.
 
 ## Layout errors (exit 3)
 
+In a theme or plugin repository, `scan .` looks for a site.
+Use [`scan --component .`](reference/cli/scan.md#component-repositories) on `next`.
+If that also gives 3, check for one name header in the first 8 KiB
+of `style.css` or a top-level PHP file. Give the component directory
+itself. Check `--slug` against the installed folder.
+
 FleetRune recognises two layouts automatically. If neither matches, it
 can suggest flags for [common subdirectories](reference/layouts.md).
 Check the paths before trying them.
@@ -261,6 +267,10 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 
 ## fleetrune accept
 
+If `--from-report` says the finding is known to be exploited, the
+file is unchanged. Review it before using [`--accept-exploited`](guides/accept-findings.md#known-exploited-vulnerabilities).
+Remove an existing decision before replacing it.
+
 - **No matching finding.** Copy the advisory ID from the saved inventory.
   If several components match, give both `--type` and `--slug`. For an
   inventory without a label, choose `--site` or `--all-sites`.
@@ -332,6 +342,11 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 | `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 
 ## Partial results and warnings
+
+If `dev-main` makes every scan partial, check the locked commit against
+the listed advisories. On `next`, record [one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
+with `--composer-unversioned=vendor/package`. An incomplete advisory
+or another unchecked package still counts.
 
 A partial scan normally exits 1 and still writes a valid inventory. The
 report lists partial and failed checks under `PARTIAL SCAN`. With
@@ -765,6 +780,7 @@ on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
 A client name or a known state from `--wp-cli` needs 1.3.
 Reading 1.3 needs FleetRune 0.5.0 or later.
+Component scans and branch reviews need a reader from `next` for 1.4.
 [Upgrade the reader](start/upgrade.md#from-04-to-05) before scanning again.
 
 The same options can give 1.1 one night and 1.2 the next
@@ -818,7 +834,7 @@ These exit 4.
 
 ## fleetrune validate, schema, help, version
 
-In 1.2 and 1.3, "inconsistent with format" means the named build is
+From 1.2, "inconsistent with format" means the named build is
 too old to have written the inventory. On a rematch check `matched_by`.
 "More than 24 hours after collected_at" means the file claims a scan
 with later advisory data. Check both clocks and use the original file.
@@ -917,7 +933,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
 - **"check the clocks"** next to the dataset date: the dataset's
   `fetched_at` is later than the scan time, by at most 24 hours: one of the
   clocks is wrong. Beyond 24 hours the dataset counts as stale in formats
-  1.0 and 1.1. A 1.2 or 1.3 scan refuses that fetch time (exit 2).
+  1.0 and 1.1. A scan in 1.2 or later refuses that fetch time (exit 2).
 - **"in the future by"** next to the collection date on a rematch means
   the collection clock was ahead. The difference is rounded up to whole hours.
 - **The sample dataset is stale** from 21 December 2026, 7 days after its

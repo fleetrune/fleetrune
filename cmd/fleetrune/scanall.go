@@ -34,9 +34,10 @@ import (
 
 // siteArg is one site of a scan-all run.
 type siteArg struct {
-	label string // as given, or "" for the default
-	dir   string
-	where string // "argument 2" or "line 7", for messages
+	unversioned []string
+	label       string // as given, or "" for the default
+	dir         string
+	where       string // "argument 2" or "line 7", for messages
 	// Options of this site only, from --sites-file: see siteOptions.
 	client, coreDir, contentDir, checksumsPath, wpCLIPath string
 	copyFailed                                            bool
@@ -179,6 +180,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
 	for i := range req.sites {
+		if len(req.sites[i].unversioned) > 0 && !*missing && (!composer || len(advisories) == 0) {
+			return req, false, fmt.Errorf("%s: --composer-unversioned needs --include-composer and --advisories", req.sites[i].where)
+		}
 		if req.sites[i].checksumsPath == "" {
 			req.sites[i].checksumsPath = *checksumPath
 		}
@@ -294,11 +298,18 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 
 // siteOptions sets the options of one site of --sites-file, the words after
 // LABEL<TAB>DIR<TAB>: --client=NAME, --core-dir=PATH and --content-dir=PATH as for scan, and
-// --core-checksums=FILE, --wp-cli=FILE or --copy-failed. Nothing else, and each once. Errors name the line, never content.
+// --core-checksums=FILE, --wp-cli=FILE or --copy-failed. Only --composer-unversioned may repeat. Errors name the line, never content.
 func (s *siteArg) siteOptions(text string) error {
 	seen := map[string]bool{}
 	for _, w := range strings.Fields(text) {
 		name, value, hasValue := strings.Cut(w, "=")
+		if name == "--composer-unversioned" {
+			if !advisory.ValidPackageName(value) {
+				return fmt.Errorf("%s: --composer-unversioned needs vendor/package", s.where)
+			}
+			s.unversioned = append(s.unversioned, value)
+			continue
+		}
 		if seen[name] {
 			return fmt.Errorf("%s: %s is there twice", s.where, name)
 		}
@@ -331,7 +342,7 @@ func (s *siteArg) siteOptions(text string) error {
 				s.contentDir = value
 			}
 		default:
-			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed", s.where)
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE and --copy-failed", s.where)
 		}
 	}
 	return nil
@@ -344,7 +355,7 @@ func optionAfterSpace(dir string) bool {
 	words := strings.Split(dir, " ")
 	for _, w := range words[1:] {
 		name, _, _ := strings.Cut(w, "=")
-		if name == "--client" || name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--copy-failed" {
+		if name == "--composer-unversioned" || name == "--client" || name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--copy-failed" {
 			return true
 		}
 	}
@@ -587,6 +598,7 @@ func cmdScanAll(args []string, e env) int {
 		for i, j := range jobs {
 			opts := req.opts
 			opts.Client = j.client
+			opts.ComposerUnversioned = j.unversioned
 			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
 			opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 			opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
@@ -645,6 +657,7 @@ func cmdScanAll(args []string, e env) int {
 		}
 		opts := req.opts
 		opts.Client = j.client
+		opts.ComposerUnversioned = j.unversioned
 		opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
 		opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 		opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]

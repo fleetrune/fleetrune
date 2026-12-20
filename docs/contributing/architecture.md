@@ -103,13 +103,16 @@ scanner.Run
        plugins: ReadDir(plugins) ─> ReadHead(entry, 8 KiB) ─> headers
        mu-plugins, themes likewise
        each part ─> a Check {status, reason}
-  5. composer.Scan(fs) if --include-composer
+     With --component, wordpress.ScanComponent(fs) reads one header
+     from the repository root and skips core and the other type.
+  5. composer.Scan(fs) if --include-composer or --component
   6. advisory.Match(datasets, inventory) if --advisories: one dataset after
      the other; join reports of one vulnerability; stream records,
      look each up in a (type, slug) index of the components, compare
      versions (under the deadline and a comparison budget; either exceeded
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
+     entries. Keep branch reviews on these entries for one scan only
      ─> advisories Check; bad dataset ─> exit 2
      wpcli.File.Apply if --wp-cli, after matching
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2

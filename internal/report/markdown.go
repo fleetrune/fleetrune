@@ -87,9 +87,17 @@ func (r *mdReport) header(asOf time.Time) {
 	if inv.WordPress.Version != nil {
 		wp = md(*inv.WordPress.Version)
 	}
-	r.p("- **WordPress:** %s (%s layout)\n", wp, inv.WordPress.Layout)
-	r.p("- **Plugins:** %s\n", r.countText(len(inv.Plugins), inv.Plugins == nil, model.CheckPlugins, mustUseNote(inv.Plugins)))
-	r.p("- **Themes:** %s\n", r.countText(len(inv.Themes), inv.Themes == nil, model.CheckThemes, ""))
+	if inv.WordPress.Component {
+		r.p("- **Component repository**\n")
+	} else {
+		r.p("- **WordPress:** %s (%s layout)\n", wp, inv.WordPress.Layout)
+	}
+	if inv.Plugins != nil || !inv.WordPress.Component {
+		r.p("- **Plugins:** %s\n", r.countText(len(inv.Plugins), inv.Plugins == nil, model.CheckPlugins, mustUseNote(inv.Plugins)))
+	}
+	if inv.Themes != nil || !inv.WordPress.Component {
+		r.p("- **Themes:** %s\n", r.countText(len(inv.Themes), inv.Themes == nil, model.CheckThemes, ""))
+	}
 	if inv.Composer != nil {
 		r.p("- **Composer packages:** %s\n", r.countText(len(inv.Composer), false, model.CheckComposer, ""))
 	}
@@ -244,11 +252,12 @@ func (r *mdReport) vulnerabilities() {
 		}
 	}
 	for _, a := range Datasets(inv) {
-		if len(a.Undetermined) == 0 {
+		pending := pendingChecks(a.Undetermined)
+		if len(pending) == 0 {
 			continue
 		}
-		labels := make([]string, len(a.Undetermined))
-		for i, u := range displayUndetermined(a.Undetermined) {
+		labels := make([]string, len(pending))
+		for i, u := range displayUndetermined(pending) {
 			labels[i] = md(names.undeterminedLabel(u))
 		}
 		head := "Could not be checked"
@@ -256,7 +265,7 @@ func (r *mdReport) vulnerabilities() {
 			head += " (" + FormatInt(len(labels)) + ")"
 		}
 		r.p("**%s:** %s. %s\n\n", head, strings.Join(labels, ", "), undeterminedText(a.Composer, len(labels)))
-		if lines := uncheckedLines(names, a.Undetermined); len(lines) > 0 {
+		if lines := uncheckedLines(names, pending); len(lines) > 0 {
 			for _, line := range lines {
 				r.p("- %s\n", md(line))
 			}
@@ -378,6 +387,9 @@ func mdVersion(v *string) string {
 
 func (r *mdReport) plugins() {
 	inv := r.inv
+	if inv.Plugins == nil && inv.WordPress.Component {
+		return
+	}
 	r.p("### Plugins\n\n")
 	r.skipped(model.CheckPlugins)
 	if inv.Plugins == nil {
@@ -422,6 +434,9 @@ func (r *mdReport) plugins() {
 
 func (r *mdReport) themes() {
 	inv := r.inv
+	if inv.Themes == nil && inv.WordPress.Component {
+		return
+	}
 	r.p("### Themes\n\n")
 	r.skipped(model.CheckThemes)
 	if inv.Themes == nil {

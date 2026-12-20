@@ -178,3 +178,51 @@ func TestNoComposerDev(t *testing.T) {
 		t.Errorf("scan-all inventory: %v\n%s", err, b)
 	}
 }
+
+func TestComposerCheckedByHand(t *testing.T) {
+	scanSupported(t)
+	const mark = "--composer-unversioned=acme/private-toolkit"
+	r := runCmd(append(exploitedScan, mark, "--fail-on=incomplete", "--format=json")...)
+	if r.code != 0 || !strings.Contains(r.stdout, `"checked_by_hand": true`) {
+		t.Fatal(r)
+	}
+	inv, err := report.Decode(strings.NewReader(r.stdout))
+	if err != nil || inv.SchemaVersion != "1.4" || len(inv.Findings) != 3 || len(inv.ComposerAdvisories.Undetermined) != 1 {
+		t.Fatal(err, r.stdout)
+	}
+	path := writeFile(t, "reviewed.json", r.stdout)
+	for _, args := range [][]string{append(exploitedScan, mark), {"report", path}, {"fleet", "findings", path, "--work-list"}} {
+		view := runCmd(args...)
+		if view.code != 0 || !strings.Contains(view.stdout, "Checked by hand composer acme/private-toolkit dev-main") || !strings.Contains(view.stdout, "GHSA-0000-0000-0003") {
+			t.Error(view)
+		}
+	}
+	if r := runCmd(append(exploitedScan, mark, "--fail-on=high")...); r.code != exitThreshold {
+		t.Fatal(r)
+	}
+	if r := runCmd(append(exploitedScan, "--composer-unversioned=acme/other")...); r.code != exitPartial {
+		t.Fatal(r)
+	}
+	if r := runCmd(append(exploitedScan, "--composer-unversioned=acme/*")...); r.code != exitUsage {
+		t.Fatal(r)
+	}
+	if r := runCmd("rematch", path, "--advisories="+wordpress, "--composer-advisories="+packageData, "--format=json"); r.code != exitPartial || strings.Contains(r.stdout, "checked_by_hand") || !strings.Contains(r.stdout, `"schema_version": "1.2"`) {
+		t.Fatal(r)
+	}
+}
+
+func TestComposerCheckedPerSite(t *testing.T) {
+	scanSupported(t)
+	list := writeFile(t, "sites.txt", "one\t"+sites+"/bedrock\t--composer-unversioned=acme/private-toolkit\ntwo\t"+sites+"/bedrock\n")
+	out := filepath.Join(t.TempDir(), "out")
+	r := runCmd("scan-all", "--sites-file="+list, "--out="+out, "--include-composer", "--advisories="+wordpress, "--advisories="+packageData)
+	if r.code != exitPartial {
+		t.Fatal(r)
+	}
+	for site, want := range map[string]bool{"one": true, "two": false} {
+		data, err := os.ReadFile(filepath.Join(out, site+".json"))
+		if err != nil || strings.Contains(string(data), "checked_by_hand") != want {
+			t.Fatal(site, err)
+		}
+	}
+}

@@ -49,6 +49,13 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	inv.Checks = slices.Clone(stored.Checks)
 	inv.Findings, inv.Advisories, inv.ComposerAdvisories = nil, nil, nil
 	inv.AcceptedFile, inv.KnownExploited = false, nil
+	// A branch review was for the old advisory data only.
+	if inv.SchemaVersion == model.SchemaVersionComponent && !inv.WordPress.Component {
+		inv.SchemaVersion = model.SchemaVersionAdvice
+		if inv.Client != "" || slices.ContainsFunc(inv.Plugins, func(p model.Plugin) bool { return p.Active != nil }) || slices.ContainsFunc(inv.Themes, func(t model.Theme) bool { return t.Active != nil }) {
+			inv.Extend13()
+		}
+	}
 	inv.MatchedBy = buildinfo.Version
 	inv.Rematched, inv.MatchedAt = true, now.UTC().Format(time.RFC3339Nano)
 	inv.CollectionStale = now.Sub(collected) > maxAge

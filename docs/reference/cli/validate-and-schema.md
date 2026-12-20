@@ -23,9 +23,9 @@ when a dataset was given). A directory stands for the *.json files directly in i
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
 
-This build reads inventories through 1.3. Reading 1.3 needs FleetRune 0.5.0
-or later. In 1.2 and 1.3 a numbered writer must be from the 0.3.1 line or
-later. On a rematch that is matched_by. A scan in either format cannot have
+This build reads inventories through 1.4. Reading 1.3 needs FleetRune 0.5.0
+or later. From 1.2 a numbered writer must be from the 0.3.1 line or
+later. On a rematch that is matched_by. From 1.2 a scan cannot have
 advisory data fetched more than 24 hours after collected_at.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
@@ -93,7 +93,7 @@ inside the site, or that an entry matches no finding.
 Usage: fleetrune schema inventory|advisories|exploited|accepted|brief|answer
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
-  inventory    the output of fleetrune scan --format=json, versions 1.0 through 1.3
+  inventory    the output of fleetrune scan --format=json, versions 1.0 through 1.4
   advisories   a dataset written by fleetrune-advisories
   exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted

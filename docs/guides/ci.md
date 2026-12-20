@@ -12,6 +12,32 @@ vulnerability that is high, critical or [known to be exploited](known-exploited.
 We tested the scripts locally. We have not run these templates on GitHub
 or GitLab in this version. [What was tested](#what-was-tested).
 
+## Theme and plugin repositories
+
+On `next`, use [component mode](../reference/cli/scan.md#component-repositories)
+when the repository has no WordPress core. Try the sample theme first.
+The long age limit is only for the sample dates.
+
+```sh
+fleetrune scan --component testdata/components/acme-theme \
+  --advisories=testdata/advisories/sample-advisories.json \
+  --advisories=testdata/advisories/sample-composer-advisories.json \
+  --max-advisory-age=3650d --format=json > "$HOME/theme.json"
+fleetrune validate "$HOME/theme.json"
+```
+
+This finds one advisory for the theme and one for a locked package.
+No PHP or Composer install is needed. A private slug can have no public
+records. Check [your own notices](premium-and-custom-plugins.md) too.
+
+Copy [the component example](../../examples/github-actions-component.yml)
+to `.github/workflows/component.yml`. Use a private, disposable runner
+for trusted pushes only. Install a build from `next` and put fresh
+datasets on the runner outside the checkout. Change `SLUG` to the
+installed folder name. The same job works for a plugin. It fails on
+high, critical or exploited findings and gaps in coverage. It prints
+the report in the job log. Keep access private.
+
 ## Set it up
 
 Choose a template. Check the settings at the top of the file.

@@ -121,6 +121,9 @@ func (r *clientReport) manualChecks(inv *model.Inventory) {
 	for _, d := range report.Datasets(inv) {
 		for _, c := range names.ManualChecks(d.Undetermined, "", "") {
 			hasChecks = true
+			if c.CheckedByHand {
+				c.Name += " (checked by hand)"
+			}
 			t.Add(md(c.Name), md(c.ID), md(c.Severity))
 		}
 	}
@@ -140,6 +143,9 @@ func clientCoverage(inv *model.Inventory) string {
 			name      string
 			available bool
 		}{{"WordPress", inv.WordPress.Version != nil}, {"plugins", inv.Plugins != nil}, {"themes", inv.Themes != nil}} {
+			if inv.WordPress.Component && !part.available {
+				continue
+			}
 			if part.available {
 				areas = append(areas, part.name)
 			} else {

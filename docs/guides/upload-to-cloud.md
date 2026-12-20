@@ -393,7 +393,8 @@ When nothing was compared, it says why, such as
 
 FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
 The uploader reads original scans through [1.3](../reference/inventory-schema.md#what-13-adds).
-Use the same scan for local reports and upload.
+Component scans and branch reviews need [1.4](../reference/inventory-schema.md#what-14-adds).
+Keep those reports local. The uploader refuses them.
 
 A client name or a known state from [a saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
 gives 1.3. The uploader removes `client` and sets every plugin and theme's

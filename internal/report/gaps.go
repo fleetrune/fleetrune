@@ -72,7 +72,7 @@ func advisoryGaps(inv *model.Inventory, c model.Check) []Gap {
 	if len(StaleDatasets(inv)) > 0 {
 		explained++
 	}
-	if len(out) > 0 || inv.Advisories != nil && (inv.Plugins == nil || inv.Themes == nil) || inv.ComposerAdvisories != nil && composerFailed(inv) {
+	if len(out) > 0 || inv.Advisories != nil && !inv.WordPress.Component && (inv.Plugins == nil || inv.Themes == nil) || inv.ComposerAdvisories != nil && composerFailed(inv) {
 		explained++
 	} else if deref(c.Reason) == model.ReasonUndetermined {
 		add(model.ReasonUndetermined) // nothing in the inventory says why

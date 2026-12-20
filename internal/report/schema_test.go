@@ -787,3 +787,49 @@ func TestActivationSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestComponentAndReviewSchema(t *testing.T) {
+	root := loadSchema(t)
+	component := emptySite()
+	component.ScannerVersion = "0.5.0-dev"
+	component.WordPress = model.WordPress{Layout: model.LayoutCustom, Component: true}
+	component.Plugins = nil
+	component.Themes = []model.Theme{theme("sample", "1.2")}
+	component.Checks = checks(model.CheckCore, "skipped:not_enabled", model.CheckPlugins, "skipped:not_enabled", model.CheckThemes, "ok", model.CheckComposer, "skipped:optional_not_found", model.CheckAdvisories, "ok")
+	component.Extend12()
+	component.SchemaVersion = "1.4"
+	review := composerSite()
+	review.ScannerVersion = "0.5.0-dev"
+	review.Extend12()
+	review.SchemaVersion = "1.4"
+	r := &review.ComposerAdvisories.Undetermined[0]
+	r.CheckedByHand = true
+	r.Details = []model.UncheckedAdvisory{{AdvisoryID: "test", Severity: "high", Affected: []model.AffectedRange{}, AffectedVersions: []string{"1.0"}, FixedVersions: []string{}}}
+	for _, inv := range []*model.Inventory{component, review} {
+		doc := string(render(t, inv, FormatJSON, Options{}))
+		field := "component"
+		if inv == review {
+			field = "checked_by_hand"
+		}
+		for name, doc := range map[string]string{
+			"valid":   doc,
+			"earlier": strings.Replace(doc, `"schema_version": "1.4"`, `"schema_version": "1.3"`, 1),
+			"false":   strings.Replace(doc, `"`+field+`": true`, `"`+field+`": false`, 1),
+		} {
+			_, err := Decode(strings.NewReader(doc))
+			schemaErr := schemaValidate(t, root, []byte(doc))
+			if (err == nil) != (name == "valid") || (schemaErr == nil) != (name == "valid") {
+				t.Errorf("%s %s: Decode %v, schema %v", field, name, err, schemaErr)
+			}
+		}
+	}
+	component.WordPress.Version = ptr("6.0")
+	r.InstalledVersion = ptr("1.0")
+	review.Composer[0].Version = "1.0"
+	for _, inv := range []*model.Inventory{component, review} {
+		b, err := json.Marshal(inv)
+		if err != nil || Validate(inv) == nil || schemaValidate(t, root, b) == nil {
+			t.Errorf("accepted inconsistent 1.4 data: %v", err)
+		}
+	}
+}

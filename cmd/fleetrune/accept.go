@@ -37,6 +37,7 @@ func cmdAccept(args []string, e env) int {
 	value("by", &by)
 	list := fs.Bool("list", false, "")
 	all := fs.Bool("all-sites", false, "")
+	fs.BoolVar(&change.AcceptExploited, "accept-exploited", false, "")
 	fs.BoolVar(&change.Remove, "remove", false, "")
 	usage := func(msg string) int { return usageErr(e, msg, "accept") }
 	pos, err := parseArgs(fs, args)
@@ -75,6 +76,8 @@ func cmdAccept(args []string, e env) int {
 		return usage("use one of --site and --all-sites")
 	case (change.ComponentType == "") != (change.Slug == ""):
 		return usage("give --type and --slug together")
+	case change.Remove && change.AcceptExploited:
+		return usage("leave out --accept-exploited with --remove")
 	case change.Remove && (change.Reason != "" || change.Expires != "" || by != ""):
 		return usage("leave out --reason, --expires and --by with --remove")
 	case !change.Remove && (!report.ValidReason(change.Reason) || change.Expires == ""):

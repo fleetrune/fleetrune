@@ -13,7 +13,8 @@
 # Format 1.2 after a rematch, with update advice, with core checksums, with both, with
 # --no-composer-dev, and with --no-composer-dev and core checksums together,
 # and what fleetrune-upload sends of them. Format 1.3 with a client,
-# activation or both, and the 1.2 reports sent to Cloud.
+# activation or both, and the 1.2 reports sent to Cloud. Format 1.4 with
+# a plugin, a theme or a Composer branch checked by hand.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -112,6 +113,9 @@ done
 sed 's/cache-control/unused-plugin/g' "$ds" >"$work/known.json"
 scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --accepted="$work/accepted/scan.json"
 
+scan theme 0 --component testdata/components/acme-theme --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d
+scan plugin 0 --component testdata/components/forms --slug=acme-forms
+scan reviewed 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
 scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
 scan grouped 1 testdata/sites/standard --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
 "$work/fleetrune" rematch "$work/docs/grouped.json" --advisories="$ds" --format=json >"$work/docs/grouped-rematch.json" || [[ $? == 1 ]]
@@ -289,6 +293,17 @@ for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7], sys.
         bad += bool(errs)
 
 inv, adv, acc, kev = (validators[sys.argv[i]] for i in (1, 3, 5, 7))
+for name in ("theme", "plugin", "reviewed"):
+    result = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
+    if result["schema_version"] != "1.4" or result["status"] != "complete":
+        sys.exit("schema-check: expected a complete 1.4 scan")
+    control(inv, name + " in 1.3", result, lambda d: d.update(schema_version="1.3"))
+    if name == "reviewed":
+        control(inv, "false review", result, lambda d: d["composer_advisories"]["undetermined"][0].update(checked_by_hand=False))
+        control(inv, "review of a release", result, lambda d: d["composer_advisories"]["undetermined"][0].update(installed_version="2.0"))
+    else:
+        control(inv, "component with core", result, lambda d: d["wordpress"].update(version="6.0"))
+        control(inv, "component without a header", result, lambda d: d.update(plugins=None, themes=None))
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 def detail(d):
     return d["advisories"]["undetermined"][0]["details"][0]

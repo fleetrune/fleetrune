@@ -253,6 +253,9 @@ func Validate(inv *model.Inventory) error {
 	if !slices.Contains(model.SchemaVersions, inv.SchemaVersion) {
 		return bad("schema_version", "unsupported schema version")
 	}
+	if inv.SchemaVersion == model.SchemaVersionComponent && !inv.WordPress.Component && !inv.HasBranchReview() {
+		return bad("schema_version", "format 1.4 requires a component scan or a branch checked by hand")
+	}
 	if !matchLen(reScannerVersion, inv.ScannerVersion, policy.MaxVersionLen) {
 		return bad("scanner_version", "invalid version")
 	}
@@ -334,7 +337,43 @@ func Validate(inv *model.Inventory) error {
 	if err := validateChecks(inv); err != nil {
 		return err
 	}
+	if inv.WordPress.Component {
+		if err := validateComponent(inv); err != nil {
+			return err
+		}
+	}
 	return validateReferences(inv)
+}
+
+func validateComponent(inv *model.Inventory) error {
+	const path = "wordpress.component"
+	if !model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionComponent) || inv.WordPress.Layout != model.LayoutCustom ||
+		inv.WordPress.Version != nil || inv.ReleaseData != nil || inv.ChecksumsRequested() {
+		return bad(path, "requires format 1.4, a custom layout and no core or release comparison")
+	}
+	if len(inv.Plugins)+len(inv.Themes) != 1 || (inv.Plugins == nil) == (inv.Themes == nil) {
+		return bad(path, "expected one plugin or theme and null for the other list")
+	}
+	selected := model.CheckThemes
+	if len(inv.Plugins) == 1 {
+		selected = model.CheckPlugins
+		p := inv.Plugins[0]
+		if p.Active != nil || p.Kind != model.PluginStandard || !strings.HasPrefix(p.EntryID, p.Slug+"/") || !strings.HasSuffix(p.EntryID, ".php") {
+			return bad(path, "expected one standard plugin entry without activation data")
+		}
+	} else if inv.Themes[0].Active != nil || strings.Contains(inv.Themes[0].Slug, "/") {
+		return bad(path, "expected one theme without activation data")
+	}
+	for _, c := range inv.Checks[:3] {
+		if c.ID == selected {
+			if c.Status != model.CheckOK && c.Status != model.CheckPartial {
+				return bad(path, "expected the component check to have run")
+			}
+		} else if c.Status != model.CheckSkipped || deref(c.Reason) != model.ReasonNotEnabled || len(c.Skipped) != 0 {
+			return bad(path, "expected checks outside the repository to be skipped")
+		}
+	}
+	return nil
 }
 
 // validateDevelopmentLeftOut checks composer_development_left_out: only in
@@ -391,7 +430,10 @@ func validateReferences(inv *model.Inventory) error {
 	type key struct{ typ, slug, entry string }
 	// Two components can have one key, each with a version of its own:
 	// plugins/foo.php and mu-plugins/foo.php.
-	versions := map[key][]*string{{model.ComponentCore, "wordpress", ""}: {inv.WordPress.Version}}
+	versions := map[key][]*string{}
+	if !inv.WordPress.Component {
+		versions[key{model.ComponentCore, "wordpress", ""}] = []*string{inv.WordPress.Version}
+	}
 	for i := range inv.Plugins {
 		p := &inv.Plugins[i]
 		k := key{model.ComponentPlugin, p.Slug, p.EntryID}
@@ -450,6 +492,9 @@ func validateReferences(inv *model.Inventory) error {
 	}
 	if inv.ComposerAdvisories != nil {
 		for i, r := range inv.ComposerAdvisories.Undetermined {
+			if r.CheckedByHand && (!model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionComponent) || inv.Rematched || !advisory.Reviewable(r)) {
+				return bad(fmt.Sprintf("composer_advisories.undetermined[%d].checked_by_hand", i), "requires a dev branch with advisory details in an original scan in format 1.4")
+			}
 			if !packages[pkg{r.Slug, deref(r.InstalledVersion), deref(r.ComposerGroup)}] {
 				return bad(fmt.Sprintf("composer_advisories.undetermined[%d]", i), "refers to a package that is not in the inventory with this version and group")
 			}
@@ -716,6 +761,9 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) er
 		}
 		if err := validateRef(r.ComponentType, r.Slug, r.EntryID, fmt.Sprintf("%s.undetermined[%d]", path, i)); err != nil {
 			return err
+		}
+		if !composer && r.CheckedByHand {
+			return bad(field, "a manual check requires a Composer package")
 		}
 		if (r.ComponentType == model.ComponentComposer) != composer {
 			return bad(fmt.Sprintf("%s.undetermined[%d].component_type", path, i), "this dataset does not cover it")

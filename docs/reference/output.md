@@ -200,7 +200,9 @@ wording of every reason code:
 <!-- BEGIN GENERATED: scan --list-checks -->
 
 ```text {class=flow}
-Checks, in output order (CORE and CONTENT are the detected or given directories)
+Checks, in output order (CORE and CONTENT are the detected or given directories). With --component,
+core and the other component type are skipped. Read DIR/style.css and DIR/*.php except
+wp-config.php.
 
   core        CORE/wp-includes/version.php, first 64 KiB.
               status: ok, partial, failed
@@ -214,8 +216,8 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
               8 KiB each. Shares the limits above.
               status: ok, partial, failed
 
-  composer    DIR/composer.lock, only with --include-composer; refused above 16 MiB. Shares the
-              component limit.
+  composer    DIR/composer.lock with --include-composer or --component. Refused above 16 MiB. Shares
+              the component limit.
               status: ok, partial, failed; skipped when not requested
 
   advisories  The --advisories datasets, outside DIR; each refused above 256 MiB or 500,000 records.

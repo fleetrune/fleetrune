@@ -235,11 +235,11 @@ func TestAdviceVersions(t *testing.T) {
 // this program does not know.
 func TestNewerVersion(t *testing.T) {
 	v12 := string(render(t, advisedSite(), FormatJSON, Options{}))
-	for _, v := range []string{"1.4", "1.10", "2.0"} {
+	for _, v := range []string{"1.5", "1.10", "2.0"} {
 		doc := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "`+v+`", "new_field": 1`, 1)
 		_, err := Decode(strings.NewReader(doc))
 		var ve *ValidationError
-		want := "schema_version: " + v + " is newer than this FleetRune reads (up to 1.3); update FleetRune"
+		want := "schema_version: " + v + " is newer than this FleetRune reads (up to 1.4); update FleetRune"
 		if !errors.As(err, &ve) || ve.Error() != want {
 			t.Errorf("%s: %v", v, err)
 		}

@@ -20,7 +20,9 @@ or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
 when it names an unreadable directory, when it has advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
 With `--client` or a known state from `--wp-cli`, it writes **1.3**.
-A [rematch](cli/rematch.md) keeps those fields in 1.3. Otherwise it writes 1.2.
+A [component scan or branch review](#what-14-adds) needs **1.4** on `next`.
+A [rematch](cli/rematch.md) keeps the component scope, client and activation
+states. It drops branch reviews and writes at least 1.2.
 
 1.1 has all fields of 1.0
 with the same meaning, and adds four at the top and eleven in each finding
@@ -28,7 +30,7 @@ with the same meaning, and adds four at the top and eleven in each finding
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). [1.3](#what-13-adds) keeps the fields of 1.2 and adds a
-client name and known activation states. `schemas/inventory-v1.json` covers all four.
+client name and known activation states. `schemas/inventory-v1.json` covers all five versions.
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
 is the schema shipped with 0.3.1.
@@ -68,8 +70,8 @@ Derive a [comparison key](matching.md#version-comparison) when grouping or
 ordering versions. The key is never written to an inventory.
 
 - One JSON object, UTF-8, at most 8 MiB. Every field of the version is always
-  present apart from the optional fields in [1.2](#what-12-adds) and
-  [1.3](#what-13-adds). Absent data is `null`.
+  present apart from the optional fields in [1.2](#what-12-adds),
+  [1.3](#what-13-adds) and [1.4](#what-14-adds). Absent data is `null`.
 - No additional properties anywhere. `fleetrune validate` rejects unknown
   fields.
 - `status` is `partial` if and only if at least one check is `partial` or
@@ -101,14 +103,14 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2`, `1.3` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A scan writes 1.3 with `--client` or a known state from `--wp-cli`. A rematch keeps those fields and otherwise writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2`, `1.3`, `1.4` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A scan writes 1.3 with `--client` or a known state from `--wp-cli`. A component scan or a Composer branch checked by hand needs 1.4. A rematch keeps the component scope, client and activation states, drops branch reviews and writes at least 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Since 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
 | `matched_by` | string | no | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | Since 1.2, rematch only. FleetRune build that made the latest comparison and wrote the inventory. |
 | `rematched` | boolean | no | always `true` | Since 1.2, rematch only. The site was last read at collected\_at. |
 | `collection_stale` | boolean | no | always `true` | Present and true only when the collection was older than `--max-collection-age` at matched\_at. Coverage is partial. |
-| `client` | string | no | 1 to 100 characters; excluded pattern, see the schema file; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Format 1.3 only. Client name from `--client`. Absent when not given. |
+| `client` | string | no | 1 to 100 characters; excluded pattern, see the schema file; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Since 1.3. Client name from `--client`. Absent when not given. |
 | `label` | string | yes, nullable | 1 to 100 characters; a long pattern, see the schema file | Opaque label from `--label`; null if not given. Control characters, line and paragraph separators and every format character (Unicode category Cf) are refused; the supplementary-plane ranges are written as literal code points. |
 | `status` | string | yes | one of `complete`, `partial` |  |
 | `release_data` | object | no |  |  |
@@ -127,7 +129,13 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `core_checksums` | object | no, nullable |  | Since 1.2. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
 
-Only format 1.3 allows a client name or a known plugin or theme state. Earlier formats require null for active.
+Only format 1.4 records a component repository or a manual branch check.
+
+A rematch drops manual branch checks.
+
+A component scan has one plugin or theme, a custom layout, no core version and no release data.
+
+Format 1.3 or later allows a client name or a known plugin or theme state. Earlier formats require null for active.
 
 Format 1.2 or later can name an unreadable directory. The prefix is wp-content/ for standard, web/app/ for Bedrock and empty for a custom layout.
 
@@ -135,7 +143,7 @@ Format 1.2 or later can report an absent optional composer.lock.
 
 Format 1.2 or later requires a writer no older than the 0.3.1 line. This allows source builds after 0.3.1. The 0.3.1 release itself supports only 1.0 and 1.1. On a scan, validate also checks that neither dataset was fetched more than 24 hours after collected\_at.
 
-Only a rematch has matched\_at, matched\_by and rematched. It writes 1.2 or 1.3. A stale collection makes the result partial.
+Only a rematch has matched\_at, matched\_by and rematched. It writes 1.2 or later. A stale collection makes the result partial.
 
 A stale collection requires partial coverage and a partial or failed advisory check. Only then can the reason be stale\_collection.
 
@@ -174,6 +182,7 @@ Fields of `wordpress`. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `wordpress.component` | boolean | no | always `true` | Since 1.4. One plugin or theme repository. |
 | `wordpress.release` | object | no |  |  |
 | `wordpress.layout` | string | yes | one of `standard`, `bedrock`, `custom` |  |
 | `wordpress.version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` | Parsed core version; null when unknown. |
@@ -200,7 +209,7 @@ Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 | `plugins[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].origin_hint` | string | yes | one of `unknown`, `custom_update_source` |  |
-| `plugins[].active` | boolean | yes, nullable |  | Format 1.3 can give the state from `--wp-cli`. Must-use plugins are then active. Otherwise null. |
+| `plugins[].active` | boolean | yes, nullable |  | Format 1.3 or later can give the state from `--wp-cli`. Must-use plugins are then active. Otherwise null. |
 
 When `plugins[].kind` is `must_use`, active is true or null.
 
@@ -229,7 +238,7 @@ Fields of `themes[]`. One theme directory with a style.css header. No other fiel
 | `themes[].parent` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Template header: identifier or \<group\>/\<theme\>. |
 | `themes[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
-| `themes[].active` | boolean | yes, nullable |  | Format 1.3 can give the state from `--wp-cli`. Otherwise null. |
+| `themes[].active` | boolean | yes, nullable |  | Format 1.3 or later can give the state from `--wp-cli`. Otherwise null. |
 
 Fields of `themes[].release`. No other fields are allowed.
 
@@ -329,12 +338,15 @@ Fields of `composer_advisories.undetermined[]`. A Composer package that could no
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `composer_advisories.undetermined[].checked_by_hand` | boolean | no | always `true` | Since 1.4. The operator reviewed this branch for this scan. |
 | `composer_advisories.undetermined[].component_type` | string | yes | one of `composer` |  |
 | `composer_advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
 | `composer_advisories.undetermined[].entry_id` | null | yes, nullable |  |  |
 | `composer_advisories.undetermined[].installed_version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar, or a branch version such as dev-main. |
 | `composer_advisories.undetermined[].composer_group` | string | yes | one of `runtime`, `development` |  |
 | `composer_advisories.undetermined[].details` | array of object | no | 1 to 20000 items | Since 1.2. Records to check by hand, in dataset order. |
+
+A manual check requires a branch and complete advisory details.
 
 Fields of `composer_advisories.undetermined[].details[]`. No other fields are allowed.
 
@@ -629,7 +641,7 @@ When `data/osv-packagist.json` is present, `check-sites.sh` and `nightly.sh`
 check Composer automatically. They write at least 1.2 for every site
 without `composer.lock`. FleetRune through 0.3.1 cannot read those files.
 
-[`rematch`](cli/rematch.md) writes 1.2 for inputs through 1.2 and keeps 1.3.
+[`rematch`](cli/rematch.md) writes 1.2 for inputs through 1.2 and keeps 1.3. See [1.4](#what-14-adds) for newer inputs.
 Only a rematch has the following fields. A scan leaves them out.
 
 - `rematched` is true and `matched_at` is the UTC time of the comparison.
@@ -655,7 +667,8 @@ only 1.0 and 1.1. Check
 `scanner_version` on a scan and `matched_by` on a rematch. The original
 collector can be older. A local build name such as `dev` gives no date.
 
-On a 1.2 or 1.3 scan, `advisories.fetched_at` and `composer_advisories.fetched_at`
+In scans in format 1.2 or later, `advisories.fetched_at` and
+`composer_advisories.fetched_at`
 can be at most 24 hours after `collected_at`. A rematch can use data
 fetched much later. All readers check this time limit in Go. JSON Schema
 cannot compare two dates. These checks cannot authenticate the file.
@@ -718,7 +731,7 @@ additional check ID. Without the option they are absent even in 1.2.
 | `not_comparable` | Malformed installed version, no usable version for a listed slug, or a different plugin or theme tag that ties in release order |
 
 With [`--core-checksums`](../guides/core-checksums.md), a scan needs at least 1.2 even
-without advisories. In **every** 1.2 or 1.3 inventory, `core_checksums` is required
+without advisories. In **every** inventory from 1.2, `core_checksums` is required
 at the top level and is the sixth entry in `checks`. Both are absent in 1.0 and 1.1.
 
 When no comparison ran, `core_checksums` is `null`. Read the sixth check.
@@ -727,7 +740,7 @@ When no comparison ran, `core_checksums` is `null`. Read the sixth check.
 - `partial unknown_version` means the installed version is unknown.
 - `partial version_mismatch` means a single file was for another release.
   The top-level `mismatched_checksum_version` gives its numbered release.
-  This field is required in 1.2 and 1.3, null in every other case and absent in 1.0 and 1.1.
+  This field is required from 1.2, null in every other case and absent in 1.0 and 1.1.
 - `partial no_checksums_for_version` means the directory had no matching release.
   `partial locale_mismatch` means the package locale could not be matched.
   A missing `$wp_local_package` means `en_US`.
@@ -780,7 +793,7 @@ differently. Otherwise it writes 1.1 as before.
 packages of `composer.lock` out of `composer` and out of the check. A scan with that option always
 needs at least 1.2. Without the option the field is `false`. Such a
 scan without `--core-checksums` has `core_checksums: null` and a sixth check `skipped not_enabled`,
-like every 1.2 or 1.3 file without a comparison. Every field of 1.1 keeps its meaning: `update_to` is
+like every file from 1.2 without a comparison. Every field of 1.1 keeps its meaning: `update_to` is
 still `null` where it was.
 
 ## What 1.3 adds
@@ -810,6 +823,31 @@ the states. There is no new check. Findings and severity are unchanged.
 [Briefs](brief-and-answer.md) leave out both the client and activation.
 The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next` removes
 `client` and sets every `active` to `null` before sending 1.2.
+
+## What 1.4 adds
+
+Format 1.4 is in development on `next`. It keeps all six checks and
+the status rules of 1.3. At least one of these two fields is present.
+Both take only `true`. Leave them out in older formats.
+
+- `wordpress.component` marks [one repository](cli/scan.md#component-repositories).
+  The layout is `custom`, core version `null`. One of `plugins` and
+  `themes` holds one entry. The other is `null`. The core check and the
+  other component check say `skipped not_enabled`. A plugin has kind
+  `standard` and entry ID `SLUG/FILE.php`. Activation stays `null`.
+  There is no core, release or checksum comparison. The scope carries
+  over to a rematch. Absence from this list cannot prove that a site
+  removed a plugin or theme.
+- `composer_advisories.undetermined[].checked_by_hand` records the
+  [operator's review](../guides/check-composer-packages.md#check-a-branch-by-hand)
+  of the named branch. It needs a `dev-` branch or a numeric branch such
+  as `2.x-dev` and nonempty `details` with no incomplete records.
+  The package stays undetermined. This entry alone no longer makes
+  the advisory check partial. A rematch checks the new data without
+  the mark. For a site it writes 1.3 with a client or known activation
+  state, otherwise 1.2.
+
+The uploader refuses 1.4. The two fields stay out of briefs.
 
 ## Findings about Composer packages
 
@@ -992,7 +1030,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 
 - **`schema_version` changes only when the format changes**, not with every
   FleetRune release. `scanner_version` identifies the build that collected the components.
-- **Minor version (1.0 to 1.1, 1.1 to 1.2, 1.2 to 1.3)**: additions only. New fields, new
+- **Minor version (1.0 to 1.1, 1.1 to 1.2, 1.2 to 1.3, 1.3 to 1.4)**: additions only. New fields, new
   `checks[].reason` values. No field removed, renamed, retyped or given a
   different meaning; `null` stays allowed where it was.
 - **Major version (2.0)**: anything else, including new values for `status`,

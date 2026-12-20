@@ -155,7 +155,11 @@ func checkRefs(inv *model.Inventory, c model.Check) []model.ComponentRef {
 	switch c.ID {
 	case model.CheckAdvisories:
 		for _, d := range Datasets(inv) {
-			refs = append(refs, d.Undetermined...)
+			for _, r := range d.Undetermined {
+				if !r.CheckedByHand {
+					refs = append(refs, r)
+				}
+			}
 		}
 	case model.CheckCore:
 		if inv.WordPress.Version == nil {

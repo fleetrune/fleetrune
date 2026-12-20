@@ -53,6 +53,7 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=NAME (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
+                                --composer-unversioned=PACKAGE (repeatable),
                                 --wp-cli=FILE (only here, one list per site)
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
@@ -182,6 +183,9 @@ The summary shows coverage for both directories.
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
   A site takes `--client=NAME`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
+  You can also repeat `--composer-unversioned=vendor/package` on a site
+  line for [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
+  It needs `--include-composer` and a Composer dataset.
   `--client=NAME` follows the [scan rules](scan.md#details).
   It groups sites without changing labels or file names.
   See [group sites by client](../../guides/scan-many-sites.md#group-sites-by-client).

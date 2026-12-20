@@ -38,10 +38,11 @@ Topics:   fleetrune help advisories | exploited | accepted | brief | exit-codes 
 `
 
 var helpScan = `Usage: fleetrune scan DIR [flags]
+       fleetrune scan --component DIR [--slug=NAME] [flags]
        fleetrune scan --explain | --list-checks | --list-data-fields
 
 Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
-Composer packages if asked), and matches them against a local advisory
+Composer packages if asked or in component mode), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities, the accepted file, the WP-CLI list
@@ -139,7 +140,7 @@ Vulnerability check:
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
                                 WordPress components with one dataset and Composer
-                                packages (needs --include-composer) with another
+                                packages with another (--include-composer or --component)
   --exploited=FILE              list of vulnerabilities known to be exploited, also
                                 written by fleetrune-advisories (needs --advisories;
                                 must be outside DIR). Findings on it are marked and
@@ -172,12 +173,24 @@ Vulnerability check:
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
                                 more than 24 hours after the scan counts as stale too.
                                 This applies to each dataset and the --exploited list.
-                                A 1.2 or 1.3 scan refuses WordPress or Composer data fetched
+                                A scan in 1.2 or later refuses WordPress or Composer data fetched
                                 more than 24 hours after the scan
 
 What to read:
-  --include-composer            also read DIR/composer.lock (up to ` + mibText(policy.MaxComposerLockBytes) + `). Off by default:
-                                package names can reveal private code. To check them
+  --component                   scan one theme or plugin repository without core.
+                                Look for Theme Name in style.css or Plugin Name in
+                                one top-level PHP file. Read composer.lock if present.
+                                No layout, checksum, release or WP-CLI options.
+                                Writes inventory 1.4.
+  --slug=NAME                   with --component, use the installed slug if the
+                                repository directory has another name
+  --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
+                                Give vendor/package once per reviewed package.
+                                Needs a Composer dataset and a lockfile scan.
+                                Keeps the work item and any findings (format 1.4).
+  --include-composer            also read DIR/composer.lock (up to ` + mibText(policy.MaxComposerLockBytes) + `).
+                                Off by default for sites. Package names can reveal
+                                private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
   --include-composer=if-present as above, but a missing composer.lock is no gap.
@@ -210,6 +223,7 @@ Examples:
     --advisories=$HOME/fleetrune/data/wordfence.json \
     --advisories=$HOME/fleetrune/data/osv-packagist.json \
     --exploited=$HOME/fleetrune/data/cisa-kev.json
+  fleetrune scan --component . --slug=sample-theme --advisories=../wordfence.json
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
@@ -261,6 +275,7 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=NAME (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
+                                --composer-unversioned=PACKAGE (repeatable),
                                 --wp-cli=FILE (only here, one list per site)
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
@@ -671,7 +686,8 @@ const helpRematch = `Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FI
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
-A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2.
+A rematch keeps the component scope in 1.4, or the client and activation
+states in 1.3. Otherwise it writes 1.2. Check branches again with the new data.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -716,7 +732,7 @@ rematch has no --fail-on. Use --fail-on with fleet findings on the saved results
   fleetrune fleet findings after --fail-on=high,incomplete
 `
 
-const helpAccept = `Usage: fleetrune accept --file=FILE --advisory=ID SCOPE --reason=TEXT --expires=DATE [--by=NAME]
+const helpAccept = `Usage: fleetrune accept --file=FILE --advisory=ID SCOPE --reason=TEXT --expires=DATE [--by=NAME] [--accept-exploited]
        fleetrune accept --file=FILE --remove --advisory=ID SCOPE
        fleetrune accept --list [--file=FILE]
 
@@ -735,6 +751,10 @@ For the scope, give --type and --slug with --site or --all-sites, or use
   --from-report=FILE   fill in the component and label. Give --type and --slug
                        if several components match. For an inventory without a
                        label give --site or --all-sites
+  --accept-exploited   also accept the risk of known exploitation. Required
+                       to add a finding marked as exploited in --from-report.
+                       Writes accept_exploited as true. Without a report,
+                       accept cannot check for exploitation.
   --reason=TEXT        one line, visible in reports, at most 500 characters
   --by=NAME            append "Reviewed by NAME." within the same limit
   --expires=DATE       last day in UTC (YYYY-MM-DD), today to 12 months ahead
@@ -824,9 +844,9 @@ when a dataset was given). A directory stands for the *.json files directly in i
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
 
-This build reads inventories through 1.3. Reading 1.3 needs FleetRune 0.5.0
-or later. In 1.2 and 1.3 a numbered writer must be from the 0.3.1 line or
-later. On a rematch that is matched_by. A scan in either format cannot have
+This build reads inventories through 1.4. Reading 1.3 needs FleetRune 0.5.0
+or later. From 1.2 a numbered writer must be from the 0.3.1 line or
+later. On a rematch that is matched_by. From 1.2 a scan cannot have
 advisory data fetched more than 24 hours after collected_at.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
@@ -848,7 +868,7 @@ Examples:
 const helpSchema = `Usage: fleetrune schema inventory|advisories|exploited|accepted|brief|answer
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
-  inventory    the output of fleetrune scan --format=json, versions 1.0 through 1.3
+  inventory    the output of fleetrune scan --format=json, versions 1.0 through 1.4
   advisories   a dataset written by fleetrune-advisories
   exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
@@ -926,6 +946,8 @@ Composer packages (Bedrock and other sites with a composer.lock)
    Development packages are checked too and marked; they count for --fail-on.
    A package locked to a branch, such as dev-main, has no version to compare:
    when it has advisories it is listed as could not be checked.
+   After reviewing the commit and advisories, --composer-unversioned=vendor/name
+   keeps the item as checked by hand. Check again when either changes.
    WordPress core installed as a package (roots/wordpress, for example) is
    checked by its version with the Wordfence data, never as a package.
    A plugin installed through Composer can be in both datasets. The same
@@ -944,7 +966,7 @@ or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only. A scan
-that writes format 1.2 or 1.3 refuses a fetch date more than 24 hours ahead.
+that writes format 1.2 or later refuses a fetch date more than 24 hours ahead.
 Use --fail-on=incomplete for exit 6 on stale data, also with a severity.
 
 What a finding means: the installed version of a component with that slug
@@ -1024,7 +1046,7 @@ No mark means "not on the list". It never means "not exploited":
 
 Accepted findings: an entry of the --accepted file does not cover a finding that
 is known to be exploited. The finding counts, and the report says why. If you
-knew that and accept it all the same, add this line to the entry:
+knew that and accept it all the same, use accept --accept-exploited or add:
   "accept_exploited": true
 The entry has no date on which you wrote it, so FleetRune cannot tell whether
 you knew; therefore you have to say so.
@@ -1080,7 +1102,7 @@ The file (schema: fleetrune schema accepted):
                   scanned with one of these labels. Without it the entry counts
                   for every site scanned with the file
   accept_exploited
-                  optional: true accepts the finding although it is known to be
+                  optional: set by accept --accept-exploited. True accepts the finding although it is known to be
                   exploited. Without it such a finding counts (see 'fleetrune
                   help exploited')
 
@@ -1142,7 +1164,8 @@ fleetrune scan
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
-     for and which --core-dir/--content-dir to try.
+     for and which --core-dir/--content-dir to try. With --component,
+     no single plugin or theme could be identified, or core was found.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
      opened, the platform cannot confine reads or there is no usable result.
      Nothing is written to stdout.
@@ -1219,7 +1242,8 @@ pipe), so a truncated file is never taken for a success.
 
 fleetrune accept
   0  Listed or saved the decisions.
-  2  Invalid flags, decision or accepted file during an edit.
+  2  Invalid flags, decision or accepted file during an edit. Includes adding
+     a finding marked as exploited without --accept-exploited.
   4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE or DIR
@@ -1395,6 +1419,8 @@ Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
 with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
 Use --include-composer=if-present when a site need not have a lockfile.
+For a theme or plugin repository, use scan --component DIR --slug=NAME.
+It reads composer.lock if present. See examples/github-actions-component.yml.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
@@ -1529,6 +1555,11 @@ FleetRune parses a few small, fixed files below DIR as text and prints an
 inventory. It never runs PHP or anything else, never writes to DIR, never
 opens a network connection and never asks a question.
 
+With --component, check both core paths below by type and refuse core.
+List DIR only. Read the first 8 KiB of style.css and eligible *.php files
+except wp-config.php. Require one Theme Name or Plugin Name. Use the
+directory name or --slug for matching. Read composer.lock if present.
+
 1. Which WordPress (nothing is read for this, only file types are checked)
    Standard layout: DIR/wp-includes/version.php, content in DIR/wp-content.
    Bedrock layout:  DIR/web/wp/wp-includes/version.php, content in DIR/web/app.
@@ -1551,7 +1582,7 @@ opens a network connection and never asks a question.
    CONTENT/themes/*/style.css        first ` + kibText(policy.MaxHeaderBytes) + `: theme headers (one level
                                      deeper only where a theme folder has none;
                                      a folder with no style.css is not a theme)
-   DIR/composer.lock                 only with --include-composer, whole file up to
+   DIR/composer.lock                 with --include-composer or --component, up to
                                      ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
    The --wp-cli file                outside DIR, at most 2 MiB and 5,000 entries.
                                     Read names and statuses. Never run WP-CLI.
@@ -1640,7 +1671,7 @@ opens a network connection and never asks a question.
 
 func listChecksText(width int) string {
 	var b strings.Builder
-	for _, l := range tf.Wrap("Checks, in output order (CORE and CONTENT are the detected or given directories)", width, "", "") {
+	for _, l := range tf.Wrap("Checks, in output order (CORE and CONTENT are the detected or given directories). With --component, core and the other component type are skipped. Read DIR/style.css and DIR/*.php except wp-config.php.", width, "", "") {
 		b.WriteString(l + "\n")
 	}
 	rows := []struct{ id, reads, statuses string }{
@@ -1650,7 +1681,7 @@ func listChecksText(width int) string {
 			report.FormatInt(policy.MaxComponents) + " components per scan.", "ok, partial, failed"},
 		{model.CheckThemes, "CONTENT/themes/*/style.css (and */*/style.css where the first level has none), first " +
 			kibText(policy.MaxHeaderBytes) + " each. Shares the limits above.", "ok, partial, failed"},
-		{model.CheckComposer, "DIR/composer.lock, only with --include-composer; refused above " + mibText(policy.MaxComposerLockBytes) +
+		{model.CheckComposer, "DIR/composer.lock with --include-composer or --component. Refused above " + mibText(policy.MaxComposerLockBytes) +
 			". Shares the component limit.", "ok, partial, failed; skipped when not requested"},
 		{model.CheckAdvisories, "The --advisories datasets, outside DIR; each refused above " + mibText(policy.MaxAdvisoryBytes) + " or " +
 			report.FormatInt(policy.MaxAdvisoryRecords) + " records. At most " + report.FormatInt(policy.MaxFindings) + " findings.",
@@ -1783,8 +1814,12 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 		}
 	}
 	for _, c := range p.Candidates {
-		w("\n%s layout: core %s, content %s (used if %s exists)\n", titleCase(c.Layout),
-			report.Sanitize(c.CoreDir), report.Sanitize(c.ContentDir), report.Sanitize(c.Requires))
+		if c.Layout == "component" {
+			w("\nComponent files:\n")
+		} else {
+			w("\n%s layout: core %s, content %s (used if %s exists)\n", titleCase(c.Layout),
+				report.Sanitize(c.CoreDir), report.Sanitize(c.ContentDir), report.Sanitize(c.Requires))
+		}
 		for _, r := range c.Reads {
 			pat, what := report.Sanitize(r.Pattern), "first "+kibText(r.MaxBytes)
 			if r.Action == "list" {

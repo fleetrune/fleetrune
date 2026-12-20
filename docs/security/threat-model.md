@@ -213,10 +213,32 @@ the lockfile or a plugin. Use `--include-composer` where a lockfile is
 required. Strict mode counts a plugin or theme found only in that file.
 See `TestCoverageOptionalLink` and `TestCoverageMissingSoftware`.
 
+### Component repositories
+
+[Component mode](../reference/cli/scan.md#component-repositories) requires
+an explicit flag. An incomplete site cannot select it. It checks for
+standard and Bedrock core first, then lists only the root through the
+same confined reader. A top-level PHP file can contain secrets. Keep
+the copy small. Hidden files and `wp-config.php` in any letter case
+are excluded. A refused candidate can make the check partial.
+A second header can stop the scan. The slug never selects a path.
+A misleading slug or version can hide a match. See `TestComponentReads`,
+`TestComponentRefusals` and `TestComponentScope`.
+
+A [manual branch check](../guides/check-composer-packages.md#check-a-branch-by-hand)
+can make a scan complete. Anyone who controls the arguments or site
+list can assert that review. Keep both outside the site's control.
+The scanner cannot tell that the commit or an advisory has changed.
+It keeps the records, and a rematch drops the mark.
+See `TestManualBranchCheck` and `TestComposerCheckedPerSite`.
+
 ### Editing a decision
 
 [`accept`](../reference/cli/accept.md) writes only the file you name.
 Neither a label nor any other field in an inventory can choose the path.
+A matching exploitation mark blocks an addition without `--accept-exploited`.
+An omitted mark cannot warn you. Use a current scan and exploited list.
+See `TestAcceptExploited` and `TestExploitedOtherReport`.
 An inventory is unsigned. Check the component and label before relying
 on them. Review the list again after the edit. A reason or reviewer
 name can appear in shell history, process arguments and client reports.
@@ -268,7 +290,7 @@ also holds when a fresh scan checks unchanged versions with different data
 (`TestRescanNarrowerDataset`). The source, dates and record count can
 all be copied. No digest of the records is stored.
 
-All readers of 1.2 and 1.3 check the age of a numbered writer and refuse a scan
+All readers from format 1.2 check the age of a numbered writer and refuse a scan
 with an advisory fetch more than 24 hours after collection
 (`TestInventoryWriter`, `TestInventoryFetchTime`). This can catch a removed
 rematch mark. It cannot prove the site was read. A writer can change the

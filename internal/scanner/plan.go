@@ -82,6 +82,13 @@ func Plan(opts Options) PlanInfo {
 		p.Exploited = &PlanFile{Path: opts.ExploitedPath, InsideRoot: looksInside(opts.ExploitedPath, opts.Root)}
 	}
 	switch {
+	case opts.Component:
+		p.Detection = "Component: refuse core at wp-includes/version.php or web/wp/wp-includes/version.php (type checks only). Look for exactly one plugin or theme header."
+		p.Candidates = []LayoutPlan{{Layout: "component", Reads: []ReadRule{
+			{".", "list", 0, model.CheckPlugins, "top-level files only"},
+			{policy.ThemeStylesheet, "read", policy.MaxHeaderBytes, model.CheckThemes, "theme header"},
+			{"*.php", "read", policy.MaxHeaderBytes, model.CheckPlugins, "plugin headers except wp-config.php"},
+		}}}
 	case opts.CoreDir != "":
 		content := opts.ContentDir
 		if content == "" {
@@ -167,7 +174,7 @@ func neverRead(releases bool) []string {
 	return []string{
 		"the site's wp-config.php, .env, auth.json and other credentials files",
 		"the database, uploads (wp-content/uploads), logs and caches",
-		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
+		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer or --component",
 		"other PHP files, except listed core files with --core-checksums",
 		"anything outside the scan directory, except the --advisories dataset files, " + extra + "the --exploited list, the --accepted file, the --wp-cli list and the --core-checksums file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
