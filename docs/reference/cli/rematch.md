@@ -24,10 +24,17 @@ Check Composer branches again against the new data.
 
   --advisories=FILE           local dataset for core, plugins and themes. Repeat
                               for up to eight distinct WordPress sources.
+                              Each site keeps its sources in the saved order.
+                              Give a file for each. Extra files are checked but
+                              add no findings. A first WordPress comparison
+                              uses the first file.
+  --replace-advisories        use all given WordPress files in argument order
+                              for every site, even when the sources change
   --composer-advisories=FILE  local dataset for the saved Composer packages
   --exploited=FILE            mark findings on this list
   --accepted=FILE             apply these rules as of the comparison date
   --max-advisory-age=AGE      mark old data stale as for scan (default 7d)
+  --advisory-age=SOURCE:AGE   set one source's limit as for scan, e.g. local:30d
   --max-collection-age=AGE    older collections count as partial (default 7d,
                               also 36h or 90m).
   --out-dir=DIR               save one inventory per site as LABEL.json.
@@ -86,8 +93,9 @@ The example uses a long limit for the dated fixture. Both age limits take
 a positive duration up to 3,650 days. Exactly seven days
 is within the default limit. A stale collection makes the advisory check
 partial even with fresh data. Old advisory data on its own still gives a
-warning without changing the exit code. `--max-advisory-age` applies to both
-datasets and the fetch date of the exploited list, as for [scan](scan.md).
+warning without changing the exit code. `--max-advisory-age` applies to
+WordPress and Composer data and the fetch date of the exploited list.
+Override it for one source with `--advisory-age=local:30d` as for [scan](scan.md).
 
 In `fleet diff`, unchanged package names, versions and groups belong to
 the same collection even when the reports include release data. A
@@ -117,9 +125,17 @@ releases, scan again with `--releases`.
 ## Inputs and output
 
 - Repeat `--advisories=FILE` for [several WordPress datasets](../matching.md#several-wordpress-datasets).
-  Give the full list each time. Use `--composer-advisories` only for
-  packages. Each file has its own dates and stale flag. Age is measured
-  at the comparison time.
+  Supply a fresh file for every saved WordPress `source` across the fleet.
+  Each site keeps its own sources in the saved order. File names can change.
+  Missing a source stops the run before output (exit 2). The scanner
+  validates unused files too. They contribute no findings, coverage,
+  stale flags or attribution. With no saved WordPress source, only the
+  first WordPress file applies.
+- To add, drop or reorder sources, give `--replace-advisories`. Every
+  input then uses all the WordPress files in command order. For a change
+  to just one site, run it on that inventory alone.
+  Use `--composer-advisories` separately for packages. Each file has
+  its own dates and stale flag. Age is measured at the comparison time.
 
 - Give one inventory of format 1.0 through 1.4, or a directory with up
   to 5,000 of them. The limit is 8 MiB per inventory on input and output.

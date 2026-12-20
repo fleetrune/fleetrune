@@ -22,10 +22,12 @@ import (
 
 func cmdRematch(args []string, e env) int {
 	fs := newFlags("rematch")
-	var data, packages listFlag
+	var data, packages, ages listFlag
+	fs.Var(&ages, "advisory-age", "")
 	fs.Var(&data, "advisories", "")
 	fs.Var(&packages, "composer-advisories", "")
 	var opts scanner.Options
+	fs.BoolVar(&opts.ReplaceAdvisories, "replace-advisories", false, "")
 	fs.StringVar(&opts.ExploitedPath, "exploited", "", "")
 	fs.StringVar(&opts.AcceptedPath, "accepted", "", "")
 	out := fs.String("out-dir", "", "")
@@ -59,6 +61,9 @@ func cmdRematch(args []string, e env) int {
 	if opts.MaxAdvisoryAge, err = parseAge(*advisoryAge); err != nil {
 		return usageErr(e, "--max-advisory-age must be a positive duration such as 7d, 36h or 90m", "rematch")
 	}
+	if opts.AdvisoryAges, err = advisoryAges(ages); err != nil {
+		return usageErr(e, err.Error(), "rematch")
+	}
 	maxAge := policy.DefaultMaxCollectionAge
 	if flagSet(fs, "max-collection-age") {
 		if maxAge, err = parseAge(*age); err != nil {
@@ -84,6 +89,14 @@ func cmdRematch(args []string, e env) int {
 		}
 		if err != nil {
 			return fail(e, exitFatal, displayPath(path)+": "+loadReason(err))
+		}
+		if len(usable) == 0 {
+			if err := opts.PrepareRematch(); err != nil {
+				return scanFailure(e, scanRequest{opts: opts}, err)
+			}
+		}
+		if _, err := opts.RematchOrder(s.Inv); err != nil {
+			return fail(e, exitUsage, displayPath(path)+": "+err.Error())
 		}
 		if len(paths) == 1 {
 			single = s

@@ -498,4 +498,20 @@ func TestNightlySeveralDatasets(t *testing.T) {
 	old := time.Now().UTC().AddDate(0, 0, -30).Format(time.RFC3339)
 	writeFile(t, specific, dataDates.ReplaceAllString(file, `"$1":"`+old+`"`))
 	n.check("old site data", env, 3, []string{"specific advisory dataset is older than the allowed age"}, nil)
+	n.next()
+	env = append(env, "FLEETRUNE_ADVISORY_AGES=local:7d\nspecific:60d")
+	n.check("site age limit", env, 0, nil, nil)
+	n.next()
+	n.list(line + " --copy-failed")
+	n.check("site age on rematch", env, 4, []string{"rematched copy"}, nil)
+	files, err := filepath.Glob(filepath.Join(n.base, "rematch.*/shop.json"))
+	if err != nil || len(files) != 2 {
+		t.Fatalf("%v: %v", files, err)
+	}
+	for _, path := range files {
+		b, err := os.ReadFile(path)
+		if err != nil || strings.Contains(string(b), `"stale": true`) {
+			t.Errorf("%s: wrong age (%v)", path, err)
+		}
+	}
 }

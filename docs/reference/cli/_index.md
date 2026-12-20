@@ -135,6 +135,7 @@ Set these variables in the job that runs the
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
 | `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |
+| `FLEETRUNE_ADVISORY_AGES` | empty | `check-sites.sh`, `nightly.sh`, also via `upload-nightly.sh` | [Age limits](../../guides/schedule.md#local-advisories) for scans and rematches, one `SOURCE:AGE` per line. |
 | `FLEETRUNE_EXTRA_ADVISORIES` | empty | `check-sites.sh`, `nightly.sh`, also via `upload-nightly.sh` | [Additional WordPress files](../../guides/schedule.md#local-advisories), one path per line. Applies to scans and rematches after a failed copy. |
 | `FLEETRUNE_WORDFENCE` | `DIR/data/wordfence.json`, then `DIR/advisories.json` | `check-sites.sh`, also via `nightly.sh` and `upload-nightly.sh` | [Another path](../../start/first-night.md#if-the-data-has-another-name) for the WordPress dataset. Relative to the working directory. A missing file stops the job. |
 | `FLEETRUNE_RSYNC` | `rsync` on `PATH` | `setup-collector.sh`, `check-sites.sh`, `snapshot-rsync.sh` | Path to the local rsync program. |
@@ -250,7 +251,8 @@ Composer packages (Bedrock and other sites with a composer.lock)
    when it has advisories it is listed as could not be checked.
    After reviewing the commit and advisories, give
    --composer-unversioned=vendor/name@YYYY-MM-DD. The review counts through
-   that UTC day. Without a date it never expires. Check again when either changes.
+   that UTC day, at most 12 months ahead. Without a date it never expires.
+   Check again when either changes.
    WordPress core installed as a package (roots/wordpress, for example) is
    checked by its version with the Wordfence data, never as a package.
    A plugin installed through Composer can be in both datasets. The same
@@ -266,7 +268,9 @@ fresh download of a feed that stopped updating is still old data). A stale
 dataset is still used. The status line and stderr warn. In JSON, check
 stale in advisories, each entry of additional_advisories and
 composer_advisories. Change the threshold with --max-advisory-age=36h
-or =14d. Advisories published after the fetch are missing whatever the
+or =14d. Add --advisory-age=local:30d for a dataset with source local.
+The other sources keep the shared limit.
+Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only. A scan
@@ -293,7 +297,8 @@ A record for another version still counts. Read saved results with
 fleet coverage DIR. Add --releases to flag missing directory entries.
 For a local advisory file, use fleetrune schema advisories and check the
 file with fleetrune-advisories inspect FILE. Add --advisories=local.json
-to the regular scan or rematch. Use a distinct source for each WordPress
+to the regular scan. A rematch keeps each site's WordPress sources.
+Use --replace-advisories to change them. Use a distinct source for each WordPress
 file. With a shared CVE on the same installed component, the first file
 supplies the finding and also_reported lists the other reports. The
 highest severity counts. Any of the IDs can be accepted. Local records

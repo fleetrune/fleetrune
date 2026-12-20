@@ -423,7 +423,7 @@ Fields of `composer_advisories.undetermined[]`. A Composer package that could no
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `composer_advisories.undetermined[].until` | string | no | format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | Since 1.4. Last day of the branch review in UTC. Code checks that it is on or after the scan day. |
+| `composer_advisories.undetermined[].until` | string | no | format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | Since 1.4. Last day of the branch review in UTC. Code checks that it is on or after the scan day and at most 12 months ahead. |
 | `composer_advisories.undetermined[].checked_by_hand` | boolean | no | always `true` | Since 1.4. The operator reviewed this branch for this scan. |
 | `composer_advisories.undetermined[].component_type` | string | yes | one of `composer` |  |
 | `composer_advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
@@ -970,7 +970,7 @@ Leave out fields that do not apply. None of the new fields can be
 - `composer_advisories.undetermined[].until` is the optional last day
   of that review in UTC (`YYYY-MM-DD`). It needs `checked_by_hand: true`.
   The reader checks that it is a real date on or after the UTC day of
-  `collected_at`. An undated review has no expiry. An expired review
+  `collected_at` and at most 12 months later. An undated review has no expiry. An expired review
   saves neither field and alone does not require 1.4.
 
 Use [`fleet coverage`](cli/fleet.md#coverage) to read the saved lists.

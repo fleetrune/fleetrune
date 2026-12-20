@@ -43,6 +43,7 @@ All exit 2.
 | `--label must be 1 to 100 printable characters (no control or invisible formatting characters)` | tab, newline, escape codes, zero-width characters, over 100 characters | plain text; quote spaces: `--label="Acme Ltd"` |
 | `--fail-on needs --advisories=FILE: without a dataset there is nothing to fail on (see 'fleetrune help advisories')` | a severity without data | add `--advisories=FILE` |
 | `--fail-on must be low, medium, high or critical (informational notices never count), exploited or checksums, such as high,exploited,checksums; scan, scan-all and fleet findings also take incomplete` | e.g. `--fail-on=severe` | |
+| `--advisory-age needs SOURCE:AGE once per source, such as local:30d` | missing or repeated source, bad duration or wrong separator | give the file's `source` and a positive age up to 3,650 days. In `FLEETRUNE_ADVISORY_AGES` put one pair per line |
 | `--max-advisory-age must be a positive duration such as 7d, 36h or 90m` | `1w`, `0`, negative, or over 3,650 days | `7d`, `36h` |
 | `invalid --core-dir or --content-dir` / `--core-dir must be a relative path inside the scan directory, using '/' (no leading '/', no '..', no empty or '.' parts except a lone '.')` | absolute path, `..`, `a//b`, `./a` | relative to the scan directory: `--core-dir=public/wp`; `--core-dir=.` for the root itself. Same message for `--content-dir` |
 | `--content-dir="--format=json" looks like a flag; give the directory as --content-dir=PATH` | `--content-dir --format=json`: the value was forgotten, so the next flag became the value | `--content-dir=PATH`. Same for `--core-dir` |
@@ -60,6 +61,7 @@ All exit 2.
 | `--wp-cli needs a file` / `--core-checksums needs a file or directory` / `--advisories needs a value` / `--releases needs a file` | empty path | check the variable and give the path after `=` |
 | `must not be negative` | invalid age limit | use a positive duration such as `7d` |
 | `use --include-composer or --include-composer=if-present` | invalid lockfile option | use the first to require the file or the second to allow a missing file |
+| `--composer-unversioned is more than 12 months ahead; today the latest date is ...` | branch review too far ahead | use the last day shown or an earlier date. Check command options and site lines |
 | `--composer-unversioned needs vendor/package or vendor/package@YYYY-MM-DD` / `--composer-unversioned needs --include-composer and --advisories` / `--composer-unversioned needs a Composer advisory dataset` | incomplete [branch review](guides/check-composer-packages.md#check-a-branch-by-hand) | give the full package name, read the lockfile and supply the package dataset with `--advisories` |
 | `--client use 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore` | invalid client ID | use a short ID such as `shop_1` |
 | `--no-color takes no value` | `--no-color=yes` | `--no-color` |
@@ -647,6 +649,9 @@ These checks apply to `report`, `fleet updates` and `fleet diff`.
 
 See [one directory for all clients](guides/client-report.md#one-directory-for-all-clients).
 
+Client reports give data dates and keep the required attribution at the
+end. If a link uses a number such as `[notice-1]`, keep its definition
+under “Sources and licences” when copying the finding.
 For the items to check by hand, run `fleetrune report FILE`
 without `--audience=client` to see the advisories. A missing comparison
 or release list leaves the corresponding counts unknown.
@@ -657,6 +662,8 @@ or release list leaves the corresponding counts unknown.
 | --- | --- | --- |
 | `--out-dir needs a path` | 2 | Check for an empty variable. Give a path for each file and directory flag. |
 | `Stopped after ...` / `inventory output would exceed the ...` | 4 | Keep the original inputs. Check how many reports were written before using any output. |
+| `missing a WordPress source used by the inventory: ...` | 2 | Supply a current file with that `source`. Check the site line after a failed copy. Use `--replace-advisories` only to change the set for all inputs. |
+| `WordPress dataset source changed during rematch` | 2 | Check the files and links. Keep them unchanged during the run. Start again with an empty output directory. |
 | `rematch needs one inventory file or directory` / `give --advisories=FILE one to eight times and --composer-advisories=FILE at most once` | 2 | Give one input and at least one WordPress dataset. Add a separate Composer dataset if needed |
 | `the inventory path is a symbolic link` / `the inventory directory could not be read` / `no inventory files in the directory` | 4 | Give the real path. Check for regular `.json` files directly in the directory and run `fleetrune validate DIR` |
 | `This comparison used a stale collection from ...` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |

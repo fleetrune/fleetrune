@@ -1209,7 +1209,7 @@
       ],
       "properties": {
         "until": {
-          "description": "Since 1.4. Last day of the branch review in UTC. Code checks that it is on or after the scan day.",
+          "description": "Since 1.4. Last day of the branch review in UTC. Code checks that it is on or after the scan day and at most 12 months ahead.",
           "type": "string",
           "format": "date",
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"

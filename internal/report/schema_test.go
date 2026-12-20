@@ -857,9 +857,9 @@ func TestComponentAndReviewSchema(t *testing.T) {
 	doc := string(render(t, review, FormatJSON, Options{}))
 	const mark = `"checked_by_hand": true`
 	for field, valid := range map[string]bool{
-		mark + `, "until": "2030-01-01"`: true,
+		mark + `, "until": "2027-01-01"`: true,
 		mark + `, "until": "tomorrow"`:   false,
-		`"until": "2030-01-01"`:          false,
+		`"until": "2027-01-01"`:          false,
 	} {
 		data := strings.Replace(doc, mark, field, 1)
 		_, err := Decode(strings.NewReader(data))

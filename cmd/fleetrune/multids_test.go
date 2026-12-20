@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +82,12 @@ func TestSeveralWordPressDatasets(t *testing.T) {
 func TestRematchSeveralDatasets(t *testing.T) {
 	old := storedScan(t, bedrockNow, sites+"/bedrock", "--include-composer")
 	args := []string{"rematch", old, "--format=json", "--advisories=" + wordpress, "--advisories=" + localData}
-	r := runCmd(append(args, "--composer-advisories="+packageData)...)
+	// With no earlier WordPress check only the first file applies by default.
+	first := rematchJSON(t, runCmd(args...), exitOK)
+	if first.Advisories.Source != "wordfence" || len(first.AdditionalAdvisories) != 0 {
+		t.Fatal("added an extra source to a first comparison")
+	}
+	r := runCmd(append(args, "--replace-advisories", "--composer-advisories="+packageData)...)
 	if r.code != exitPartial {
 		t.Fatal(r.stderr)
 	}
@@ -89,7 +96,7 @@ func TestRematchSeveralDatasets(t *testing.T) {
 		t.Fatalf("%v: %s", err, r.stdout)
 	}
 	saved := writeFile(t, "again.json", r.stdout)
-	rematchJSON(t, runCmd("rematch", saved, "--advisories="+wordpress, "--format=json"), exitOK)
+	rematchJSON(t, runCmd("rematch", saved, "--replace-advisories", "--advisories="+wordpress, "--format=json"), exitOK)
 	for _, arg := range []string{"--advisories=missing.json", "--composer-advisories=missing.json", "--advisories=" + packageData} {
 		r := runCmd(append(args, arg)...)
 		if r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, strings.Split(arg, "=")[0]) || strings.Contains(arg, "missing") && !strings.Contains(r.stderr, "missing.json") {
@@ -209,5 +216,112 @@ func TestSeveralDatasetErrors(t *testing.T) {
 	}
 	if r := runCmd(args...); r.code != exitUsage || !strings.Contains(r.stderr, "eight WordPress datasets") {
 		t.Fatal(r.stderr)
+	}
+}
+
+func TestRematchSiteSources(t *testing.T) {
+	scanSupported(t)
+	out := filepath.Join(t.TempDir(), "out")
+	list := writeFile(t, "sites.txt", "one\t"+sites+"/standard\ntwo\t"+sites+"/standard\t--advisories="+localData+"\n")
+	r := runCmd("scan-all", "--out="+out, "--sites-file="+list, "--advisories="+wordpress, "--plugin-coverage")
+	if r.code != exitPartial {
+		t.Fatal(r.code, r.stderr)
+	}
+	raw, err := os.ReadFile(localData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := writeFile(t, "new.json", strings.Replace(string(raw), "LOCAL-2", "NEW-2", 1))
+	args := []string{"rematch", out, "--format=json", "--advisories=" + fresh, "--advisories=" + wordpress}
+	for _, replace := range []bool{false, true} {
+		if replace {
+			args = append(args, "--replace-advisories")
+		}
+		r = runCmd(args...)
+		var got []json.RawMessage
+		if r.code != exitPartial || json.Unmarshal([]byte(r.stdout), &got) != nil || len(got) != 2 {
+			t.Errorf("replace %t: %d %s", replace, r.code, r.stderr)
+			continue
+		}
+		for i, data := range got {
+			inv, err := report.Decode(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			local := i == 1 || replace
+			if (len(inv.AdditionalAdvisories) == 1) != local || bytes.Contains(data, []byte("NEW-2")) != local ||
+				(inv.Advisories.Source == "local") != replace || slices.Contains(inv.PluginCoverage.Plugins, "akismet") == local ||
+				report.IsStale(inv) != local {
+				t.Errorf("replace %t, site %d: %+v, coverage %+v", replace, i, report.Datasets(inv), inv.PluginCoverage)
+			}
+		}
+	}
+	// A missing source on the second site must stop the run before the first write.
+	r = runCmd("rematch", out, "--advisories="+wordpress)
+	if r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, "missing a WordPress source") {
+		t.Error(r.code, r.stderr)
+	}
+	// The first site does not use this source, but the file must still be valid.
+	bad := writeFile(t, "bad.json", strings.Replace(string(raw), "critical", "invalid", 1))
+	r = runCmd("rematch", filepath.Join(out, "one.json"), "--advisories="+bad, "--advisories="+wordpress)
+	if r.code != exitUsage || r.stdout != "" || !strings.Contains(r.stderr, "bad.json") {
+		t.Error(r.code, r.stderr)
+	}
+}
+
+func TestClientDatasetSources(t *testing.T) {
+	raw, err := os.ReadFile(localData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := writeFile(t, "extra.json", strings.Replace(string(raw), `"source":"local"`, `"source":"agency-premium"`, 1))
+	path := storedScan(t, bedrockNow, sites+"/standard", "--label=shop", "--include-composer", "--advisories="+wordpress, "--advisories="+extra, "--advisories="+packageData)
+	agency := runCmd("report", path, "--format=markdown")
+	for _, args := range [][]string{{"report", path}, {"fleet", "diff", path, path}} {
+		r := runCmd(append(args, "--audience=client")...)
+		body, credit, ok := strings.Cut(r.stdout, "## Sources and licences")
+		if r.code != exitOK || !ok || !strings.Contains(credit, "Local notices.") || !strings.Contains(body, "2026-12-01") || !strings.Contains(body, "out of date") {
+			t.Fatal(r.code, r.stderr, r.stdout)
+		}
+		for _, id := range []string{"wordfence", "agency-premium", "osv-packagist"} {
+			if strings.Contains(strings.ToLower(body), id) || !strings.Contains(agency.stdout, id) {
+				t.Errorf("%s: wrong audience for %s", args[0], id)
+			}
+		}
+	}
+}
+
+func TestAdvisoryAgeBySource(t *testing.T) {
+	scanSupported(t)
+	args := []string{"--advisories=" + wordpress, "--advisories=" + localData, "--advisory-age=local:30d", "--max-advisory-age=7d"}
+	scan := runCmd(append([]string{"scan", sites + "/bedrock", "--format=json"}, args...)...)
+	if scan.code != exitOK || strings.Contains(scan.stderr, "stale") {
+		t.Fatal(scan.code, scan.stderr)
+	}
+	inv, err := report.Decode(strings.NewReader(scan.stdout))
+	if err != nil || report.IsStale(inv) {
+		t.Fatal(err, scan.stdout)
+	}
+	// A long limit on the local file cannot make the exploited list current.
+	now := bedrockNow.AddDate(0, 0, 8)
+	r := runAt(now, nil, false, "scan", sites+"/bedrock", "--format=json", "--advisories="+localData,
+		"--exploited="+exploitedData, "--advisory-age=local:30d", "--fail-on=incomplete")
+	inv, err = report.Decode(strings.NewReader(r.stdout))
+	if r.code != 6 || err != nil || inv.Advisories.Stale || !inv.KnownExploited.Stale {
+		t.Error(r.code, err, r.stderr)
+	}
+	old := writeFile(t, "old.json", scan.stdout)
+	for _, cmd := range [][]string{{"scan", sites + "/bedrock"}, {"rematch", old}} {
+		r := runCmd(append(append(cmd, "--format=json", "--advisory-age=wordfence:1d"), args...)...)
+		inv, err := report.Decode(strings.NewReader(r.stdout))
+		if r.code != exitOK || err != nil || !inv.Advisories.Stale || inv.AdditionalAdvisories[0].Stale {
+			t.Error(cmd, err, r.stderr)
+		}
+	}
+	for _, bad := range []string{"local", ":2d", "local:0d", "local:3651d", "local:1d", secret + ":30d"} {
+		r := runCmd(append(append([]string{"scan", sites + "/bedrock"}, args...), "--advisory-age="+bad)...)
+		if r.code != exitUsage || strings.Contains(r.stderr, secret) {
+			t.Error(bad, r.code, r.stderr)
+		}
 	}
 }

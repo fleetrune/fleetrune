@@ -64,7 +64,10 @@ its `--sites-file` (outside the sites, at most 1 MiB) and writes one inventory
 per site into `--out` outside every site ([scan-all](../reference/cli/scan-all.md)).
 
 [`fleetrune rematch`](../reference/cli/rematch.md) reads the saved inventories
-and the data files you name. `rematch --composer-advisories=FILE` reads
+and the data files you name. It checks all those files. Each inventory
+selects WordPress sources by name unless you give `--replace-advisories`.
+`--advisory-age` selects a limit by source and reads no extra file.
+`rematch --composer-advisories=FILE` reads
 a separate local dataset for Composer packages. It opens no site files. Only `--out-dir` saves
 files, one per site in a new or empty directory outside every site.
 
@@ -631,8 +634,8 @@ advisories.fetched_at  (string)
     When the dataset was downloaded. Advisories published after this are missing.
 
 advisories.stale  (boolean)
-    true when fetched_at or feed_updated_at was older than --max-advisory-age at scan time. Kept
-    even when the advisories check is partial for another reason.
+    true when fetched_at or feed_updated_at exceeded the age limit for this source at scan time.
+    Kept even when the advisories check is partial for another reason.
 
 advisories.records  (integer)
     Number of advisory records in the dataset.
@@ -782,7 +785,8 @@ composer_advisories.undetermined[].checked_by_hand  (boolean)
     (1.4) True when the operator checked this branch by hand for this scan. Otherwise absent.
 
 composer_advisories.undetermined[].until  (string)
-    (1.4) Last day of the branch review in UTC (YYYY-MM-DD). Absent without an expiry.
+    (1.4) Last day of the branch review in UTC (YYYY-MM-DD), at most 12 months after the scan.
+    Absent without an expiry.
 
 composer_advisories.undetermined[].component_type  (string)
     Always "composer".
@@ -1116,8 +1120,8 @@ checks[].id  (string)
     "core", "plugins", "themes", "composer", "advisories" or (1.2) "core_checksums".
 
 checks[].status  (string)
-    "ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than
-    --max-advisory-age, still used).
+    "ok", "partial", "skipped", "failed", or "stale" (advisories only: dataset older than its age
+    limit, still used).
 
 checks[].reason  (string|null)
     Stable reason code (see fleetrune scan --list-checks); null exactly when status is ok.

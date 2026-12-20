@@ -240,9 +240,9 @@ wp-config.php.
 Status: ok = finished. partial = finished, but something was skipped, limited or could not be
 compared; the inventory becomes partial (exit code 1); refused entries are counted in
 checks[].skipped. failed = no usable result for this check. An unavailable list is null, never
-empty. skipped = not requested or no composer.lock. stale = the advisory dataset is older than
---max-advisory-age; it is still used. A scan that runs past 30s stops reading; unfinished checks
-become partial.
+empty. skipped = not requested or no composer.lock. stale = the advisory dataset is older than its
+age limit; it is still used. A scan that runs past 30s stops reading; unfinished checks become
+partial.
 
 Reason codes (checks[].reason):
   not_enabled        This optional check was not requested.

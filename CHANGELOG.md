@@ -11,9 +11,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 - Repeat `--advisories` to check [local plugin records](docs/guides/premium-and-custom-plugins.md)
   alongside the public dataset in a scan, nightly job or rematch.
-  Reports show each source and date. Reports of the same CVE on the
+  Agency reports show each source and date. Reports of the same CVE on the
   same installation share one finding. Several WordPress datasets
   need inventory 1.4.
+- Set an age limit by source with `--advisory-age=local:30d` or
+  `FLEETRUNE_ADVISORY_AGES` for nightly scans and rematches.
 
 - Look up scanner, fetcher and uploader messages in
   [troubleshooting](docs/troubleshooting.md) and the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
@@ -62,6 +64,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   missing optional `composer.lock` even with `--remove-composer`.
 
 ### Fixed
+
+- `rematch` keeps each site's WordPress sources in order. A missing
+  source gives exit 2. Use `--replace-advisories` to change the set.
+- Client reports give dates and keep source names in the required
+  attribution. Link definitions with a source ID go there too.
+- `--composer-unversioned` refuses a last day more than 12 months
+  ahead in UTC, as `accept` does.
 
 - A component scan uses `--slug`, then `Text Domain`, then the folder
   name. It names a difference, warns on a guess and saves

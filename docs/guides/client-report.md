@@ -149,8 +149,12 @@ out their names. The client report leaves out the WP-CLI list date,
 age and warnings. Review those in the ordinary report before relying
 on an activation state.
 
-A finding title links to the original notice when a link is available.
-Use the ordinary report for advisory IDs. When the report says the
+The report gives dates for the vulnerability data. Only the required
+attribution names the sources. A finding title links to the original
+notice when an address is available. If it contains a source ID, the
+Markdown puts the link definition under “Sources and licences”.
+Keep that section when copying a finding.
+Use the ordinary report for source names and advisory IDs. When the report says the
 match is uncertain, check the installed software and its publisher
 before recommending a fix.
 
@@ -161,7 +165,7 @@ and site updates and says when the name used for matching was a guess.
 Only the team with
 access to the site can compare the installed version with those
 advisories. Use the ordinary report for the IDs and version ranges.
-Each file keeps the links and ends with one copy of each required
+Each file ends with one copy of each required
 [source notice](vulnerability-data.md#licence-and-attribution).
 An old vulnerability list carries a warning. If you checked a saved scan
 again with new data, the report gives both dates. That comparison alone

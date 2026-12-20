@@ -153,8 +153,15 @@ after the regular dataset. Give one path per line. Spaces in a path
 are allowed. Use absolute paths outside every site. For example, in
 the shell that starts the job, set
 `export FLEETRUNE_EXTRA_ADVISORIES="$HOME/data/local.json"`.
-The same files apply when a copy fails and the job checks a saved scan.
+After a failed copy the job passes those files and any listed for the
+site to `rematch`. It checks only the WordPress sources in the last
+scan. A missing source stops the comparison for that site.
+
 An old file can trigger an alert even when the regular file is fresh.
+For a file with source `local` reviewed monthly, set
+`export FLEETRUNE_ADVISORY_AGES=local:30d`. Give one `SOURCE:AGE` per
+line. The limits apply to scans and rematches, including site files
+listed in `sites.txt`. Other sources keep the seven-day limit.
 
 ## Activation in the nightly report
 

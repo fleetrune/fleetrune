@@ -17,10 +17,13 @@ const MaxUncheckedVersions = maxKeptRanges
 
 // Options configures Match.
 type Options struct {
-	ComposerLast        bool          // on rematch, the last path came from --composer-advisories
-	ComposerUnversioned []string      // branch packages reviewed for this scan
-	Now                 time.Time     // zero = time.Now()
-	MaxAge              time.Duration // 0 = policy.DefaultMaxAdvisoryAge
+	WordPressSources    []string                 // rematch: expected source at each WordPress path
+	WordPressOrder      []int                    // rematch: selected path indexes in saved order, nil for all
+	ComposerLast        bool                     // on rematch, the last path came from --composer-advisories
+	ComposerUnversioned []string                 // branch packages reviewed for this scan
+	Now                 time.Time                // zero = time.Now()
+	Ages                map[string]time.Duration // per-source overrides for MaxAge
+	MaxAge              time.Duration            // 0 = policy.DefaultMaxAdvisoryAge
 	// Deadline, when set, bounds matching by the real clock (the scan's
 	// deadline). Past it, matching stops and the advisories check fails
 	// closed with reason deadline_exceeded: no findings are reported rather
@@ -56,6 +59,9 @@ var ErrSameCoverage = errors.New("give each WordPress dataset a different source
 
 // ErrTooManyDatasets is the limit on distinct WordPress files per site.
 var ErrTooManyDatasets = errors.New("give at most eight WordPress datasets")
+
+// ErrSourceChanged prevents a replacement file from changing site selection.
+var ErrSourceChanged = errors.New("WordPress dataset source changed during rematch")
 
 // ErrWrongCoverage means a rematch option named the other kind of dataset.
 var ErrWrongCoverage = errors.New("advisory: wrong coverage for this option")
@@ -190,20 +196,36 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	var wp, packages *model.AdvisoryMeta
 	var extra []model.AdvisoryMeta
 	var wpDetails, wpVersions int
-	for i, path := range paths {
+	// Validate unused files too, without counting their records towards
+	// findings, updates, coverage or the comparison budget.
+	order := slices.Clone(opts.WordPressOrder)
+	for i := range paths {
+		if !slices.Contains(order, i) {
+			order = append(order, i)
+		}
+	}
+	for pos, i := range order {
+		skip := opts.WordPressOrder != nil && pos >= len(opts.WordPressOrder) && i < len(opts.WordPressSources)
 		m := &matcher{index: index, missing: missing, lastRecord: map[unknownKey]int{}, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
 		var hdr Header
-		n, err := ReadFile(path, lim, func(h Header) error {
+		record := m.record
+		if skip {
+			record = func(*model.AdvisoryRecord) error { return m.checkClock() }
+		}
+		n, err := ReadFile(paths[i], lim, func(h Header) error {
 			hdr = h
 			if inv.Rematched && (opts.ComposerLast && i == len(paths)-1) != (h.Covers == model.CoversComposer) {
 				return ErrWrongCoverage
+			}
+			if i < len(opts.WordPressSources) && opts.WordPressSources[i] != h.Source {
+				return ErrSourceChanged
 			}
 			m.source = h.Source
 			if h.Covers == model.CoversWordPress {
 				m.details, m.versions = wpDetails, wpVersions
 			}
 			return sources.Add(h)
-		}, m.record)
+		}, record)
 		if errors.Is(err, errStop) {
 			// Fail closed: a partial list of findings would read as "the rest
 			// is not affected".
@@ -219,6 +241,9 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 				reason = model.ReasonLimitReached
 			}
 			return failedCheck(reason), &FileError{Index: i, Err: err}
+		}
+		if skip {
+			continue
 		}
 		budget = m.budget
 		if inv.Rematched && hdr.Covers == model.CoversComposer && len(inv.Composer) == 0 {
@@ -275,7 +300,11 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		sort.Slice(undetermined, func(i, j int) bool {
 			return refLess(undetermined[i], undetermined[j])
 		})
-		old := IsStale(hdr, now, maxAge)
+		age := maxAge
+		if d := opts.Ages[hdr.Source]; d > 0 {
+			age = d
+		}
+		old := IsStale(hdr, now, age)
 		stale = stale || old
 		meta := &model.AdvisoryMeta{
 			Source:        hdr.Source,

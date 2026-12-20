@@ -116,9 +116,10 @@ scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --a
 scan theme 0 --component testdata/components/acme-theme --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d
 scan plugin 0 --component testdata/components/forms --slug=acme-forms
 scan reviewed 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
+review_until=$("$PYTHON" -c 'import json, sys; print(json.load(sys.stdin)["accepted"][0]["expires"])' <"$work/accepted/scan.json")
 scan combined 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d \
 	--advisories=testdata/advisories/sample-local.json \
-	--composer-unversioned=acme/private-toolkit@2099-12-31 --client=north --plugin-coverage --wp-cli=testdata/wp-cli.json
+	--composer-unversioned=acme/private-toolkit@"$review_until" --client=north --plugin-coverage --wp-cli=testdata/wp-cli.json
 scan component-coverage 1 --component testdata/components/forms --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
 scan several 1 testdata/sites/standard --advisories="$ds" --advisories=testdata/advisories/sample-local.json --max-advisory-age=3650d
@@ -331,7 +332,7 @@ if not branch["checked_by_hand"] or not combined["plugin_coverage"] or not combi
     sys.exit("schema-check: expected saved coverage, a list, a client ID and a branch checked by hand")
 control(inv, "invalid review date", combined, lambda d: d["composer_advisories"]["undetermined"][0].update(until="2099-02-29"))
 control(inv, "date without review", combined, lambda d: d["composer_advisories"]["undetermined"][0].pop("checked_by_hand"))
-if branch.pop("until") != "2099-12-31":
+if branch.pop("until") != load(pathlib.Path(sys.argv[6]) / "scan.json")["accepted"][0]["expires"]:
     sys.exit("schema-check: expected the last day of the review")
 branch.pop("checked_by_hand")
 if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["checks"][4]["reason"] != "undetermined"

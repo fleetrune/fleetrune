@@ -63,8 +63,9 @@ Flags:
 
 Format 1.4 can show saved plugin coverage and the age of an activation list
 at scan time, with the number of names that did not match a plugin or theme.
-Client reports omit the activation list and link each finding by title
-when the source gives a link.
+Client reports omit the activation list. They give vulnerability data
+dates and name sources only in the required attribution. Finding titles
+link to the notices. Addresses with a source ID go with the attribution.
 
 "Update to" names the version that a scan found to clear all findings of a
 component that have a fix, and to bring no other known vulnerability. An

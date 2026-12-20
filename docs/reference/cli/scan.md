@@ -161,6 +161,9 @@ Vulnerability check:
                                 This applies to each dataset and the --exploited list.
                                 A scan in 1.2 or later refuses WordPress or Composer data fetched
                                 more than 24 hours after the scan
+  --advisory-age=SOURCE:AGE     set the limit for one dataset source, for example
+                                local:30d. Repeat once per source. Other datasets
+                                and --exploited keep --max-advisory-age.
 
 What to read:
   --component                   scan one theme or plugin repository without core.
@@ -177,9 +180,10 @@ What to read:
                                 that counts still gives 5.
   --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
                                 Give vendor/package@YYYY-MM-DD. The last day
-                                counts in UTC. After it the branch needs checking
-                                again. Without a date the review never expires
-                                and the scan warns. Repeat for other packages.
+                                counts in UTC, at most 12 months ahead.
+                                After it the branch needs checking again.
+                                Without a date the review never expires and
+                                the scan warns. Repeat for other packages.
                                 Needs a Composer dataset and a lockfile scan.
                                 Keeps the work item and any findings (format 1.4).
                                 Keep the reason in a comment above the site line.
@@ -278,6 +282,9 @@ See 'fleetrune help exit-codes'.
   [every rule](../accepted-file.md).
 - **`--max-advisory-age`** takes a Go duration (`36h`, `90m`) or whole days
   (`14d`); it must be positive and at most 3,650 days.
+  Set a different limit for one dataset with `--advisory-age=SOURCE:AGE`.
+  Use the exact `source` in the file. The same duration limits apply.
+  Repeat for different sources. An absent source has no effect.
   [How staleness is decided](../../guides/vulnerability-data.md#staleness).
 - **`--include-composer=if-present`** makes an absent lockfile optional.
   Use `--include-composer` to count its absence as a coverage gap.

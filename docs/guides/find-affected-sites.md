@@ -98,8 +98,10 @@ For the [nightly scan](schedule.md), pick the last dated directory.
 Check that it has the inventories you expect. Use a new or empty output
 directory outside every site. Leave off `--exploited` or `--accepted`
 if you do not use that file. For [local notices](premium-and-custom-plugins.md#keep-a-local-advisory-file),
-repeat `--advisories` with each WordPress file. A rematch uses only the
-files you name now. To check saved Composer packages too,
+repeat `--advisories` with each WordPress file. Each site uses its own
+saved sources in order. Supply all of them or the run stops with exit 2.
+Use `--replace-advisories` to apply the full list to every input.
+To check saved Composer packages too,
 add `--composer-advisories="$data/osv-packagist.json"`. A rematch
 replaces the earlier findings. With `--out-dir` you get one status line
 per file. A site with no saved packages needs no Composer comparison

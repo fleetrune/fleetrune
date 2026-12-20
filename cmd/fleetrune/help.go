@@ -187,6 +187,9 @@ Vulnerability check:
                                 This applies to each dataset and the --exploited list.
                                 A scan in 1.2 or later refuses WordPress or Composer data fetched
                                 more than 24 hours after the scan
+  --advisory-age=SOURCE:AGE     set the limit for one dataset source, for example
+                                local:30d. Repeat once per source. Other datasets
+                                and --exploited keep --max-advisory-age.
 
 What to read:
   --component                   scan one theme or plugin repository without core.
@@ -203,9 +206,10 @@ What to read:
                                 that counts still gives 5.
   --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
                                 Give vendor/package@YYYY-MM-DD. The last day
-                                counts in UTC. After it the branch needs checking
-                                again. Without a date the review never expires
-                                and the scan warns. Repeat for other packages.
+                                counts in UTC, at most 12 months ahead.
+                                After it the branch needs checking again.
+                                Without a date the review never expires and
+                                the scan warns. Repeat for other packages.
                                 Needs a Composer dataset and a lockfile scan.
                                 Keeps the work item and any findings (format 1.4).
                                 Keep the reason in a comment above the site line.
@@ -327,7 +331,8 @@ The status line names stale data even on a complete scan.
                                 A missing file is no gap. Reading the resulting
                                 inventory 1.2 needs FleetRune 0.4.0 or later.
   --composer-unversioned=PACKAGE as for scan, for every site. Repeat as needed.
-                                Use vendor/package@YYYY-MM-DD (last day in UTC).
+                                Use vendor/package@YYYY-MM-DD (last day in UTC,
+                                at most 12 months ahead).
                                 Without a date the review never expires. A site
                                 line overrides the date for that package.
   --no-composer-dev             as for scan
@@ -338,6 +343,7 @@ The status line names stale data even on a complete scan.
   --fail-on=incomplete          as for scan, exit 6 for gaps on any site.
                                 Combine with a level as in high,incomplete
   --max-advisory-age=AGE        as for scan (default 7d)
+  --advisory-age=SOURCE:AGE     as for scan. Includes datasets on site lines.
   --offline                     accepted for compatibility. It has no effect.
                                 The scanner is always offline.
   --no-color                    accepted for symmetry with scan; the status lines
@@ -535,7 +541,8 @@ For a client (updates and diff only):
                            date. Count items to check by hand separately.
                            Give two files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
-                           and --fail-on. Keep the attribution and links.
+                           and --fail-on. Only the required attribution
+                           names the data sources.
   --client=ID              select by client ID. With diff, select both months.
   --out-dir=DIR            one Markdown file per client ID on Linux and macOS.
                            Give a new or empty directory outside all sites.
@@ -748,10 +755,17 @@ Check Composer branches again against the new data.
 
   --advisories=FILE           local dataset for core, plugins and themes. Repeat
                               for up to eight distinct WordPress sources.
+                              Each site keeps its sources in the saved order.
+                              Give a file for each. Extra files are checked but
+                              add no findings. A first WordPress comparison
+                              uses the first file.
+  --replace-advisories        use all given WordPress files in argument order
+                              for every site, even when the sources change
   --composer-advisories=FILE  local dataset for the saved Composer packages
   --exploited=FILE            mark findings on this list
   --accepted=FILE             apply these rules as of the comparison date
   --max-advisory-age=AGE      mark old data stale as for scan (default 7d)
+  --advisory-age=SOURCE:AGE   set one source's limit as for scan, e.g. local:30d
   --max-collection-age=AGE    older collections count as partial (default 7d,
                               also 36h or 90m).
   --out-dir=DIR               save one inventory per site as LABEL.json.
@@ -883,8 +897,9 @@ Flags:
 
 Format 1.4 can show saved plugin coverage and the age of an activation list
 at scan time, with the number of names that did not match a plugin or theme.
-Client reports omit the activation list and link each finding by title
-when the source gives a link.
+Client reports omit the activation list. They give vulnerability data
+dates and name sources only in the required attribution. Finding titles
+link to the notices. Addresses with a source ID go with the attribution.
 
 "Update to" names the version that a scan found to clear all findings of a
 component that have a fix, and to bring no other known vulnerability. An
@@ -1020,7 +1035,8 @@ Composer packages (Bedrock and other sites with a composer.lock)
    when it has advisories it is listed as could not be checked.
    After reviewing the commit and advisories, give
    --composer-unversioned=vendor/name@YYYY-MM-DD. The review counts through
-   that UTC day. Without a date it never expires. Check again when either changes.
+   that UTC day, at most 12 months ahead. Without a date it never expires.
+   Check again when either changes.
    WordPress core installed as a package (roots/wordpress, for example) is
    checked by its version with the Wordfence data, never as a package.
    A plugin installed through Composer can be in both datasets. The same
@@ -1036,7 +1052,9 @@ fresh download of a feed that stopped updating is still old data). A stale
 dataset is still used. The status line and stderr warn. In JSON, check
 stale in advisories, each entry of additional_advisories and
 composer_advisories. Change the threshold with --max-advisory-age=36h
-or =14d. Advisories published after the fetch are missing whatever the
+or =14d. Add --advisory-age=local:30d for a dataset with source local.
+The other sources keep the shared limit.
+Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only. A scan
@@ -1063,7 +1081,8 @@ A record for another version still counts. Read saved results with
 fleet coverage DIR. Add --releases to flag missing directory entries.
 For a local advisory file, use fleetrune schema advisories and check the
 file with fleetrune-advisories inspect FILE. Add --advisories=local.json
-to the regular scan or rematch. Use a distinct source for each WordPress
+to the regular scan. A rematch keeps each site's WordPress sources.
+Use --replace-advisories to change them. Use a distinct source for each WordPress
 file. With a shared CVE on the same installed component, the first file
 supplies the finding and also_reported lists the other reports. The
 highest severity counts. Any of the IDs can be accepted. Local records
@@ -1240,6 +1259,7 @@ fleetrune scan
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file,
      --wp-cli list or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
+     Also a bad --advisory-age or a branch review more than 12 months ahead.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
@@ -1278,7 +1298,7 @@ fleetrune scan-all
 fleetrune rematch
   0  All comparisons complete.
   1  A partial result, including a collection older than --max-collection-age.
-  2  Invalid flags, data files or output directory.
+  2  Invalid flags, data files or output directory, or a missing WordPress source.
   4  Invalid or unreadable inventory, no inputs or output failure.
      A collection more than 24 hours ahead is skipped. The rest of the
      directory is still compared. The run ends with 4.
@@ -1792,7 +1812,7 @@ func listChecksText(width int) string {
 	b.WriteString("\n")
 	for _, l := range tf.Wrap("Status: ok = finished. partial = finished, but something was skipped, limited or could not be "+
 		"compared; the inventory becomes partial (exit code 1); refused entries are counted in checks[].skipped. failed = no usable result for this check. An unavailable list is null, "+
-		"never empty. skipped = not requested or no composer.lock. stale = the advisory dataset is older than --max-advisory-age; it is still used. "+
+		"never empty. skipped = not requested or no composer.lock. stale = the advisory dataset is older than its age limit; it is still used. "+
 		"A scan that runs past "+policy.ScanDeadline.String()+" stops reading; unfinished checks become partial.", width, "", "") {
 		b.WriteString(l + "\n")
 	}

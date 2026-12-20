@@ -62,7 +62,7 @@ func TestRematch(t *testing.T) {
 	}
 	for _, prev := range []string{scan.stdout, r.stdout} {
 		p := writeFile(t, "previous.json", prev)
-		next := rematchJSON(t, runCmd("rematch", p, "--advisories="+manyFindings(t, 0), "--format=json"), exitOK)
+		next := rematchJSON(t, runCmd("rematch", p, "--replace-advisories", "--advisories="+manyFindings(t, 0), "--format=json"), exitOK)
 		if len(next.Findings) != 0 || next.AcceptedFile || next.KnownExploited != nil || next.ComposerAdvisories != nil || len(next.Composer) == 0 || next.Advisories.Source != "x" {
 			t.Errorf("kept old results or lost packages: %+v", next)
 		}
@@ -485,7 +485,7 @@ func TestRematchClockSkew(t *testing.T) {
 
 func TestRematchMaxAdvisoryAge(t *testing.T) {
 	for _, age := range []string{"1h", "10h", "0d", "3651d"} {
-		r := runCmd("rematch", fleetDir+"/florist.json", "--advisories="+manyFindings(t, 1), "--max-advisory-age="+age, "--format=json")
+		r := runCmd("rematch", fleetDir+"/florist.json", "--replace-advisories", "--advisories="+manyFindings(t, 1), "--max-advisory-age="+age, "--format=json")
 		switch age {
 		case "1h", "10h":
 			got := rematchJSON(t, r, 0)

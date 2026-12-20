@@ -191,6 +191,8 @@ version 1.1.
 
 - Check [several WordPress datasets](../reference/matching.md#several-wordpress-datasets)
   in one scan or rematch. Add local records for a site or the whole fleet.
+  Set age limits by source. Keep each site's sources on a rematch.
+  Show data dates in client reports and keep source names in the credits.
 
 - [Fleet coverage](../reference/cli/fleet.md#coverage) counts sites per
   plugin or theme. Use `--by=site` to see which sites lack a record.
@@ -223,7 +225,8 @@ version 1.1.
   scan partial. Reports cover the repository alone. Run the component
   workflow on a hosted runner with a daily cache.
 - [Record a branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
-  per package and site or for a fleet. Give a last day in UTC. Keep
+  per package and site or for a fleet. Give a last day in UTC up to
+  12 months ahead. Keep
   the item and its date in reports. Warn on expired or undated reviews.
 - [Refuse an exploited finding](../guides/accept-findings.md#known-exploited-vulnerabilities)
   when adding a decision without `--accept-exploited`. Use a saved

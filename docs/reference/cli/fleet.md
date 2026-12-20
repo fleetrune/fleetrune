@@ -147,7 +147,8 @@ For a client (updates and diff only):
                            date. Count items to check by hand separately.
                            Give two files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
-                           and --fail-on. Keep the attribution and links.
+                           and --fail-on. Only the required attribution
+                           names the data sources.
   --client=ID              select by client ID. With diff, select both months.
   --out-dir=DIR            one Markdown file per client ID on Linux and macOS.
                            Give a new or empty directory outside all sites.
@@ -649,7 +650,8 @@ The summary gives counts for the software checked and the oldest date
 of the current data. Only a comparison can show fixes and upgrades.
 Open findings exclude accepted findings and informational notices.
 Items to check by hand have a count only. Use the ordinary report
-for advisory IDs and affected versions. The required attribution stays.
+for advisory IDs, data sources and affected versions. Client Markdown
+gives data dates and keeps the required source notices at the end.
 With [`--sites`](#sites-without-a-scan), a client with an ID can get a report
 even if every scan failed.
 

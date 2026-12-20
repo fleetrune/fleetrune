@@ -151,6 +151,10 @@ just written.
 
 `rematch` validates the saved inventories before writing. It keeps only the
 names between passes, then reads and checks one inventory at a time.
+The first pass checks that each saved WordPress source has a file.
+The matcher checks the headers again and processes the files in the
+saved order for each site. With `--replace-advisories` it uses argument
+order for all sites.
 `scanner.Rematch` keeps the file checks and drops earlier findings and marks.
 It shares `matchAdvisories` and `finish` with `scanner.Run`. Dataset age
 and acceptance use the comparison time. Collection age uses `collected_at`.
@@ -216,7 +220,7 @@ for Cloud. The six checks and update advice still need 1.2.
   `origin_hint: custom_update_source` get confidence `low`.
 - In the advisories check, partial wins over stale (reason `multiple` when
   both apply); each dataset keeps its own `stale` flag. Stale
-  means `fetched_at` or `feed_updated_at` older than the maximum age, or
+  means `fetched_at` or `feed_updated_at` older than the source's age limit, or
   more than 24 hours after the scan.
 - `fixed_version` of a finding is the lowest of the record's
   `fixed_versions` that is above the installed version (one per maintained

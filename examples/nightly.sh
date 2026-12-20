@@ -94,6 +94,7 @@
 #              on each run (default: 7). Set to 0 to keep all of them.
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
 #   FLEETRUNE_EXTRA_ADVISORIES  more WordPress files, one path per line
+#   FLEETRUNE_ADVISORY_AGES  age limits by source, one SOURCE:AGE per line
 #   FLEETRUNE_WORDFENCE  path to the WordPress dataset for check-sites.sh
 #              (default: DIR/data/wordfence.json)
 #   FLEETRUNE_RSYNC  path to rsync for copies (default: rsync on PATH)
@@ -639,10 +640,13 @@ rematch_copies() {
   if ! there "$wordfence"; then wordfence="$base/advisories.json"; fi
   if ! there "$exploited"; then exploited="$base/cisa-kev.json"; fi
   local options=(--advisories="${FLEETRUNE_WORDFENCE:-$wordfence}" --max-collection-age="${max_days}d")
-  local path fields site_options
+  local path age fields site_options
   while IFS= read -r path; do
     if [ -n "$path" ]; then options+=(--advisories="$path"); fi
   done <<< "${FLEETRUNE_EXTRA_ADVISORIES:-}"
+  while IFS= read -r age; do
+    if [ -n "$age" ]; then options+=(--advisory-age="$age"); fi
+  done <<< "${FLEETRUNE_ADVISORY_AGES:-}"
   if there "$base/data/osv-packagist.json"; then options+=(--composer-advisories="$base/data/osv-packagist.json"); fi
   if there "$exploited"; then options+=(--exploited="$exploited"); fi
   if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi

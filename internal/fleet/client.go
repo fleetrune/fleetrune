@@ -22,6 +22,8 @@ type ClientHeader struct {
 type clientReport struct {
 	strings.Builder
 	credits []string
+	links   []string
+	linkIDs map[string]int
 }
 
 func (h ClientHeader) start(title string) *clientReport {
@@ -38,10 +40,16 @@ func (h ClientHeader) start(title string) *clientReport {
 }
 
 func (r *clientReport) finish() []byte {
-	if len(r.credits) > 0 {
+	if len(r.credits) > 0 || len(r.links) > 0 {
 		r.WriteString("\n## Sources and licences\n")
 		for _, credit := range r.credits {
 			r.WriteString("\n_" + md(credit) + "_\n")
+		}
+	}
+	if len(r.links) > 0 {
+		r.WriteString("\n")
+		for i, url := range r.links {
+			fmt.Fprintf(r, "[notice-%d]: <%s>\n", i+1, url)
 		}
 	}
 	return []byte(r.String())
@@ -356,10 +364,7 @@ func (r *clientReport) dates(when string, inv *model.Inventory) {
 		if a.Composer {
 			name = "Additional software"
 		}
-		if len(inv.AdditionalAdvisories) > 0 {
-			name += " (" + md(a.Source) + ")"
-		}
-		fmt.Fprintf(r, "- %s vulnerability list downloaded %s", name, report.FormatTime(a.FetchedAt))
+		fmt.Fprintf(r, "- %s vulnerability data from %s", name, report.FormatTime(a.FetchedAt))
 		if a.FeedUpdatedAt != nil {
 			r.WriteString(", updated " + report.FormatTime(*a.FeedUpdatedAt))
 		}
@@ -528,31 +533,47 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 		OmitEmpty: []bool{false, false, false, false, true, true},
 	}
 	names := report.NamesIn(inv)
+	data := report.Datasets(inv)
 	fs = report.SortFindingsDisplay(fs)
 	for _, g := range names.Groups(fs) {
 		row := clientRow{label: md(clientKinds.Replace(names.GroupLabel(g, fs[g.Entries[0]])))}
 		for _, i := range g.Entries {
-			cells := clientFinding(fs[i])
-			if len(inv.AdditionalAdvisories) > 0 {
-				sources := []string{fs[i].Source}
-				for _, other := range fs[i].AlsoReported {
-					sources = append(sources, other.Source)
-				}
-				cells[2] += " (" + md(strings.Join(sources, ", ")) + ")"
-			}
-			row.add(cells...)
+			row.add(r.clientFinding(fs[i], data)...)
 		}
 		t.Add(row.cells()...)
 	}
 	t.Render(&r.Builder)
 }
 
-func clientFinding(f model.Finding) []string {
+// Keep addresses that name a source with the credits. A reference link
+// keeps the title clickable without putting the source in the table.
+func (r *clientReport) notice(label, url string, data []report.Dataset) string {
+	if !tf.ValidMarkdownURL(url) {
+		return md(label)
+	}
+	lower := strings.ToLower(url)
+	for _, d := range data {
+		if d.Source == "" || !strings.Contains(lower, strings.ToLower(d.Source)) {
+			continue
+		}
+		if r.linkIDs == nil {
+			r.linkIDs = map[string]int{}
+		}
+		if r.linkIDs[url] == 0 {
+			r.links = append(r.links, url)
+			r.linkIDs[url] = len(r.links)
+		}
+		return fmt.Sprintf("[%s][notice-%d]", md(label), r.linkIDs[url])
+	}
+	return tf.MarkdownLink(label, url)
+}
+
+func (r *clientReport) clientFinding(f model.Finding, data []report.Dataset) []string {
 	label := strings.TrimSpace(f.Title)
 	if label == "" || label == f.AdvisoryID || label == deref(f.CVE) {
 		label = "advisory"
 	}
-	title := tf.MarkdownLink(label, f.Reference)
+	title := r.notice(label, f.Reference, data)
 	if f.KnownExploited != nil {
 		title += " (known to be used in attacks)"
 	}

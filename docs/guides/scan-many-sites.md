@@ -254,11 +254,13 @@ repeat `--advisories=FILE` on the command line for all sites. On a
 `sites.txt` line it adds a file for that site only. Repeat it there too
 if needed. In `hosting.txt`, put it before the source of the copy.
 Use an absolute local path without spaces. The copy script passes the
-option to the scan only.
+option to the scan only. Use `--advisory-age=local:30d` on the command
+line for files with source `local`. A rematch keeps the WordPress sources
+saved for each site.
 
 For a branch reviewed on one site, put
 `--composer-unversioned=vendor/package@YYYY-MM-DD` after the second
-tab. The last day counts in UTC. A review on the command line applies
+tab. The last day counts in UTC and can be at most 12 months ahead. A review on the command line applies
 to every site unless its line gives another review for that package.
 
 To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options

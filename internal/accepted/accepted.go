@@ -385,7 +385,7 @@ func (f *File) add(i int, latest string) error {
 	case !report.ValidDate(e.Expires):
 		return fail("expires", "must be a calendar date written YYYY-MM-DD")
 	case e.Expires > latest:
-		return fail("expires", fmt.Sprintf("is more than %d months ahead; today the latest date is %s", policy.MaxAcceptedMonths, latest))
+		return fail("expires", report.ExpiryLimitMessage(latest))
 	case e.Labels != nil && len(e.Labels) == 0:
 		return fail("labels", "is empty", "Name at least one site label, or leave labels out to accept the finding on every site.")
 	case len(e.Labels) > policy.MaxAcceptedEntries:

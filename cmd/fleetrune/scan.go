@@ -31,7 +31,7 @@ import (
 
 type scanFlags struct {
 	component                                                                          bool
-	slugs, unversioned                                                                 listFlag
+	slugs, unversioned, ages                                                           listFlag
 	client                                                                             string
 	releasePath, releaseAge, wpCLIAge                                                  string
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
@@ -63,6 +63,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.Var(&f.unversioned, "composer-unversioned", "")
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.Var(&f.advisories, "advisories", "")
+	fs.Var(&f.ages, "advisory-age", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
 	fs.StringVar(&f.wpCLIAge, "max-wp-cli-age", "7d", "")
 	fs.Var(&f.wpCLI, "wp-cli", "")
@@ -238,6 +239,9 @@ func parseScan(args []string) (scanRequest, error) {
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Client: f.client, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
+	if req.opts.AdvisoryAges, err = advisoryAges(f.ages); err != nil {
+		return req, err
+	}
 	if len(f.slugs) == 1 {
 		req.opts.Slug = f.slugs[0]
 	}
@@ -245,6 +249,20 @@ func parseScan(args []string) (scanRequest, error) {
 		req.opts.WPCLIPath = f.wpCLI[0]
 	}
 	return req, nil
+}
+
+// Source names stay the same when a file moves or is used by just one site.
+func advisoryAges(values []string) (map[string]time.Duration, error) {
+	ages := make(map[string]time.Duration, len(values))
+	for _, v := range values {
+		source, age, _ := strings.Cut(v, ":")
+		d, err := parseAge(age)
+		if !advisory.ValidSource(source) || err != nil || ages[source] != 0 {
+			return nil, errors.New("--advisory-age needs SOURCE:AGE once per source, such as local:30d")
+		}
+		ages[source] = d
+	}
+	return ages, nil
 }
 
 func cmdScan(args []string, e env) int {
@@ -262,6 +280,7 @@ func cmdScan(args []string, e env) int {
 	case "list-data-fields":
 		return e.write([]byte(listFieldsText(termWidth(e.getenv))))
 	}
+	req.opts.Now = e.now()
 	if err := scanner.ValidateOptions(req.opts); err != nil {
 		return scanFailure(e, req, err)
 	}
@@ -272,7 +291,6 @@ func cmdScan(args []string, e env) int {
 	if e.stderrTTY {
 		fmt.Fprintf(e.stderr, "fleetrune: scanning %s (read-only, offline)...\n", displayPath(req.dir))
 	}
-	req.opts.Now = e.now()
 	if path := req.opts.WPCLIPath; path != "" {
 		var budget wpcli.Budget
 		if req.opts.WPCLI, err = budget.Load(path, []string{req.dir}); err != nil {
