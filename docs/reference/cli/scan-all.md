@@ -53,6 +53,7 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=ID (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
+                                --advisories=FILE (repeatable),
                                 --composer-unversioned=PACKAGE (repeatable),
                                 --wp-cli=FILE (only here, one list per site),
                                 --plugin-coverage (also available for all sites)
@@ -65,7 +66,8 @@ The status line names stale data even on a complete scan.
   --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
-  --advisories=FILE             as for scan, also twice; checked again for every site
+  --advisories=FILE             as for scan. Repeat for all sites. A site line adds
+                                its files after these. Keep files outside every site.
   --plugin-coverage             as for scan, for every site. Saves coverage in
                                 each inventory. Use fleet coverage DIR to read it.
   --max-wp-cli-age=AGE          age limit for all activation lists (default 7d).
@@ -189,6 +191,9 @@ The summary shows coverage for both directories.
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
   A site takes `--client=ID`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE`, `--plugin-coverage` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
+  Repeat `--advisories=FILE` to add files for that site after the ones
+  given on the command line. The [limits](../matching.md#several-wordpress-datasets)
+  apply per site. Keep every file outside all sites.
   You can also repeat `--composer-unversioned=vendor/package` on a site
   line for [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
   It needs `--include-composer` and a Composer dataset. Keep the review

@@ -48,8 +48,9 @@ or file changes them. Nine flags decide what they are applied to:
   and theme display names stay private.
 - `--composer-unversioned` records a branch review. It adds no reads.
   The scanner never reads a commit from the lockfile for this decision.
-- `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
-  components and one for Composer packages.
+- `--advisories` reads up to eight WordPress datasets and one Composer
+  dataset. Keep each file outside every site, including files named in
+  `sites.txt`.
 - `--exploited` adds the list of [known exploited
   vulnerabilities](../guides/known-exploited.md), outside the site, at most 8 MiB, read whole
   before the site is opened.
@@ -62,12 +63,12 @@ per site into `--out` outside every site ([scan-all](../reference/cli/scan-all.m
 
 [`fleetrune rematch`](../reference/cli/rematch.md) reads the saved inventories
 and the data files you name. `rematch --composer-advisories=FILE` reads
-a second local dataset for Composer packages. It opens no site files. Only `--out-dir` saves
+a separate local dataset for Composer packages. It opens no site files. Only `--out-dir` saves
 files, one per site in a new or empty directory outside every site.
 
 [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md) needs
 no additional files. It compares plugin and theme slugs during the normal pass
-through the WordPress dataset. The inventory keeps all plugin and theme
+through all WordPress datasets. The inventory keeps all plugin and theme
 slugs with no record and, with release data, which of these were missing
 from the public directories. Text and Markdown show up to ten per list.
 
@@ -135,7 +136,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `.` (only with `--component`) | list | 10,000 entries | find header files |
 | `style.css` and `*.php` (only with `--component`) | read regular files at the root, excluding hidden files and `wp-config.php` in any letter case | first 8 KiB each | theme and plugin headers |
 | `composer.lock` (scan root) | read whole with `--include-composer` or `--component` | refused above 16 MiB | Composer packages |
-| the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
+| the `--advisories` files, up to eight for WordPress and one for Composer (outside every site) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
 | `--releases` outside every site | stream once before scanning | 32 MiB and 150,000 directory entries | public release data |
 | `--wp-cli` outside every site | whole file | 2 MiB and 5,000 entries | plugin and theme names and statuses, file name and modification time |
 | `--core-checksums` outside every site | list at most 1,024 directory entries, read only `checksums-*.json` in a directory | 256 files and 32 MiB per run, 2 MiB and 10,000 entries each | paths and expected MD5 sums |
@@ -231,7 +232,7 @@ Only these headers are parsed, with WordPress's own header grammar
 | `composer.lock` | `packages[].name`, `packages[].version`, `packages-dev[]` the same | name and version if they match the grammars | `composer[]` |
 | `version.php` | `$wp_local_package` | literal package locale for choosing checksums | never |
 | core checksums | release, paths and MD5 sums | version, counts, outcome, exception paths, coverage and [one digest of eligible paths](../reference/inventory-schema.md#what-12-adds) | `core_checksums`, `mismatched_checksum_version` |
-| datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `composer_advisories`, `findings[]` |
+| datasets | header and records | used for matching; title, attribution and reference copied into findings | `advisories`, `additional_advisories[]`, `composer_advisories`, `findings[]` |
 | release file | time, offers, directories | directory counts, versions and requirements for installed components only | `release_data`, `release` |
 | list of known exploited vulnerabilities | source, dates, CVE numbers | compared with the CVE numbers of the findings | `known_exploited`, `findings[].known_exploited` |
 | accepted file | all fields | matched with the findings; reason and expiry date copied into those it covers | `findings[].accepted`, `findings[].expired_acceptance`, `findings[].suspended_acceptance` |
@@ -312,7 +313,7 @@ Where the values come from:
 | `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names or the chosen repository slug |
 | `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
 | `composer[]` | `composer.lock` |
-| `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
+| `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `additional_advisories[]` and `composer_advisories` | the datasets |
 | `release_data`, component `release` | timestamp and file name, age, staleness, directory counts and public release comparisons. Private file names can identify a site |
 | `known_exploited` (at the top and in findings, only with `--exploited`) | the list of known exploited vulnerabilities |
 | `findings[].advisory_id`, `title`, `cve`, `severity`, `cvss`, `source`, `reference`, `severity_source`, `other_cves`, `malicious`; `also_reported[]` | the matching records in the datasets |
@@ -334,11 +335,11 @@ schema_version  (string)
     writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an
     unreadable directory, when --include-composer=if-present finds no lockfile, when there are
     advisory records to check by hand, or instead of 1.1 when update_advice says more than
-    update_to. A client ID from --client needs 1.3. A scan writes 1.4 with --wp-cli, saved
-    --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the
-    component scope, client ID, activation states and list details. It recalculates saved coverage,
-    drops branch reviews and writes at least 1.2. The number in parentheses is the first format with
-    that field.
+    update_to. A client ID from --client needs 1.3. A scan writes 1.4 with several WordPress
+    datasets, --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A
+    rematch keeps the component scope, client ID, activation states and list details. It
+    recalculates saved coverage, drops branch reviews and writes at least 1.2. The number in
+    parentheses is the first format with that field.
 
 scanner_version  (string)
     FleetRune version that collected the components. A rematch keeps it, even for an older scan.
@@ -614,8 +615,8 @@ missing_software  (integer|null)
     themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number.
 
 advisories  (object|null)
-    The dataset that core, plugins and themes were matched against; null when --advisories gave
-    none.
+    The first dataset that core, plugins and themes were matched against; null when --advisories
+    gave none.
 
 advisories.source  (string)
     Feed the dataset came from, e.g. "wordfence".
@@ -681,6 +682,72 @@ advisories.undetermined[].details[].incomplete  (boolean)
 
 advisories.undetermined[].details[].fixed_versions  (array)
     All listed fixes. Check which branch applies.
+
+additional_advisories  (array)
+    (1.4) Further WordPress datasets in command order. Absent with one or none.
+
+additional_advisories[].source  (string)
+    As for advisories.source.
+
+additional_advisories[].feed_updated_at  (string|null)
+    As for advisories.feed_updated_at.
+
+additional_advisories[].fetched_at  (string)
+    As for advisories.fetched_at.
+
+additional_advisories[].stale  (boolean)
+    As for advisories.stale.
+
+additional_advisories[].records  (integer)
+    As for advisories.records.
+
+additional_advisories[].attribution  (string)
+    As for advisories.attribution.
+
+additional_advisories[].undetermined  (array)
+    As for advisories.undetermined.
+
+additional_advisories[].undetermined[].component_type  (string)
+    As for advisories.undetermined[].component_type.
+
+additional_advisories[].undetermined[].slug  (string)
+    As for advisories.undetermined[].slug.
+
+additional_advisories[].undetermined[].entry_id  (string|null)
+    As for advisories.undetermined[].entry_id.
+
+additional_advisories[].undetermined[].details  (array)
+    As for advisories.undetermined[].details.
+
+additional_advisories[].undetermined[].details[].advisory_id  (string)
+    As for advisories.undetermined[].details[].advisory_id.
+
+additional_advisories[].undetermined[].details[].severity  (string)
+    As for advisories.undetermined[].details[].severity.
+
+additional_advisories[].undetermined[].details[].affected  (array)
+    As for advisories.undetermined[].details[].affected.
+
+additional_advisories[].undetermined[].details[].affected[].from  (string)
+    As for advisories.undetermined[].details[].affected[].from.
+
+additional_advisories[].undetermined[].details[].affected[].from_inclusive  (boolean)
+    As for advisories.undetermined[].details[].affected[].from_inclusive.
+
+additional_advisories[].undetermined[].details[].affected[].to  (string)
+    As for advisories.undetermined[].details[].affected[].to.
+
+additional_advisories[].undetermined[].details[].affected[].to_inclusive  (boolean)
+    As for advisories.undetermined[].details[].affected[].to_inclusive.
+
+additional_advisories[].undetermined[].details[].affected_versions  (array)
+    As for advisories.undetermined[].details[].affected_versions.
+
+additional_advisories[].undetermined[].details[].incomplete  (boolean)
+    As for advisories.undetermined[].details[].incomplete.
+
+additional_advisories[].undetermined[].details[].fixed_versions  (array)
+    As for advisories.undetermined[].details[].fixed_versions.
 
 composer_advisories  (object|null)
     (1.1) The dataset that Composer packages were matched against; null when --advisories gave none:
@@ -892,19 +959,20 @@ findings[].installed_as.entry_id  (null)
 
 findings[].also_reported  (array)
     (1.1) For a plugin or theme, reports of the same vulnerability (a common CVE) about the Composer
-    package of the same name. Not findings of their own. [] if none.
+    package of the same name. Since 1.4 also reports from other WordPress datasets for the same
+    installed component. [] if none.
 
 findings[].also_reported[].component_type  (string)
-    Always "composer".
+    "composer", or in 1.4 the same WordPress type as the finding.
 
 findings[].also_reported[].slug  (string)
-    Package name, vendor/package.
+    Package name or the same WordPress slug.
 
-findings[].also_reported[].composer_group  (string)
-    "runtime" or "development".
+findings[].also_reported[].composer_group  (string|null)
+    "runtime" or "development" for a package, else null.
 
 findings[].also_reported[].installed_version  (string)
-    The version in composer.lock.
+    The installed version for that report.
 
 findings[].also_reported[].advisory_id  (string)
     The advisory identifier in the other dataset.
@@ -1127,7 +1195,10 @@ service that is not publicly available yet, sends nothing either until you add
 
 - one inventory with the [fields listed above](#output-field-by-field).
   The uploader refuses component scans. It sends 1.3 and 1.4 site scans
-  as 1.2. It removes `client`, `wp_cli`, `plugin_coverage` and
+  as 1.2. It combines the WordPress datasets into one summary with the
+  oldest dates and all distinct notices. Separate dates and extra
+  WordPress reports in `also_reported` stay local. Findings keep their
+  source and the highest rating. It removes `client`, `wp_cli`, `plugin_coverage` and
   `checked_by_hand`. If the branch stays, the advisory check becomes
   partial again. The uploader sets
   `active` to `null` for every plugin and theme. The site label can also name a client
@@ -1236,7 +1307,7 @@ choice. Read composer.lock if present.
                                     whole, up to 16 MiB each (version.php 64 KiB)
                                     and 128 MiB in total. Skip vendor/.
    The --advisories files            outside DIR, streamed, up to 256 MiB
-                                     each; at most one for WordPress and one for
+                                     each; up to eight for WordPress and one for
                                      Composer packages
    The --releases file               outside DIR, up to 32 MiB for core, plugins
                                      and themes. No site data leaves the scanner.

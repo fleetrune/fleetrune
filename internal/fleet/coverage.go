@@ -142,10 +142,8 @@ type coverageCount struct {
 // comparison by hand, the plugin as a whole still needs it.
 func countCoverage(totals map[string]coverageCount, inv *model.Inventory) {
 	manual := map[string]bool{}
-	if a := inv.Advisories; a != nil {
-		for _, u := range a.Undetermined {
-			manual[report.ComponentLabel(u.ComponentType, u.Slug)] = true
-		}
+	for u := range report.Undetermined(inv) {
+		manual[report.ComponentLabel(u.ComponentType, u.Slug)] = true
 	}
 	installed := map[string]bool{}
 	for x := range inv.Installations() {

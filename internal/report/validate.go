@@ -391,9 +391,11 @@ func validateScanDetails(inv *model.Inventory) error {
 				delete(possible, f.Slug)
 			}
 		}
-		for _, u := range inv.Advisories.Undetermined {
-			if u.ComponentType == typ && len(u.Details) > 0 {
-				delete(possible, u.Slug)
+		for _, d := range Datasets(inv) {
+			for _, u := range d.Undetermined {
+				if u.ComponentType == typ && len(u.Details) > 0 {
+					delete(possible, u.Slug)
+				}
 			}
 		}
 		for i, s := range names {
@@ -537,7 +539,7 @@ func validateReferences(inv *model.Inventory) error {
 	for i, f := range inv.Findings {
 		p := fmt.Sprintf("findings[%d]", i)
 		for j, r := range f.AlsoReported {
-			if !packages[pkg{r.Slug, r.InstalledVersion, deref(r.ComposerGroup)}] {
+			if r.ComponentType == model.ComponentComposer && !packages[pkg{r.Slug, r.InstalledVersion, deref(r.ComposerGroup)}] {
 				return bad(fmt.Sprintf("%s.also_reported[%d]", p, j), "refers to a package that is not in the inventory")
 			}
 		}
@@ -558,8 +560,11 @@ func validateReferences(inv *model.Inventory) error {
 			return bad(p+".installed_version", "differs from the component's version")
 		}
 	}
-	if inv.Advisories != nil {
-		for i, r := range inv.Advisories.Undetermined {
+	for _, d := range Datasets(inv) {
+		if d.Composer {
+			continue
+		}
+		for i, r := range d.Undetermined {
 			if _, ok := versions[keyOf(r.ComponentType, r.Slug, r.EntryID)]; !ok {
 				return bad(fmt.Sprintf("advisories.undetermined[%d]", i), "refers to a component that is not in the inventory")
 			}
@@ -662,6 +667,24 @@ func validateAdvisories(inv *model.Inventory) error {
 	if err := validateExploitedMeta(inv.KnownExploited); err != nil {
 		return err
 	}
+	var wp uncheckedCounts
+	if inv.AdditionalAdvisories != nil {
+		if inv.SchemaVersion != model.SchemaVersionCoverage || inv.Advisories == nil || len(inv.AdditionalAdvisories) == 0 || len(inv.AdditionalAdvisories) >= policy.MaxWordPressDatasets {
+			return bad("additional_advisories", "expected one to seven further datasets with advisories in format 1.4")
+		}
+		seen := map[string]bool{inv.Advisories.Source: true}
+		for i := range inv.AdditionalAdvisories {
+			a := &inv.AdditionalAdvisories[i]
+			p := fmt.Sprintf("additional_advisories[%d]", i)
+			if err := wp.validateMeta(a, p, false, true); err != nil {
+				return err
+			}
+			if seen[a.Source] {
+				return bad(p+".source", "repeated WordPress source")
+			}
+			seen[a.Source] = true
+		}
+	}
 	if inv.Advisories == nil && inv.ComposerAdvisories == nil {
 		if inv.Findings != nil {
 			return bad("findings", "must be null when advisories is null")
@@ -671,18 +694,22 @@ func validateAdvisories(inv *model.Inventory) error {
 	if inv.Findings == nil {
 		return bad("findings", "must be an array when advisories is present")
 	}
-	if err := validateMeta(inv.Advisories, "advisories", false, inv.Advised()); err != nil {
+	if err := wp.validateMeta(inv.Advisories, "advisories", false, inv.Advised()); err != nil {
 		return err
 	}
-	if err := validateMeta(inv.ComposerAdvisories, "composer_advisories", true, inv.Advised()); err != nil {
+	var packages uncheckedCounts
+	if err := packages.validateMeta(inv.ComposerAdvisories, "composer_advisories", true, inv.Advised()); err != nil {
 		return err
 	}
 	if inv.Advised() && !inv.Rematched {
 		collected, _ := ParseTime(inv.CollectedAt)
-		for _, d := range Datasets(inv) {
+		for i, d := range Datasets(inv) {
 			fetched, _ := ParseTime(d.FetchedAt)
 			if fetched.Sub(collected) > policy.MaxClockSkew {
 				path := pick(d.Composer, "composer_advisories", "advisories")
+				if !d.Composer && i > 0 {
+					path = fmt.Sprintf("additional_advisories[%d]", i-1)
+				}
 				return bad(path+".fetched_at", "inconsistent with a scan: more than 24 hours after collected_at without a rematch")
 			}
 		}
@@ -797,9 +824,11 @@ func validateAdvice(inv *model.Inventory) error {
 	return nil
 }
 
+type uncheckedCounts struct{ details, versions int }
+
 // validateMeta checks one dataset description. composer says which kind of
 // components it lists.
-func validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) error {
+func (counts *uncheckedCounts) validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) error {
 	switch {
 	case a == nil:
 		return nil
@@ -818,16 +847,15 @@ func validateMeta(a *model.AdvisoryMeta, path string, composer, advised bool) er
 	case len(a.Undetermined) > maxUndetermined:
 		return bad(path+".undetermined", "too many entries")
 	}
-	var details, versions int
 	for i, r := range a.Undetermined {
 		field := fmt.Sprintf("%s.undetermined[%d].details", path, i)
 		if r.Details != nil && (!advised || len(r.Details) == 0 || len(r.Details) > a.Records) {
 			return bad(field, "expected one or more records in format 1.2 or later")
 		}
-		details += len(r.Details)
+		counts.details += len(r.Details)
 		for j, d := range r.Details {
-			versions += len(d.Affected) + len(d.AffectedVersions) + len(d.FixedVersions)
-			if details > policy.MaxFindings || versions > advisory.MaxUncheckedVersions {
+			counts.versions += len(d.Affected) + len(d.AffectedVersions) + len(d.FixedVersions)
+			if counts.details > policy.MaxFindings || counts.versions > advisory.MaxUncheckedVersions {
 				return bad(field, "too many records or versions")
 			}
 			if !validUnchecked(r.ComponentType, d) {
@@ -901,8 +929,14 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 		return bad(path+".also_reported", "must be an array")
 	case len(f.AlsoReported) > policy.MaxOtherReports:
 		return bad(path+".also_reported", "too many entries")
-	case len(f.AlsoReported) > 0 && f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme:
+	case len(f.AlsoReported) > 0 && (composer || f.ComponentType == model.ComponentCore && len(inv.AdditionalAdvisories) == 0):
 		return bad(path+".also_reported", "must be empty unless the finding is about a plugin or theme")
+	}
+	wpSource := func(source string) bool {
+		return inv.Advisories != nil && (source == inv.Advisories.Source || slices.ContainsFunc(inv.AdditionalAdvisories, func(a model.AdvisoryMeta) bool { return a.Source == source }))
+	}
+	if len(inv.AdditionalAdvisories) > 0 && !composer && !wpSource(f.Source) {
+		return bad(path+".source", "unknown WordPress source")
 	}
 	if err := validateSeveritySource(f, path); err != nil {
 		return err
@@ -928,11 +962,19 @@ func validateExtended(inv *model.Inventory, f *model.Finding, path string) error
 	}
 	for i := range f.AlsoReported {
 		r, p := &f.AlsoReported[i], fmt.Sprintf("%s.also_reported[%d]", path, i)
-		if r.ComponentType != model.ComponentComposer || r.ComposerGroup == nil || !oneOf(*r.ComposerGroup, enumComposerGroups) {
-			return bad(p, "must be a report about a Composer package, with its group")
+		var entry *string
+		if r.ComponentType == model.ComponentComposer {
+			if f.ComponentType == model.ComponentCore || r.ComposerGroup == nil || !oneOf(*r.ComposerGroup, enumComposerGroups) {
+				return bad(p, "must be a report about a Composer package, with its group")
+			}
+		} else {
+			if len(inv.AdditionalAdvisories) == 0 || f.CVE == nil || f.Malicious || r.ComponentType != f.ComponentType || r.Slug != f.Slug || r.InstalledVersion != f.InstalledVersion || r.ComposerGroup != nil || r.Source == f.Source || !wpSource(r.Source) {
+				return bad(p, "expected the same installed component and another WordPress source")
+			}
+			entry = f.EntryID
 		}
 		// A report is checked as the finding it would otherwise have been.
-		if err := validateFinding(&model.Finding{ComponentType: r.ComponentType, Slug: r.Slug, InstalledVersion: r.InstalledVersion, AdvisoryID: r.AdvisoryID,
+		if err := validateFinding(&model.Finding{ComponentType: r.ComponentType, Slug: r.Slug, EntryID: entry, InstalledVersion: r.InstalledVersion, AdvisoryID: r.AdvisoryID,
 			Severity: r.Severity, CVSS: r.CVSS, FixedVersion: r.FixedVersion, Source: r.Source, Reference: r.Reference, Confidence: f.Confidence}, p); err != nil {
 			return err
 		}
@@ -953,7 +995,7 @@ func validateSeveritySource(f *model.Finding, path string) error {
 	switch {
 	case s == nil:
 		return nil
-	case f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme:
+	case f.ComponentType != model.ComponentPlugin && f.ComponentType != model.ComponentTheme && !(f.ComponentType == model.ComponentCore && len(f.AlsoReported) > 0):
 		return bad(path, "must be null unless the finding is about a plugin or theme")
 	case !matchLen(reIdentifier, *s, policy.MaxIdentifierLen):
 		return bad(path, "invalid identifier")

@@ -27,22 +27,52 @@ func Inside(path, dir string) (inside, ok bool) {
 	if err != nil || !di.IsDir() {
 		return false, false
 	}
+	i, ok := Directories{di}.containing(path)
+	return i >= 0, ok
+}
+
+// Directories keeps the identities of the roots of a scan-all run.
+// Checking many site-specific files then needs one parent walk per
+// file, instead of one walk per file and site.
+type Directories []os.FileInfo
+
+// Roots preserves the order of paths, including missing sites.
+func Roots(paths []string) Directories {
+	dirs := make(Directories, len(paths))
+	for i, path := range paths {
+		if fi, err := stat(path); err == nil && fi.IsDir() {
+			dirs[i] = fi
+		}
+	}
+	return dirs
+}
+
+// Containing returns the index of a directory containing path, or -1
+// if none was found. As in Inside, the eventual open checks missing paths.
+func (dirs Directories) Containing(path string) int {
+	i, _ := dirs.containing(path)
+	return i
+}
+
+func (dirs Directories) containing(path string) (int, bool) {
 	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false, false
+	if err != nil || len(dirs) == 0 {
+		return -1, false
 	}
 	p := resolveExisting(abs)
 	checked := false
 	for {
 		if fi, err := stat(p); err == nil {
 			checked = true
-			if os.SameFile(fi, di) {
-				return true, true
+			for i, di := range dirs {
+				if di != nil && os.SameFile(fi, di) {
+					return i, true
+				}
 			}
 		}
 		parent := filepath.Dir(p)
 		if parent == p {
-			return false, checked
+			return -1, checked
 		}
 		p = parent
 	}

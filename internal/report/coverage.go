@@ -117,7 +117,7 @@ func coverageOf(inv *model.Inventory) coverage {
 	}
 	for _, d := range StaleDatasets(inv) {
 		c.stale = true
-		c.gaps = append(c.gaps, d.Name()+" is stale")
+		c.gaps = append(c.gaps, d.SourceName(inv)+" is stale")
 	}
 	if inv.KnownExploited != nil && inv.KnownExploited.Stale {
 		c.stale = true
@@ -187,7 +187,11 @@ func (o Options) coverageLines(inv *model.Inventory) []string {
 		if d.Composer {
 			composer = s
 		} else {
-			wp = s
+			if wp == "not used" {
+				wp = s
+			} else {
+				wp += ", " + s
+			}
 		}
 	}
 	if len(datasets) > 0 {

@@ -1,0 +1,5 @@
+{"format":"fleetrune-advisories","version":"1.0","source":"local","feed_updated_at":null,"fetched_at":"2026-12-01T00:00:00Z","attribution":"Local notices.","records":[
+{"id":"LOCAL-1","type":"core","slug":"wordpress","title":"Sample core issue","cve":"CVE-2026-90009","cvss":9.2,"severity":"critical","affected":[{"from":"","from_inclusive":false,"to":"6.7.3","to_inclusive":false}],"fixed_versions":["6.7.3"],"reference":""},
+{"id":"LOCAL-2","type":"plugin","slug":"akismet","title":"Sample plugin issue","cve":null,"cvss":null,"severity":"high","affected":[{"from":"","from_inclusive":false,"to":"7.0","to_inclusive":false}],"fixed_versions":["7.0"],"reference":""},
+{"id":"LOCAL-3","type":"plugin","slug":"agency-tools","title":"Another report","cve":"CVE-2026-90010","cvss":null,"severity":"medium","affected":[{"from":"","from_inclusive":false,"to":"2.0.1","to_inclusive":false}],"fixed_versions":["2.0.1"],"reference":""}
+]}

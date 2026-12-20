@@ -93,6 +93,7 @@
 #   REMATCH_KEEP_DAYS  remove rematch folders older than this many days
 #              on each run (default: 7). Set to 0 to keep all of them.
 #   FLEETRUNE  path to the scanner (default: fleetrune on PATH)
+#   FLEETRUNE_EXTRA_ADVISORIES  more WordPress files, one path per line
 #   FLEETRUNE_WORDFENCE  path to the WordPress dataset for check-sites.sh
 #              (default: DIR/data/wordfence.json)
 #   FLEETRUNE_RSYNC  path to rsync for copies (default: rsync on PATH)
@@ -445,7 +446,7 @@ show_unchecked() {
     echo
     printf 'COVERAGE: Not checked tonight:%s\n' "$copies"
     if [ -n "$unchecked" ]; then
-      printf '%s\n' "$unchecked" | LC_ALL=C awk -v failed="$failed_labels" '
+      printf '%s\n' "$unchecked" | LC_ALL=C awk -v failed="$(printf '%s\n' "$failed_labels" | cut -f1)" '
         BEGIN { n = split(failed, labels, "\n"); for (i = 1; i <= n; i++) seen[labels[i]] = 1 }
         !($0 in seen) { print "  " $0 }'
     fi
@@ -589,17 +590,18 @@ failed_copies() {
   LC_ALL=C awk -v mode="${1:-}" -F '\t' '
     /^[[:space:]]*#/ { next }
     {
-      failed = 0; client = "-"
+      failed = 0; client = "-"; data = ""
       for (i = 3; i <= NF; i++) {
         n = split($i, opts, /[[:space:]]+/)
         for (j = 1; j <= n; j++) {
           if (opts[j] == "--copy-failed") failed = 1
+          if (opts[j] ~ /^--advisories=./) data = data "\t" opts[j]
           if (opts[j] ~ /^--client=/) client = substr(opts[j], 10)
         }
       }
       if (!failed) next
       if (mode == "notify") print "copy failed\t" $1 "\t" client
-      else if ($1 ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/) print $1
+      else if ($1 ~ /^[A-Za-z0-9_][A-Za-z0-9._-]*$/) print $1 data
     }' "$base/scan-list.txt"
 }
 
@@ -637,11 +639,17 @@ rematch_copies() {
   if ! there "$wordfence"; then wordfence="$base/advisories.json"; fi
   if ! there "$exploited"; then exploited="$base/cisa-kev.json"; fi
   local options=(--advisories="${FLEETRUNE_WORDFENCE:-$wordfence}" --max-collection-age="${max_days}d")
+  local path fields site_options
+  while IFS= read -r path; do
+    if [ -n "$path" ]; then options+=(--advisories="$path"); fi
+  done <<< "${FLEETRUNE_EXTRA_ADVISORIES:-}"
   if there "$base/data/osv-packagist.json"; then options+=(--composer-advisories="$base/data/osv-packagist.json"); fi
   if there "$exploited"; then options+=(--exploited="$exploited"); fi
   if there "$base/accepted.json"; then options+=(--accepted="$base/accepted.json"); fi
 
-  while IFS= read -r label; do
+  while IFS=$'\t' read -r -a fields; do
+    label="${fields[0]}"
+    site_options=("${options[@]}" "${fields[@]:1}")
     copies="$copies
   $label: copy failed"
     now="$(date -u +%FT%TZ)" || return 1
@@ -660,7 +668,7 @@ rematch_copies() {
     # rematch needs a new or empty directory. Keep it out of both
     # inventories and reported, even when this is the only site.
     out="$(mktemp -d "$base/rematch.XXXXXXXX")" || { copies="$copies, could not save the rematch"; continue; }
-    "$scanner" rematch "$original" "${options[@]}" --out-dir="$out" >> "$log" 2>&1
+    "$scanner" rematch "$original" "${site_options[@]}" --out-dir="$out" >> "$log" 2>&1
     result=$?
     if [ "$result" -gt 1 ] || [ ! -f "$out/$stem.json" ] || [ -L "$out/$stem.json" ]; then
       copies="$copies, could not rematch the copy of $date (see last-run.log)"
@@ -783,6 +791,10 @@ dates() {
     function shown(t) { return substr(t, 1, 10) " " substr(t, 12, 5) " UTC" }
     /^[{]/ { scanned = ""; name = "" }
     /^  "collected_at": / { scanned = value() }
+    /^  "additional_advisories": \[$/ { extra = 1; next }
+    extra && /^  \]/ { extra = 0; next }
+    extra { sub(/^  /, "") }
+    extra && /^  [{]$/ { name = "advisory dataset"; fetched = second = ""; stale = 0; next }
     /^  "[a-z_]*": [{]$/ {
       name = fetched = second = ""; stale = 0
       if ($1 == "\"advisories\":") name = "advisory dataset"
@@ -791,6 +803,7 @@ dates() {
       if ($1 == "\"known_exploited\":") name = "list of known exploited vulnerabilities"
     }
     name == "" { next }
+    extra && /^    "source": "/ { name = value() " " name }
     /^    "(fetched_at|generated_at)": "/ { fetched = value() }
     /^    "feed_updated_at": "/ { second = value(); what = "feed updated" }
     /^    "released_at": "/ { second = value(); what = "released" }

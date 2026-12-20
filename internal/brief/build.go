@@ -277,32 +277,34 @@ func siteRow(id string, inv *model.Inventory) Site {
 // source as NotCompared, so that the two cannot disagree.
 func comparedKinds(inv *model.Inventory) []string {
 	var out []string
-	unsure := func(d *model.AdvisoryMeta, r model.ComponentRef) bool {
-		return slices.ContainsFunc(d.Undetermined, func(u model.ComponentRef) bool {
+	unsure := func(r model.ComponentRef) bool {
+		for u := range report.Undetermined(inv) {
 			same := func(a, b *string) bool { return a == nil || b == nil || *a == *b }
-			return u.ComponentType == r.ComponentType && u.Slug == r.Slug && same(u.EntryID, r.EntryID) &&
-				same(u.InstalledVersion, r.InstalledVersion)
-		})
+			if u.ComponentType == r.ComponentType && u.Slug == r.Slug && same(u.EntryID, r.EntryID) && same(u.InstalledVersion, r.InstalledVersion) {
+				return true
+			}
+		}
+		return false
 	}
 	usable := func(v *string) bool { return v != nil && advisory.ValidVersion(*v) }
 	if d := inv.Advisories; d != nil {
-		if usable(inv.WordPress.Version) && !unsure(d, model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}) {
+		if usable(inv.WordPress.Version) && !unsure(model.ComponentRef{ComponentType: model.ComponentCore, Slug: "wordpress"}) {
 			out = append(out, KindWordPress)
 		}
 		if slices.ContainsFunc(inv.Plugins, func(p model.Plugin) bool {
-			return usable(p.Version) && !unsure(d, model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: p.Slug, EntryID: &p.EntryID})
+			return usable(p.Version) && !unsure(model.ComponentRef{ComponentType: model.ComponentPlugin, Slug: p.Slug, EntryID: &p.EntryID})
 		}) {
 			out = append(out, KindPlugins)
 		}
 		if slices.ContainsFunc(inv.Themes, func(t model.Theme) bool {
-			return usable(t.Version) && !unsure(d, model.ComponentRef{ComponentType: model.ComponentTheme, Slug: t.Slug})
+			return usable(t.Version) && !unsure(model.ComponentRef{ComponentType: model.ComponentTheme, Slug: t.Slug})
 		}) {
 			out = append(out, KindThemes)
 		}
 	}
 	if d := inv.ComposerAdvisories; d != nil && !fleet.ComposerUnchecked(inv) && slices.ContainsFunc(inv.Composer, func(c model.ComposerPackage) bool {
 		return advisory.ComposerComparable(c.Version) &&
-			!unsure(d, model.ComponentRef{ComponentType: model.ComponentComposer, Slug: c.Name, InstalledVersion: &c.Version})
+			!unsure(model.ComponentRef{ComponentType: model.ComponentComposer, Slug: c.Name, InstalledVersion: &c.Version})
 	}) {
 		out = append(out, KindComposer)
 	}
@@ -536,7 +538,7 @@ func (g *group) add(f model.Finding, site string, listed bool) {
 	}
 
 	in := Installed{Version: safeVersion(f.InstalledVersion), FixedVersion: safeVersionPtr(f.FixedVersion),
-		BranchFix: f.FixedVersionBranchDependent, LowConfidence: f.Confidence == model.ConfidenceLow, Composer: len(f.AlsoReported) > 0,
+		BranchFix: f.FixedVersionBranchDependent, LowConfidence: f.Confidence == model.ConfidenceLow, Composer: f.ReportedByComposer(),
 		Development: report.IsDevelopment(f), AcceptanceSuspended: f.SuspendedAcceptance != nil}
 	if f.UpdateTo != nil {
 		in.UpdateTo = safeVersion(*f.UpdateTo)
@@ -733,6 +735,7 @@ func setIDs(groups []*group) {
 // all findings of a kind: the one that most of them have.
 func dataOf(sites []fleet.Site, groups []*group) []Data {
 	out := []Data{}
+	var seen map[int]bool
 	add := func(covers, source, fetched string) {
 		source, day := oneOf(source, sources), safeDate(fetched)
 		i := slices.IndexFunc(out, func(d Data) bool { return d.Covers == covers && d.Source == source })
@@ -740,12 +743,18 @@ func dataOf(sites []fleet.Site, groups []*group) []Data {
 			i = len(out)
 			out = append(out, Data{Covers: covers, Source: source, Oldest: day, Newest: day})
 		}
-		out[i].Sites++
+		if !seen[i] {
+			out[i].Sites++
+			seen[i] = true
+		}
 		out[i].Oldest, out[i].Newest = min(out[i].Oldest, day), max(out[i].Newest, day)
 	}
 	for _, s := range sites {
-		if m := s.Inv.Advisories; m != nil {
-			add(model.CoversWordPress, m.Source, m.FetchedAt)
+		seen = map[int]bool{}
+		for _, d := range report.Datasets(s.Inv) {
+			if !d.Composer {
+				add(model.CoversWordPress, d.Source, d.FetchedAt)
+			}
 		}
 		if m := s.Inv.ComposerAdvisories; m != nil && s.Inv.Composer != nil {
 			add(model.CoversComposer, m.Source, m.FetchedAt)

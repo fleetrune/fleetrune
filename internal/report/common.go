@@ -319,6 +319,14 @@ func relatedText(f model.Finding, oneSite bool) []string {
 		out = append(out, "Probably the same software as "+ComponentLabel(a.ComponentType, a.Slug)+", which is installed too.")
 	}
 	for _, r := range f.AlsoReported {
+		if r.ComponentType != model.ComponentComposer {
+			s := "Also reported by " + r.Source + " as " + r.AdvisoryID + " (" + severityLabel(r.Severity) + ")"
+			if oneSite && r.FixedVersion != nil {
+				s += ", fixed in " + *r.FixedVersion
+			}
+			out = append(out, s+".")
+			continue
+		}
 		s := "Same vulnerability as " + r.AdvisoryID + " (" + severityLabel(r.Severity) + ", " + r.Source + ") in the Composer package " + r.Slug
 		if oneSite {
 			s += " " + r.InstalledVersion

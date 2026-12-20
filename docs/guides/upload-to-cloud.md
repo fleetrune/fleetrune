@@ -395,6 +395,14 @@ FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
 The uploader reads original scans through [1.4](../reference/inventory-schema.md#what-14-adds).
 It refuses component scans because Cloud has no site for them.
 
+With several WordPress datasets, the uploader sends one `advisories`
+object with source `combined`, the oldest download and feed dates, the
+total record count and each distinct notice. Any stale file makes it
+stale. It keeps records to check by hand, findings, their sources and
+the highest ratings. Extra WordPress entries in `also_reported` stay
+local. The rating source can be absent when 1.2 cannot represent it.
+Keep the original inventory for the separate dates and advisory IDs.
+
 A Composer branch checked by hand stays in the inventory. With
 `--include-composer` the uploader sends the records without the
 `checked_by_hand` mark. The advisory check becomes partial again.
@@ -605,6 +613,7 @@ retry. Keep reports, tokens and service replies out of tickets.
 | `--send needs --site=ID, the site this report belongs to` / `--site must be the site id from FleetRune Cloud (26 letters and digits)` / `choose --site or --sites, not both` | For one file give the site's ID with `--site`. Check the label yourself. |
 | `--details is for the preview only` / `--send, --print-body and --sites-template cannot be combined` | Preview with `--details` first. Print a body, make a template or send in separate runs. |
 | `--print-body needs one report, not a directory` / `--sites-template needs a directory of reports` | Give one file for the body and a folder for the list. |
+| `the combined WordPress data exceeds the limits of inventory 1.2` | The files together have over 500,000 records or their notices exceed 8,192 characters. Keep the report local. Do not cut a notice. |
 | `choose --include-composer or --remove-composer, not both` / `choose --include-reasons or --remove-reasons, not both` | Make one choice for packages and one for reasons. Check the preview. |
 | `plugins, themes and the findings about them cannot be left out` | Mark the whole report `skip` if these details must stay private. |
 

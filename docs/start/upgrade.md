@@ -68,7 +68,7 @@ version may be refused by the older one (below).
 ## From 0.5 to the next release
 
 Upgrade readers before scanning with `--wp-cli`, `--plugin-coverage`,
-`--component` or `--composer-unversioned`.
+`--component`, `--composer-unversioned` or several WordPress datasets.
 These options can now write [inventory 1.4](../reference/inventory-schema.md#what-14-adds).
 FleetRune 0.5.0 reports
 `schema_version: 1.4 is newer than this FleetRune reads (up to 1.3); update FleetRune`.

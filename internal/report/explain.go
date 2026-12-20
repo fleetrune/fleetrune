@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -442,17 +443,57 @@ func (d Dataset) Name() string {
 	return "advisory data"
 }
 
-// Datasets returns the datasets inv was matched against, the one for
-// WordPress first.
+// Datasets returns the datasets inv was matched against, the WordPress files first.
 func Datasets(inv *model.Inventory) []Dataset {
 	var out []Dataset
 	if inv.Advisories != nil {
 		out = append(out, Dataset{inv.Advisories, false})
+		for i := range inv.AdditionalAdvisories {
+			out = append(out, Dataset{&inv.AdditionalAdvisories[i], false})
+		}
 	}
 	if inv.ComposerAdvisories != nil {
 		out = append(out, Dataset{inv.ComposerAdvisories, true})
 	}
 	return out
+}
+
+// SourceName distinguishes the WordPress files in a scan with several.
+func (d Dataset) SourceName(inv *model.Inventory) string {
+	if len(inv.AdditionalAdvisories) > 0 {
+		return d.Source + " " + d.Name()
+	}
+	return d.Name()
+}
+
+// Credits keeps each distinct required notice once.
+func (opts Options) Credits(inv *model.Inventory) []Dataset {
+	var out []Dataset
+	seen := opts.ShownAttribution
+	if seen == nil {
+		seen = map[string]bool{}
+	}
+	for _, d := range Datasets(inv) {
+		if d.Attribution != "" && !seen[d.Attribution] {
+			out = append(out, d)
+			seen[d.Attribution] = true
+		}
+	}
+	return out
+}
+
+// Undetermined visits every comparison that needs a manual check,
+// including records in later WordPress files.
+func Undetermined(inv *model.Inventory) iter.Seq[model.ComponentRef] {
+	return func(yield func(model.ComponentRef) bool) {
+		for _, d := range Datasets(inv) {
+			for _, u := range d.Undetermined {
+				if !yield(u) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // StaleDatasets returns the datasets that were stale at scan time, whether or
@@ -506,8 +547,13 @@ func StaleStatus(inv *model.Inventory) string {
 		}
 		parts = append(parts, name+" stale: "+age)
 	}
+	if len(inv.AdditionalAdvisories) > 0 {
+		for _, d := range Datasets(inv) {
+			parts = append(parts, d.Source+" "+FormatDate(d.FetchedAt))
+		}
+	}
 	for _, d := range StaleDatasets(inv) {
-		add(d.Name(), inv.ComparisonTime(), d.FetchedAt, deref(d.FeedUpdatedAt), DatasetAhead(inv, d))
+		add(d.SourceName(inv), inv.ComparisonTime(), d.FetchedAt, deref(d.FeedUpdatedAt), DatasetAhead(inv, d))
 	}
 	if k := inv.KnownExploited; k != nil && k.Stale {
 		add("exploited list", inv.ComparisonTime(), k.FetchedAt, k.ReleasedAt, ExploitedAhead(inv))
@@ -545,7 +591,7 @@ func (dirs RefreshDirs) StaleText(inv *model.Inventory, d Dataset) string {
 	if DatasetAhead(inv, d) {
 		s = textStaleFuture
 	}
-	return strings.Replace(comparisonWording(inv, s), "advisory data", d.Name(), 1) + dirs.Fetch(d.Source)
+	return strings.Replace(comparisonWording(inv, s), "advisory data", d.SourceName(inv), 1) + dirs.Fetch(d.Source)
 }
 
 // IsStale reports whether any advisory data was stale at scan time, whether

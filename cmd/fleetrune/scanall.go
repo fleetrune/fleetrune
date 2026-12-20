@@ -34,6 +34,7 @@ import (
 
 // siteArg is one site of a scan-all run.
 type siteArg struct {
+	advisories  []string
 	unversioned []string
 	label       string // as given, or "" for the default
 	dir         string
@@ -123,23 +124,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	if *failOn != "" {
 		var ok bool
-		switch req.failOn, ok = parseThreshold(*failOn); {
-		case !ok:
+		if req.failOn, ok = parseThreshold(*failOn); !ok {
 			return req, false, errors.New(failOnValues)
-		case req.failOn.findings() && len(advisories) == 0:
-			return req, false, errors.New(failOnNeedsDataset)
-		case req.failOn.exploited && *exploitedPath == "":
-			return req, false, errors.New(failOnNeedsList)
 		}
-	}
-	if req.pluginCoverage && len(advisories) == 0 {
-		return req, false, errors.New("--plugin-coverage needs --advisories")
-	}
-	if *acceptedPath != "" && len(advisories) == 0 {
-		return req, false, errors.New(acceptedNeedsDataset)
-	}
-	if *exploitedPath != "" && len(advisories) == 0 {
-		return req, false, errors.New(exploitedNeedsDataset)
 	}
 	if *noDev && !composer {
 		return req, false, errors.New(noDevNeedsComposer)
@@ -190,15 +177,33 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
 	for i := range req.sites {
-		if !*missing && req.sites[i].pluginCoverage && len(advisories) == 0 {
-			return req, false, fmt.Errorf("%s: --plugin-coverage needs --advisories", req.sites[i].where)
+		n := len(advisories) + len(req.sites[i].advisories)
+		if n > policy.MaxWordPressDatasets+1 {
+			return req, false, errors.New("give at most eight WordPress datasets and one Composer dataset per site")
 		}
-		if len(req.sites[i].unversioned) > 0 && !*missing && (!composer || len(advisories) == 0) {
+		if !*missing && n == 0 {
+			switch {
+			case req.failOn.findings():
+				return req, false, errors.New(failOnNeedsDataset)
+			case req.pluginCoverage:
+				return req, false, errors.New("--plugin-coverage needs --advisories")
+			case *acceptedPath != "":
+				return req, false, errors.New(acceptedNeedsDataset)
+			case *exploitedPath != "":
+				return req, false, errors.New(exploitedNeedsDataset)
+			case req.sites[i].pluginCoverage:
+				return req, false, fmt.Errorf("%s: --plugin-coverage needs --advisories", req.sites[i].where)
+			}
+		}
+		if len(req.sites[i].unversioned) > 0 && !*missing && (!composer || n == 0) {
 			return req, false, fmt.Errorf("%s: --composer-unversioned needs --include-composer and --advisories", req.sites[i].where)
 		}
 		if req.sites[i].checksumsPath == "" {
 			req.sites[i].checksumsPath = *checksumPath
 		}
+	}
+	if req.failOn.exploited && *exploitedPath == "" {
+		return req, false, errors.New(failOnNeedsList)
 	}
 	if req.failOn.checksums && !slices.ContainsFunc(req.sites, func(s siteArg) bool { return s.checksumsPath != "" }) {
 		return req, false, errors.New(failOnNeedsChecksums)
@@ -317,11 +322,18 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 // siteOptions sets the options of one site of --sites-file, the words after
 // LABEL<TAB>DIR<TAB>: --client=ID, --core-dir=PATH and --content-dir=PATH as for scan, and
 // --core-checksums=FILE, --wp-cli=FILE, --plugin-coverage or --copy-failed.
-// Only --composer-unversioned may repeat. Errors name the line, never content.
+// --advisories and --composer-unversioned may repeat. Errors name the line, never content.
 func (s *siteArg) siteOptions(text string) error {
 	seen := map[string]bool{}
 	for _, w := range strings.Fields(text) {
 		name, value, hasValue := strings.Cut(w, "=")
+		if name == "--advisories" {
+			if value == "" || strings.HasPrefix(value, "-") || tilde(value) {
+				return fmt.Errorf("%s: --advisories needs a file (--advisories=FILE)", s.where)
+			}
+			s.advisories = append(s.advisories, value)
+			continue
+		}
 		if name == "--composer-unversioned" {
 			if !advisory.ValidPackageName(value) {
 				return fmt.Errorf("%s: --composer-unversioned needs vendor/package", s.where)
@@ -363,7 +375,7 @@ func (s *siteArg) siteOptions(text string) error {
 				s.contentDir = value
 			}
 		default:
-			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed", s.where)
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --advisories=FILE, --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed", s.where)
 		}
 	}
 	return nil
@@ -376,7 +388,7 @@ func optionAfterSpace(dir string) bool {
 	words := strings.Split(dir, " ")
 	for _, w := range words[1:] {
 		name, _, _ := strings.Cut(w, "=")
-		if name == "--composer-unversioned" || name == "--client" || name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--plugin-coverage" || name == "--copy-failed" {
+		if name == "--advisories" || name == "--composer-unversioned" || name == "--client" || name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--plugin-coverage" || name == "--copy-failed" {
 			return true
 		}
 	}
@@ -485,13 +497,30 @@ func cmdScanAll(args []string, e env) int {
 		return listMissing(req, e)
 	}
 	roots := make([]string, len(req.sites))
+	paths := slices.Clone(req.opts.AdvisoryPaths)
 	for i, s := range req.sites {
 		roots[i] = s.dir
-		for _, path := range req.opts.AdvisoryPaths {
-			if in, ok := pathid.Inside(path, s.dir); ok && in {
-				return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
-					"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
+		paths = append(paths, s.advisories...)
+	}
+	// Check each file against every root, including sites on other lines.
+	if len(paths) > 0 {
+		req.opts.SiteRoots = pathid.Roots(roots)
+	}
+	seen := map[string]bool{}
+	for _, path := range paths {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		if !req.dryRun {
+			if resolved, err := advisory.ResolvePath(path); err == nil {
+				path = resolved
 			}
+		}
+		if i := req.opts.SiteRoots.Containing(path); i >= 0 {
+			s := req.sites[i]
+			return fail(e, exitUsage, siteSubject(s.label, s.dir)+": the advisory dataset is inside this site directory",
+				"Keep the dataset outside every site tree, e.g. ~/fleetrune/data/wordfence.json, so a site can never supply its own advisory data.")
 		}
 	}
 	// The accepted file and the list of known exploited vulnerabilities are read
@@ -621,6 +650,7 @@ func cmdScanAll(args []string, e env) int {
 		plans := make([]planJob, len(jobs))
 		for i, j := range jobs {
 			opts := req.opts
+			opts.AdvisoryPaths = slices.Concat(req.opts.AdvisoryPaths, j.advisories)
 			opts.Client = j.client
 			opts.ComposerUnversioned = j.unversioned
 			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
@@ -680,6 +710,7 @@ func cmdScanAll(args []string, e env) int {
 			continue
 		}
 		opts := req.opts
+		opts.AdvisoryPaths = slices.Concat(req.opts.AdvisoryPaths, j.advisories)
 		opts.Client = j.client
 		opts.ComposerUnversioned = j.unversioned
 		opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
@@ -691,7 +722,7 @@ func cmdScanAll(args []string, e env) int {
 		if err != nil {
 			var se *scanner.Error
 			if errors.As(err, &se) && (se.Kind == scanner.KindDataset || se.Kind == scanner.KindDatasets) {
-				// The same datasets would fail every site: stop here.
+				// A dataset error stops the run, including for a site option.
 				scanFailureFor(e, scanRequest{dir: j.dir, opts: opts}, err, "")
 				if len(sites) > 0 {
 					fmt.Fprintf(e.stderr, "fleetrune: %s written before the dataset error are still in the output directory\n",

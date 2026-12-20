@@ -222,7 +222,9 @@ func (k *knownRecords) sameSoftware(inv *model.Inventory) map[updateKey][]compKe
 	for i := range inv.Findings {
 		f := &inv.Findings[i]
 		for _, r := range f.AlsoReported {
-			link(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion, r.Slug, r.InstalledVersion)
+			if r.ComponentType == model.ComponentComposer {
+				link(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion, r.Slug, r.InstalledVersion)
+			}
 		}
 	}
 	packages := map[string][]model.ComposerPackage{}

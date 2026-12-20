@@ -119,9 +119,11 @@ Vulnerability check:
                                 outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
-                                vulnerability check runs. Give it twice to check
-                                WordPress components with one dataset and Composer
-                                packages with another (--include-composer or --component)
+                                vulnerability check runs. Repeat for up to eight
+                                WordPress datasets with distinct sources and one
+                                Composer dataset (--include-composer or --component).
+                                Each file has its own age. Several WordPress
+                                datasets need inventory 1.4.
   --exploited=FILE              list of vulnerabilities known to be exploited, also
                                 written by fleetrune-advisories (needs --advisories;
                                 must be outside DIR). Findings on it are marked and
@@ -239,12 +241,14 @@ See 'fleetrune help exit-codes'.
 - **`--label`** takes 1 to 100 printable characters, without control or
   invisible formatting characters. Without it the label is `null`.
 - **`--advisories`**: without it the vulnerability check is `skipped` with
-  reason `no_dataset`. Give it twice, in any order, to check WordPress components with one
-  dataset and [Composer packages](../../guides/check-composer-packages.md) with another. The
+  reason `no_dataset`. Repeat it for [up to eight WordPress sources](../matching.md#several-wordpress-datasets)
+  and optionally one [Composer dataset](../../guides/check-composer-packages.md).
+  The first WordPress file takes precedence for a shared CVE. Each file
+  has its own age and notice. The
   Composer dataset needs `--include-composer` or `--component`. A scan with only that one is partial, because
   core, plugins and themes were not checked.
 - **`--plugin-coverage`** needs `--advisories`. JSON saves every slug in `plugin_coverage`.
-  It counts plugin and theme slugs without a record in the WordPress
+  It counts plugin and theme slugs without a record in any WordPress
   dataset, even for another version. Text and Markdown show up to ten names per list.
   Without release data this includes free software. Add `--releases`
   to flag slugs [missing from the public directory](../../guides/find-updates.md)

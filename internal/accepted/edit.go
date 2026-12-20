@@ -110,21 +110,14 @@ func (e *Edit) CheckData(paths []string, list *exploited.File) error {
 		}
 		return nil
 	}
-	seen := map[string]bool{}
-	header := func(h advisory.Header) error {
-		if seen[h.Covers] {
-			return problem("two --advisories datasets cover the same components")
-		}
-		seen[h.Covers] = true
-		return nil
-	}
-	for _, path := range paths {
+	var seen advisory.Sources
+	for i, path := range paths {
 		resolved, err := advisory.ResolvePath(path)
 		if err == nil {
-			_, err = advisory.ReadFile(resolved, advisory.Limits{}, header, record)
+			_, err = advisory.ReadFile(resolved, advisory.Limits{}, seen.Add, record)
 		}
 		if err != nil {
-			return problem("--advisories: " + err.Error())
+			return &advisory.FileError{Index: i, Err: err}
 		}
 	}
 	return e.checkExploited(known)

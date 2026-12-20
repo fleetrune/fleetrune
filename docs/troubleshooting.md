@@ -358,7 +358,7 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 | `leave out --reason, --expires and --by with --remove` / `no entry matches that advisory, component and site` | 2 | List the entries first. Match the advisory, component and scope. Even an expired entry can overlap a new one. Remove the old entry before renewing |
 | `could not check for known exploitation. Use --from-report with an inventory made with --exploited.` | note | The edit can still succeed. Use `--from-report` with a current scan made with `--exploited`. For a direct addition give both the advisory dataset and the exploited list. Check the advisory ID, type, slug and CVE. Without a CVE to look up, the note can still appear |
 | `use --exploited and --advisories only when adding without --from-report` | 2 | For a saved report use the data at scan time. Leave the data flags out with `--remove` and `--list` |
-| `give --advisories=FILE once per dataset, at most twice` | 2 | Give one WordPress dataset, one Composer dataset or both. Check that the paths are set |
+| `give --advisories=FILE once per dataset, up to eight for WordPress and one for Composer` | 2 | Give each WordPress source once. Add at most one Composer file. Check that the paths are set |
 | `this finding is known to be exploited` / `Review the risk. To accept it anyway, add --accept-exploited.` | 2 | The accepted file is unchanged. Review the finding before using [`--accept-exploited`](guides/accept-findings.md#known-exploited-vulnerabilities). Leave the flag out with `--remove` |
 | `--from-report: ...` | 4 | Run `fleetrune validate FILE` on the one inventory you gave |
 | `could not save the accepted file: ...` | 4 | Check [directory permissions](reference/cli/scan-all.md#the-output-directory), space and the 1 MiB file limit. Keep the file outside sites. Use a regular file and a path without links |
@@ -409,14 +409,21 @@ fleetrune: error: the accepted file is invalid: entry 2 (plugin acme-premium): e
 | `must be a calendar date written YYYY-MM-DD` | Give the last day in UTC. Check the month and day. |
 | `is empty` / `names the same label twice` / `has more than 5,000 labels` | List each affected site once. Omit `labels` only for a decision that applies everywhere. |
 
-### Errors about two datasets and the exploited list
+| Message | What to do with a saved inventory |
+| --- | --- |
+| `expected one to seven further datasets with advisories in format 1.4` | Keep the first dataset in `advisories`. Save the rest in `additional_advisories` in 1.4. |
+| `repeated WordPress source` / `unknown WordPress source` / `expected the same installed component and another WordPress source` | Check the original scan. Run it again with [distinct sources](reference/matching.md#several-wordpress-datasets). Do not join inventories by hand. |
+
+### Errors about datasets and the exploited list
 
 All stop the scan with exit code 2.
 
 | Message | Cause | Fix |
 | --- | --- | --- |
 | `an --advisories dataset covers Composer packages, but the scan does not read them` | the Composer dataset without `--include-composer` | add the flag |
-| `two --advisories datasets cover the same components (...)` | the same kind of dataset twice | `fleetrune-advisories inspect FILE` says what each covers |
+| `two --advisories datasets for core, plugins and themes have the same source` / `two --advisories datasets cover Composer packages` / `give each WordPress dataset a different source and use at most one Composer dataset` | repeated source or two package files | Check each file with `fleetrune-advisories inspect FILE`. Give local files their own source names. |
+| `give at most eight WordPress datasets` / `give at most eight WordPress datasets and one Composer dataset per site` | too many files | Count site options as well as command options. Check `FLEETRUNE_EXTRA_ADVISORIES` in a nightly job. |
+| `--advisories needs a file` | bad site option | Use `--advisories=FILE` after a tab in `sites.txt`. In `hosting.txt` put an absolute path before the source of the copy. |
 | `--exploited needs --advisories=FILE: without a dataset there are no findings to mark (see 'fleetrune help exploited')` | the list alone | add a dataset: the list only marks findings |
 | `--fail-on with exploited needs --exploited=FILE: ...` | no list | add it |
 | `the list of known exploited vulnerabilities was not found` | wrong path | check the path |
@@ -643,13 +650,13 @@ or release list leaves the corresponding counts unknown.
 | --- | --- | --- |
 | `--out-dir needs a path` | 2 | Check for an empty variable. Give a path for each file and directory flag. |
 | `Stopped after ...` / `inventory output would exceed the ...` | 4 | Keep the original inputs. Check how many reports were written before using any output. |
-| `rematch needs one inventory file or directory` / `give --advisories=FILE once and --composer-advisories=FILE at most once` | 2 | Give one input and one WordPress dataset. Add a separate Composer dataset if needed |
+| `rematch needs one inventory file or directory` / `give --advisories=FILE one to eight times and --composer-advisories=FILE at most once` | 2 | Give one input and at least one WordPress dataset. Add a separate Composer dataset if needed |
 | `the inventory path is a symbolic link` / `the inventory directory could not be read` / `no inventory files in the directory` | 4 | Give the real path. Check for regular `.json` files directly in the directory and run `fleetrune validate DIR` |
 | `This comparison used a stale collection from ...` | 1 | Check the collection date. Scan a fresh copy. Refreshing advisory data leaves the inventory age unchanged |
 | `--max-collection-age must be a positive duration such as 7d, 36h or 90m` | 2 | Give a limit such as `7d`. It applies to the time since the site was read |
 | `--out-dir is unavailable on this platform` / `could not write FILE into --out-dir` | 4 | Use stdout on Windows. On Linux or macOS check space and write permissions before trying a new directory |
 | `--out-dir must be new or empty` | 2 | Keep the old results for comparison. Give a separate directory outside every site |
-| `--composer-advisories must cover Composer packages` / `--advisories must cover core, plugins and themes` / `give a WordPress dataset and optionally one for Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
+| `--composer-advisories must cover Composer packages` / `--advisories must cover core, plugins and themes` / `give one to eight WordPress datasets and optionally one for Composer packages` | 2 | Give the package dataset here and the WordPress dataset with `--advisories` |
 | `collection time is more than 24 hours in the future` | 4 | Check both clocks and the named file. The rest of the directory is still compared |
 | `output limit` | 4 | The named inventory was too large. Earlier reports remain. Check the count before using them |
 | `Composer packages were not checked` | unchanged | To check packages, collect with `--include-composer` and supply `--composer-advisories` |
@@ -685,7 +692,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (at most 100 characters, no control or invisible characters)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, using '/' ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | only `--composer-unversioned` can repeat |
+| `--sites-file line N: unknown option after the directory; a site takes only --advisories=FILE, --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, using '/' ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | `--advisories` and `--composer-unversioned` can repeat |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the list of known exploited vulnerabilities is inside this site directory` | 2 | site could supply the list | keep it outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |

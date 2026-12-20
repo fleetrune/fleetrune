@@ -19,7 +19,7 @@ or a Composer dataset. It writes **1.2** with `--releases`, `--core-checksums`
 or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
 when it names an unreadable directory, when it has advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
-A client ID from `--client` needs **1.3**. Saved coverage, a WP-CLI list,
+A client ID from `--client` needs **1.3**. Several WordPress datasets, saved coverage, a WP-CLI list,
 a component scan or a Composer branch checked by hand needs **[1.4](#what-14-adds)**.
 A [rematch](cli/rematch.md) writes at least 1.2.
 
@@ -29,7 +29,7 @@ with the same meaning, and adds four at the top and eleven in each finding
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). [1.3](#what-13-adds) keeps the fields of 1.2 and adds a
-client ID and known activation states. [1.4](#what-14-adds) adds five
+client ID and known activation states. [1.4](#what-14-adds) adds six
 fields. `schemas/inventory-v1.json` covers all five.
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
@@ -105,7 +105,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2`, `1.3`, `1.4` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A client ID from `--client` needs 1.3. A scan writes 1.4 with `--wp-cli`, saved `--plugin-coverage`, `--component` or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2`, `1.3`, `1.4` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A client ID from `--client` needs 1.3. A scan writes 1.4 with several WordPress datasets, `--wp-cli`, saved `--plugin-coverage`, `--component` or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Since 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
@@ -124,7 +124,8 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `composer` | array of object | yes, nullable | at most 5000 items |  |
 | `composer_development_left_out` | boolean | no |  | Since 1.2. true when `--no-composer-dev` left the development packages of composer.lock out of composer and out of the check for vulnerabilities, whether or not there were any. Then no package in composer, no finding and nothing in composer\_advisories.undetermined has the group development. |
 | `missing_software` | integer | no, nullable | 0 to 5000 | Format 1.1 only. How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/... and wpackagist-theme/... in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. The number can be there when composer is null: the list was then left out of this copy. |
-| `advisories` | object | yes, nullable |  | The dataset that core, plugins and themes were matched against; null when none was given. |
+| `advisories` | object | yes, nullable |  | The first dataset that core, plugins and themes were matched against; null when none was given. |
+| `additional_advisories` | array of object | no | 1 to 7 items | Since 1.4. Further WordPress datasets in argument order. Each WordPress source must be distinct. |
 | `composer_advisories` | object | no, nullable |  | Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked. |
 | `known_exploited` | object | no, nullable |  | Format 1.1 only. The list of vulnerabilities known to be exploited that findings were compared with, by CVE number; null when the scan was given none: nothing is known about it. |
 | `accepted_file` | boolean | no |  | Format 1.1 only. true when the scan was given an accepted file, whether or not an entry matched. |
@@ -132,6 +133,8 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 | `mismatched_checksum_version` | string | no, nullable | at most 64 characters; pattern `^[0-9]+(\.[0-9]+)+$` | Since 1.2. Release named by a single file for another version. Otherwise null. |
 | `core_checksums` | object | no, nullable |  | Since 1.2. Comparison with the supplied checksums, null when no comparison ran. |
 | `checks` | array of object | yes | 5 to 6 items; `id` in this order: `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` | Five checks in 1.0 and 1.1. Format 1.2 adds core\_checksums last. |
+
+Additional WordPress datasets require advisories and format 1.4. Without them also\_reported can hold only Composer reports.
 
 Only format 1.4 allows plugin\_coverage and wp\_cli.
 
@@ -358,6 +361,49 @@ Fields of `advisories.undetermined[].details[].affected[]`. No other fields are 
 | `advisories.undetermined[].details[].affected[].to` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
 | `advisories.undetermined[].details[].affected[].to_inclusive` | boolean | yes |  |  |
 
+Fields of `additional_advisories[]`. The advisory dataset the scan was matched against. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `additional_advisories[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
+| `additional_advisories[].feed_updated_at` | string | yes, nullable | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `additional_advisories[].fetched_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
+| `additional_advisories[].stale` | boolean | yes |  | True when fetched\_at or feed\_updated\_at was older than the allowed age at scan time. Kept even when the advisories check is partial for another reason. |
+| `additional_advisories[].records` | integer | yes | 0 to 500000 |  |
+| `additional_advisories[].attribution` | string | yes | at most 8192 characters | Attribution text required by the source. Free text: display only after escaping. |
+| `additional_advisories[].undetermined` | array of object | yes | at most 5001 items | Components whose version could not be compared; \[\] if none. |
+
+Fields of `additional_advisories[].undetermined[]`. A component in the inventory. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `additional_advisories[].undetermined[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
+| `additional_advisories[].undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | "wordpress" for core; theme slugs may contain one '/'. |
+| `additional_advisories[].undetermined[].entry_id` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Plugins only; null otherwise. |
+| `additional_advisories[].undetermined[].details` | array of object | no | 1 to 20000 items | Since 1.2. Records to check by hand, in dataset order. |
+
+Fields of `additional_advisories[].undetermined[].details[]`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `additional_advisories[].undetermined[].details[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-~]+$` |  |
+| `additional_advisories[].undetermined[].details[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
+| `additional_advisories[].undetermined[].details[].affected` | array of object | yes | at most 1024 items |  |
+| `additional_advisories[].undetermined[].details[].affected_versions` | array of string | yes | at most 2048 items; each item: 1 to 64 characters, pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+| `additional_advisories[].undetermined[].details[].incomplete` | boolean | yes |  |  |
+| `additional_advisories[].undetermined[].details[].fixed_versions` | array of string | yes | at most 1024 items; each item: 1 to 64 characters, pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
+
+When both lists of affected versions are empty, incomplete must be true.
+
+Fields of `additional_advisories[].undetermined[].details[].affected[]`. No other fields are allowed.
+
+| Field | Type | Required | Limits | Description |
+| --- | --- | --- | --- | --- |
+| `additional_advisories[].undetermined[].details[].affected[].from` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
+| `additional_advisories[].undetermined[].details[].affected[].from_inclusive` | boolean | yes |  |  |
+| `additional_advisories[].undetermined[].details[].affected[].to` | string | yes | at most 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*)?$` | Empty for an open bound. |
+| `additional_advisories[].undetermined[].details[].affected[].to_inclusive` | boolean | yes |  |  |
+
 Fields of `composer_advisories`. The dataset that the Composer packages were matched against. No other fields are allowed.
 
 | Field | Type | Required | Limits | Description |
@@ -441,7 +487,7 @@ Fields of `findings[]`. One possible known vulnerability. No other fields are al
 | `findings[].composer_group` | string | no, nullable | one of `runtime`, `development` | Format 1.1 only. For a Composer package, the group it is locked in; null for anything else. |
 | `findings[].malicious` | boolean | no |  | Format 1.1 only. true when the installed package is itself malware: remove it, do not update it. |
 | `findings[].installed_as` | object | no, nullable |  | Format 1.1 only. For a Composer package, the installed plugin or theme it probably provides (the folder has the package's name); entry\_id is null. |
-| `findings[].also_reported` | array of object | no | at most 20 items | Format 1.1 only. Reports of the same vulnerability (a common CVE number) about the Composer package that provides this plugin or theme. They are part of this finding. |
+| `findings[].also_reported` | array of object | no | at most 20 items | Reports with a shared CVE from the Composer package providing this plugin or theme. Since 1.4 also reports from other WordPress datasets for the same installed component. |
 | `findings[].known_exploited` | object | no, nullable |  | Format 1.1 only. The list's entry for one of this finding's CVE numbers. null when none is on the list, when the finding has no CVE number, or when the scan was given no list: it never means "not exploited". |
 | `findings[].accepted` | object | no, nullable |  | Format 1.1 only. The entry of the accepted file that accepts this finding; null when none does. |
 | `findings[].expired_acceptance` | object | no, nullable |  | Format 1.1 only. The entry for this finding when its last day was before the day of the scan; otherwise null. The finding counts again. |
@@ -469,9 +515,9 @@ Fields of `findings[].also_reported[]`. Another dataset's report of a finding's 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `findings[].also_reported[].component_type` | string | yes | one of `composer` |  |
-| `findings[].also_reported[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
-| `findings[].also_reported[].composer_group` | string | yes | one of `runtime`, `development` |  |
+| `findings[].also_reported[].component_type` | string | yes | one of `core`, `plugin`, `theme`, `composer` |  |
+| `findings[].also_reported[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | One identifier, or two joined by a single '/'. Used for theme slugs, theme parents and plugin entry IDs. |
+| `findings[].also_reported[].composer_group` | string | yes, nullable | one of `runtime`, `development` |  |
 | `findings[].also_reported[].installed_version` | string | yes | 1 to 64 characters; pattern `^([A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*\|dev-[A-Za-z0-9._~+-][A-Za-z0-9._~+/-]*)$` | The version grammar; only a Composer package can have a branch version such as dev-main. |
 | `findings[].also_reported[].advisory_id` | string | yes | 1 to 200 characters; pattern `^[!-~]+$` |  |
 | `findings[].also_reported[].severity` | string | yes | one of `unknown`, `low`, `medium`, `high`, `critical` |  |
@@ -479,6 +525,8 @@ Fields of `findings[].also_reported[]`. Another dataset's report of a finding's 
 | `findings[].also_reported[].fixed_version` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `findings[].also_reported[].source` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*$` | Identifier grammar: \[A-Za-z0-9.\_-\], 1 to 200 bytes, not starting with '.' or '-'. |
 | `findings[].also_reported[].reference` | string | yes | at most 2048 characters; a long pattern, see the schema file | Empty, or an https URL. |
+
+When `findings[].also_reported[].component_type` is `composer`, the slug is a package name and the group is required; otherwise the group is null and the installed version is a WordPress version.
 
 Fields of `findings[].known_exploited`. One entry of the list of vulnerabilities known to be exploited. No other fields are allowed.
 
@@ -864,6 +912,14 @@ Format 1.4 is in development on `next`. It keeps the six checks of 1.3.
 Leave out fields that do not apply. None of the new fields can be
 `null`. The two marks take only `true`.
 
+- With [several WordPress datasets](matching.md#several-wordpress-datasets),
+  `advisories` holds the first. `additional_advisories` holds one to seven
+  more, in argument order, with the same fields. Each has a different
+  `source`, its own dates, stale flag, count, attribution and undetermined
+  components. Omit the array with one WordPress dataset or none.
+  A report in `also_reported` can now name another WordPress source for
+  the same type, slug and installed version. It shares the entry ID of
+  the finding. Its `composer_group` is `null`.
 - [`plugin_coverage`](../guides/premium-and-custom-plugins.md) needs
   `--plugin-coverage` and a WordPress dataset. Its `plugins` and `themes`
   list installed slugs with no record for any version. Must-use plugins
@@ -902,12 +958,13 @@ Leave out fields that do not apply. None of the new fields can be
   the mark.
 
 Use [`fleet coverage`](cli/fleet.md#coverage) to read the saved lists.
-A rematch writes 1.4 for a component scan, saved coverage or a saved
+A rematch writes 1.4 for several WordPress datasets, a component scan, saved coverage or a saved
 WP-CLI list. Otherwise it writes 1.3 with a client ID or known activation
 state and 1.2 without either.
 
-Briefs leave out these fields. The [uploader](../guides/upload-to-cloud.md#report-formats)
-refuses component scans. For a site it leaves out the other three fields,
+Briefs use the same source, date and attribution rules for all files. The [uploader](../guides/upload-to-cloud.md#report-formats)
+refuses component scans. For a site it combines WordPress metadata,
+leaves out extra WordPress reports, coverage, list details, branch marks,
 the client ID and activation states. With Composer packages included,
 a branch without its mark makes the advisory check partial again.
 

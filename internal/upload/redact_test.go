@@ -964,3 +964,19 @@ func TestRedactBranchReview(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactSeveralDatasets(t *testing.T) {
+	in := sample(t, func(inv *model.Inventory) {
+		inv.ScannerVersion = "0.5.0-dev"
+		inv.Extend14()
+		inv.Findings[0].CVE = model.Str("CVE-2026-1234")
+	})
+	doc := strings.Replace(string(in), `"advisories": {`, `"additional_advisories":[{"source":"local","fetched_at":"2026-10-01T00:00:00Z","feed_updated_at":null,"records":1,"stale":true,"attribution":"Local notices.","undetermined":[]}],"advisories": {`, 1)
+	doc = strings.Replace(doc, `"also_reported": []`, `"also_reported": [{"component_type":"plugin","slug":"contact-form-7","composer_group":null,"installed_version":"5.3.1","advisory_id":"LOCAL-1","severity":"medium","cvss":null,"fixed_version":null,"source":"local","reference":""}]`, 1)
+	for _, r := range []Removal{{}, {Composer: true}} {
+		out, inv, err := Redact([]byte(doc), r)
+		if err != nil || inv.SchemaVersion != "1.2" || bytes.Contains(out, []byte("additional_advisories")) || len(inv.Findings) != 1 || len(inv.Findings[0].AlsoReported) != 0 || !inv.Advisories.Stale || !strings.Contains(inv.Advisories.Attribution, "Local notices.") {
+			t.Errorf("%v: %s", err, out)
+		}
+	}
+}

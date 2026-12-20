@@ -225,8 +225,8 @@ vulnerable, but a CI system fails the job on any code except 0. That is why the 
 Without `incomplete`, the scan only warns about old data. The loop
 fails the job for it. Keep `--max-advisory-age` and `--max-age` the same.
 `inspect --fail-if-stale` gives 1 for valid but
-stale data. In the inventory, see `.advisories.stale` and
-`.composer_advisories.stale` for the data the scan used.
+stale data. Check `.advisories.stale`, `.additional_advisories[]?.stale` and
+`.composer_advisories.stale` for the files the scan used.
 
 ## Accept a finding you have reviewed
 

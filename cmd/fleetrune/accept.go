@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/outdir"
@@ -83,8 +84,8 @@ func cmdAccept(args []string, e env) int {
 		return usage("give --type and --slug together")
 	case (from != "" || change.Remove) && (listPath != "" || len(datasets) > 0):
 		return usage("use --exploited and --advisories only when adding without --from-report")
-	case datasets.blank() || len(datasets) > 2:
-		return usage("give --advisories=FILE once per dataset, at most twice")
+	case datasets.blank() || len(datasets) > policy.MaxWordPressDatasets+1:
+		return usage("give --advisories=FILE once per dataset, up to eight for WordPress and one for Composer")
 	case change.Remove && change.AcceptExploited:
 		return usage("leave out --accept-exploited with --remove")
 	case change.Remove && (change.Reason != "" || change.Expires != "" || by != ""):
@@ -121,6 +122,10 @@ func cmdAccept(args []string, e env) int {
 			}
 		}
 		if err := change.CheckData(datasets, list); err != nil {
+			var file *advisory.FileError
+			if errors.As(err, &file) {
+				return fail(e, exitUsage, "--advisories="+displayPath(datasets[file.Index])+": "+file.Error())
+			}
 			return acceptError(e, err)
 		}
 	}

@@ -461,3 +461,41 @@ func TestNightlyRematchUpdates(t *testing.T) {
 	n.list(shop)
 	n.check("fresh scan", alert, 5, []string{"6.9.1", "shop*"}, nil)
 }
+
+func TestNightlySeveralDatasets(t *testing.T) {
+	n := newNightly(t)
+	shop, data := t.TempDir(), filepath.Join(n.base, "data")
+	emptySite(t, shop)
+	sampleData(t, data, time.Hour)
+	raw, err := os.ReadFile(filepath.Join(data, "wordfence.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(data, "local notices.json")
+	writeFile(t, extra, strings.Replace(string(raw), `"source":"wordfence"`, `"source":"local"`, 1))
+	env := []string{"FLEETRUNE_EXTRA_ADVISORIES=" + extra}
+	specific := filepath.Join(data, "specific.json")
+	file := strings.Replace(string(raw), `"source":"wordfence"`, `"source":"specific"`, 1)
+	writeFile(t, specific, file)
+	line := "shop\t" + shop + "\t--advisories=" + specific
+	n.list(line)
+	n.check("scan", env, 0, nil, nil)
+	n.next()
+	n.list(line + " --copy-failed")
+	n.check("rematch", env, 4, []string{"rematched copy"}, nil)
+	for _, pattern := range []string{"inventories/2026-01-01/shop.json", "rematch.*/shop.json"} {
+		files, err := filepath.Glob(filepath.Join(n.base, pattern))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("%v: %v", files, err)
+		}
+		b, err := os.ReadFile(files[0])
+		if err != nil || !strings.Contains(string(b), `"source": "specific"`) || !strings.Contains(string(b), `"source": "local"`) {
+			t.Errorf("%s: extra dataset missing (%v)", pattern, err)
+		}
+	}
+	n.next()
+	n.list(line)
+	old := time.Now().UTC().AddDate(0, 0, -30).Format(time.RFC3339)
+	writeFile(t, specific, dataDates.ReplaceAllString(file, `"$1":"`+old+`"`))
+	n.check("old site data", env, 3, []string{"specific advisory dataset is older than the allowed age"}, nil)
+}

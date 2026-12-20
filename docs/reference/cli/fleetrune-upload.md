@@ -90,6 +90,8 @@ Preview:
   activation states, WP-CLI list details and plugin coverage.
   It sends 1.3 and 1.4 site scans as 1.2. Marks for branches checked by hand
   stay local. With the packages included, the advisory check becomes partial.
+  Several WordPress files share one summary with the oldest dates and all
+  notices. Extra WordPress reports in also_reported stay local.
   Cloud has no site for a component scan. Upload a WordPress site scan instead.
 
 Sending:
@@ -156,6 +158,8 @@ scan, so the uploader refuses one. For 1.3 and 1.4 site scans it removes
 and theme's `active` to `null` and sends 1.2. A branch included without
 its mark makes the advisory check partial again. The full preview counts the original states. `--print-body` shows
 the result after removal.
+For several WordPress datasets the uploader [combines the metadata](../../guides/upload-to-cloud.md#report-formats)
+and removes extra WordPress entries in `also_reported`.
 Check the site label separately. It can name the same client.
 
 A report that has reasons of accepted findings needs

@@ -49,7 +49,7 @@ $ fleetrune scan testdata/sites/standard --plugin-coverage --advisories=testdata
 [...]
 ```
 
-The counts are for this site's listed plugins and themes in this WordPress dataset. With `--releases`, a second list shows which of these slugs are missing from the WordPress.org snapshot too.
+The counts are for this site's listed plugins and themes across all the WordPress datasets. A slug is missing only if no file has a record for it. With `--releases`, a second list shows which of these slugs are missing from the WordPress.org snapshot too.
 It counts each installed slug once and names up to ten. A record for
 another version counts as a record. So does an informational notice.
 Zero cannot tell you whether the publisher disclosed every issue.
@@ -59,7 +59,7 @@ unchanged.
 | What you see | What to check |
 | --- | --- |
 | Slug with no record | Check the publisher's notices and the folder spelling. The dataset has no ranges to compare for that slug |
-| `advisories.undetermined` | A record exists for the plugin but the comparison could not decide. Check the version and ranges by hand |
+| `advisories.undetermined` or `additional_advisories[].undetermined` | A record exists for the plugin but the comparison could not decide. Check the version and ranges by hand |
 | No finding | No affected version matched. Check the edition and the age and scope of the data |
 | `not_listed` with `--releases` | The slug was missing from the public release directory snapshot. This says nothing about advisory records |
 
@@ -90,11 +90,11 @@ the lockfile separately. An exploited list only marks existing findings.
 
 ## Keep a local advisory file
 
-Keep the regular WordPress check. FleetRune takes one WordPress dataset
-and optionally one [Composer dataset](check-composer-packages.md).
-Two WordPress files give exit 2. There is no extra advisories option.
-Run a second check with your local file and keep its results separate.
-A local file alone leaves out the rest of the feed.
+On `next`, keep the regular WordPress check and add your file with
+another `--advisories`. Give each file a different `source`. Use up to
+eight WordPress files and one [Composer dataset](check-composer-packages.md).
+Keep them outside every site. A local file alone leaves out the rest of
+the feed.
 
 Here is one made-up notice for the sample plugin. The publisher says
 versions below 3.2.0 are affected. Save the header before `records`.
@@ -128,7 +128,18 @@ printf '%s\n' '{
   ]
 }' > "$work/local.json"
 fleetrune-advisories inspect "$work/local.json" --max-age=3650d --fail-if-stale
-fleetrune scan testdata/sites/standard --advisories="$work/local.json" --max-advisory-age=3650d --format=json > "$work/local-scan.json"
+```
+
+Check both files in one scan. The sample has a plugin with no version.
+The result is partial. Use the long age limit only for these fixed dates.
+
+<!-- docs-check: exit 1 (one sample version is unknown) -->
+```sh
+fleetrune scan testdata/sites/standard --advisories=testdata/advisories/sample-advisories.json \
+  --advisories="$work/local.json" --max-advisory-age=3650d --format=json > "$work/local-scan.json"
+```
+
+```sh
 fleetrune validate "$work/local-scan.json"
 fleetrune report "$work/local-scan.json"
 ```
@@ -139,6 +150,17 @@ and [schema](../../schemas/advisories-v1.json) give the fields and limits.
 Use `fleetrune validate` for the resulting inventory. Neither can verify the publisher's
 claim. Keep licence and attribution text with the records. Never put a
 private download link or licence key in a reference.
+
+The sample and `LOCAL-1` both name the plugin. Neither has a CVE number,
+so both findings stay. With a shared CVE on the same installed component,
+the first file supplies the finding. Look in `also_reported` for the
+other source and ID. The [higher severity counts](../reference/matching.md#several-wordpress-datasets).
+Keep the file order the same from run to run.
+
+A separate scan still works, including on 0.5. Run the command above
+once with just the regular file and once with just the local file.
+Save the results under different names. For two nightly jobs use separate
+job folders. `FLEETRUNE_WORDFENCE` selects the WordPress file for each job.
 
 ## Why a local finding says low confidence
 
@@ -176,10 +198,14 @@ fix from the publisher. For a different edition or a verified backport,
   1. Check the source and the clock. Invalid data gives 5. Keep the last
   good copy and flag a failed refresh.
 - Scan again or [rematch](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
-  the same saved inventory once with each dataset. Compare like with
-  like over time. A finding missing from the smaller file proves no fix.
-  For two nightly jobs use separate job folders. `FLEETRUNE_WORDFENCE`
-  selects the WordPress file for that job.
+  the saved inventory with the same list of files. Repeat `--advisories`
+  for WordPress and use `--composer-advisories` for packages. Check the
+  dates for each source. A finding missing from a smaller file proves
+  no fix.
+- For [nightly scans](schedule.md#local-advisories), set
+  `FLEETRUNE_EXTRA_ADVISORIES` to the path of your file. To check just
+  one site, add `--advisories=FILE` after the directory and a tab in
+  [sites.txt](scan-many-sites.md#make-a-list).
 
 ## Record a reviewed exception
 

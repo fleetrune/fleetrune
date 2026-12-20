@@ -36,7 +36,11 @@ func TestInside(t *testing.T) {
 		{filepath.Join(base, "site-backup", "a.json"), false}, // shared string prefix
 		{base, false},
 	}
+	roots := Roots([]string{filepath.Join(base, "missing"), root})
 	for _, c := range cases {
+		if i := roots.Containing(c.path); (i == 1) != c.want {
+			t.Errorf("Containing(%s) = %d, inside second root: %v", c.path, i, c.want)
+		}
 		got, ok := Inside(c.path, root)
 		if !ok || got != c.want {
 			t.Errorf("Inside(%s) = %v, %v; want %v", c.path, got, ok, c.want)

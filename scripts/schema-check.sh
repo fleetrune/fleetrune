@@ -120,6 +120,7 @@ scan combined 0 testdata/sites/bedrock --include-composer --advisories="$ds" --a
 	--composer-unversioned=acme/private-toolkit --client=north --plugin-coverage --wp-cli=testdata/wp-cli.json
 scan component-coverage 0 --component testdata/components/forms --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
+scan several 1 testdata/sites/standard --advisories="$ds" --advisories=testdata/advisories/sample-local.json --max-advisory-age=3650d
 scan coverage 1 testdata/sites/standard --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan grouped 1 testdata/sites/standard --plugin-coverage --releases=testdata/advisories/sample-releases.json --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
 "$work/fleetrune" rematch "$work/docs/grouped.json" --advisories="$ds" --format=json >"$work/docs/grouped-rematch.json" || [[ $? == 1 ]]
@@ -215,7 +216,7 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
 "$work/fleetrune-upload" "$work/docs/combined.json" --include-composer --print-body >"$work/docs/upload-combined.json"
-for name in activation client coverage grouped; do
+for name in activation client coverage grouped several; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --print-body >"$work/docs/upload-$name.json"
 done
 for name in core-differences wrong-release nodev branches; do
@@ -231,7 +232,7 @@ grep -q '"composer_development_left_out": false' "$work/docs/upload-nodev-checks
 	exit 1
 }
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
-cp "$ds" "$packages" "$advice" "$work/data/"
+cp "$ds" "$packages" "$advice" testdata/advisories/sample-local.json "$work/data/"
 cp "$list" "$work/exploited/"
 "$work/fleetrune-advisories" convert --source=wordfence \
 	--in=testdata/advisories/wordfence-sample-feed.json --out="$work/data/converted.json" >/dev/null
@@ -327,6 +328,17 @@ component = load(pathlib.Path(sys.argv[2]) / "component-coverage.json")
 if component["wordpress"]["slug_source"] != "folder" or not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
     sys.exit("schema-check: expected plugin coverage for one component")
 control(inv, "activation list on a component", component, lambda d: d.update(wp_cli=combined["wp_cli"]))
+several = load(pathlib.Path(sys.argv[2]) / "several.json")
+control(inv, "extra data in 1.3", several, lambda d: d.update(schema_version="1.3"))
+control(inv, "missing primary dataset", several, lambda d: d.update(advisories=None))
+control(inv, "empty list of extra data", several, lambda d: d.update(additional_advisories=[]))
+control(inv, "invalid extra data", several, lambda d: d["additional_advisories"][0].update(records=-1))
+control(inv, "WordPress report without additional data", several, lambda d: d.pop("additional_advisories"))
+control(inv, "package group on a core report", several, lambda d: d["findings"][0]["also_reported"][0].update(composer_group="runtime"))
+sent = load(pathlib.Path(sys.argv[2]) / "upload-several.json")
+if sent["schema_version"] != "1.2" or "additional_advisories" in sent or len(sent["findings"]) != len(several["findings"]):
+    sys.exit("schema-check: bad upload of several datasets")
+
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 def detail(d):
     return d["advisories"]["undetermined"][0]["details"][0]

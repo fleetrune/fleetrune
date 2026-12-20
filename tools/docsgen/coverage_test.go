@@ -367,7 +367,7 @@ var internalOnly = map[string][]string{
 		"wordpress: invalid core or content directory", "no usable component slug",
 	},
 	"The scanner reports a failed check or names the dataset option": {
-		"advisory: matching stopped", "advisory: two datasets cover the same components",
+		"advisory: matching stopped",
 		"advisory: wrong coverage for this option", "advisory: no inventory or no dataset",
 	},
 	"The writer returns ErrDatasetTooLarge":  {"dataset exceeds size limit"},

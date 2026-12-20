@@ -424,6 +424,12 @@ put `--client=ID` before the source in `hosting.txt`. It works with
 rsync and SFTP. A successful copy passes the name to the scan, also
 when `--copy-only` writes the list for a separate scan service.
 
+For [local advisory data](schedule.md#local-advisories), put
+`--advisories=/srv/data/local.json` before the source. Repeat for more
+files. Use absolute paths on the scanning machine, outside every site.
+Use letters, digits, dots, underscores, hyphens and slashes. If a copy
+fails, the nightly job uses the files for the rematch too.
+
 For a [saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation),
 use a line like `shop rsync --client=north --wp-cli=/srv/lists/shop.json example.com:public_html`.
 Give an absolute path **on the scanning machine**, outside every site.

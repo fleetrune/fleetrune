@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan or rematch. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A client ID from --client needs 1.3. A scan writes 1.4 with --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A client ID from --client needs 1.3. A scan writes 1.4 with several WordPress datasets, --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A client ID from --client needs 1.3. A scan writes 1.4 with --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2.",
+      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A client ID from --client needs 1.3. A scan writes 1.4 with several WordPress datasets, --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2.",
       "type": "string",
       "enum": [
         "1.0",
@@ -184,7 +184,7 @@
       "maximum": 5000
     },
     "advisories": {
-      "description": "The dataset that core, plugins and themes were matched against; null when none was given.",
+      "description": "The first dataset that core, plugins and themes were matched against; null when none was given.",
       "anyOf": [
         {
           "$ref": "#/$defs/advisories"
@@ -193,6 +193,13 @@
           "type": "null"
         }
       ]
+    },
+    "additional_advisories": {
+      "description": "Since 1.4. Further WordPress datasets in argument order. Each WordPress source must be distinct.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 7,
+      "items": { "$ref": "#/$defs/advisories" }
     },
     "composer_advisories": {
       "description": "Format 1.1 only. The dataset that Composer packages were matched against; null when none was given, which means that the packages were not checked.",
@@ -264,6 +271,23 @@
     }
   },
   "allOf": [
+    {
+      "description": "Additional WordPress datasets require advisories and format 1.4. Without them also_reported can hold only Composer reports.",
+      "if": { "required": ["additional_advisories"] },
+      "then": {
+        "properties": {
+          "schema_version": { "const": "1.4" },
+          "advisories": { "type": "object" }
+        }
+      },
+      "else": {
+        "properties": {
+          "findings": { "items": { "properties": {
+            "also_reported": { "items": { "properties": { "component_type": { "const": "composer" } } } }
+          } } }
+        }
+      }
+    },
     {
       "description": "Only format 1.4 allows plugin_coverage and wp_cli.",
       "if": { "properties": { "schema_version": { "const": "1.4" } } },
@@ -1374,7 +1398,7 @@
           ]
         },
         "also_reported": {
-          "description": "Format 1.1 only. Reports of the same vulnerability (a common CVE number) about the Composer package that provides this plugin or theme. They are part of this finding.",
+          "description": "Reports with a shared CVE from the Composer package providing this plugin or theme. Since 1.4 also reports from other WordPress datasets for the same installed component.",
           "type": "array",
           "maxItems": 20,
           "items": {
@@ -1430,7 +1454,10 @@
     },
     "otherReport": {
       "description": "Another dataset's report of a finding's vulnerability.",
-      "$comment": "Code-only rule: the package is in composer, with this version and group.",
+      "$comment": "Code checks the installed package and group or the parent finding's WordPress type, slug and version.",
+      "if": { "properties": { "component_type": { "const": "composer" } } },
+      "then": { "description": "the slug is a package name and the group is required", "properties": { "slug": { "$ref": "#/$defs/composerName" }, "composer_group": { "type": "string" } } },
+      "else": { "description": "the group is null and the installed version is a WordPress version", "properties": { "composer_group": { "type": "null" }, "installed_version": { "$ref": "#/$defs/version" } } },
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1448,19 +1475,14 @@
       "properties": {
         "component_type": {
           "type": "string",
-          "enum": [
-            "composer"
-          ]
+          "enum": ["core", "plugin", "theme", "composer"]
         },
         "slug": {
-          "$ref": "#/$defs/composerName"
+          "$ref": "#/$defs/path"
         },
         "composer_group": {
-          "type": "string",
-          "enum": [
-            "runtime",
-            "development"
-          ]
+          "type": ["string", "null"],
+          "enum": ["runtime", "development", null]
         },
         "installed_version": {
           "description": "The version grammar; only a Composer package can have a branch version such as dev-main.",

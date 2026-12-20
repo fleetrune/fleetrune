@@ -26,7 +26,15 @@ func comparisonLines(inv *model.Inventory, asOf time.Time) []string {
 	if inv.Advisories == nil {
 		line += ". The advisory comparison failed."
 	} else {
-		line += "; compared with advisory data from " + FormatDate(inv.Advisories.FetchedAt) + "."
+		line += "; compared with advisory data from "
+		if len(inv.AdditionalAdvisories) > 0 {
+			line += inv.Advisories.Source + " "
+		}
+		line += FormatDate(inv.Advisories.FetchedAt)
+		for _, d := range inv.AdditionalAdvisories {
+			line += ", " + d.Source + " " + FormatDate(d.FetchedAt)
+		}
+		line += "."
 	}
 	lines := []string{line, "Component versions, plugin entry details and any Composer and core checksum results are from the collection on " + date + ". No site files were read again."}
 	if inv.ComposerAdvisories == nil {

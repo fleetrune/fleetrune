@@ -245,9 +245,16 @@ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/ad
 
 `cat -A` (`cat -et` on macOS) shows a tab as `^I`. With spaces instead of the tabs, the options
 become part of the directory and the site ends with "the scan directory does not exist", with a
-hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`, `--core-checksums`, `--wp-cli`, `--plugin-coverage`,
+hint that they must follow a tab. Only `--advisories`, `--client`, `--core-dir`, `--content-dir`, `--core-checksums`, `--wp-cli`, `--plugin-coverage`,
 [`--composer-unversioned`](check-composer-packages.md#check-a-branch-by-hand) and
 `--copy-failed` can be given per site. Other flags apply to the whole run.
+
+For [local advisories](premium-and-custom-plugins.md#keep-a-local-advisory-file),
+repeat `--advisories=FILE` on the command line for all sites. On a
+`sites.txt` line it adds a file for that site only. Repeat it there too
+if needed. In `hosting.txt`, put it before the source of the copy.
+Use an absolute local path without spaces. The copy script passes the
+option to the scan only.
 
 To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options
 too, or give `scan-all` a directory with `--core-checksums=DIR`. A site with no matching release

@@ -68,7 +68,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/advisory` | Streams and validates a dataset (`jsonguard` bounds depth and size), PHP-compatible `CompareVersions`, `Key` and `CompareReleases` for two spellings of one release (`readings` says which of them count for a component type), `Match` (findings, undetermined, `advisories` check, and for each component the version to update to, which it compares with every record about that component: `updates.go`), dataset `Write`. Versions of Composer packages have their own order (`composerversion.go`), and `merge.go` joins two reports of one vulnerability. No network imports. |
 | `internal/accepted` | The accepted file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. `Edit.CheckData` checks the CVEs of one decision against the local exploited list. `Edit.Apply` checks the existing list and its replacement with `Parse`. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
-| `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
+| `internal/scanner` | Orchestration: validate options, check each dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
 | `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `updates`, `findings`, `components`, `coverage`, `find` and `diff` views in text, Markdown, CSV and JSON. Client Markdown uses the same inventories and comparison rules. The brief leaves out reasons, so it cannot supply a monthly report. |
 | `internal/brief` | The brief for an AI assistant (`fleet brief`) and the check of the answer (`fleet check-answer`). `build.go` copies an allowlist of inventory fields, each through a function in `safe.go`; `answer.go` has the rules; `render.go` the Markdown and the work list. Reads no files. |
 | `internal/releases` | Streams and validates the local release file once before scanning, then compares installed versions with public releases. Uses `advisory.CompareReleases`. |
@@ -109,12 +109,13 @@ scanner.Run
      Keep the source in 1.4 for coverage checks on saved inventories.
   5. composer.Scan(fs) if --include-composer or --component
   6. advisory.Match(datasets, inventory) if --advisories: one dataset after
-     the other; join reports of one vulnerability; stream records,
+     the other. Share the comparison budget across files. Stream records,
      look each up in a (type, slug) index of the components, compare
      versions (under the deadline and a comparison budget; either exceeded
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
-     entries. Keep branch reviews on these entries for one scan only
+     entries. Join WordPress reports by installation and CVE, then
+     join Composer reports. Keep branch reviews on these entries for one scan only
      ─> advisories Check; bad dataset ─> exit 2
      wpcli.File.Apply if --wp-cli, after matching
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2
@@ -210,7 +211,7 @@ for Cloud. The six checks and update advice still need 1.2.
 - Findings include inactive plugins at full severity. Plugins with
   `origin_hint: custom_update_source` get confidence `low`.
 - In the advisories check, partial wins over stale (reason `multiple` when
-  both apply); `advisories.stale` keeps the staleness either way. Stale
+  both apply); each dataset keeps its own `stale` flag. Stale
   means `fetched_at` or `feed_updated_at` older than the maximum age, or
   more than 24 hours after the scan.
 - `fixed_version` of a finding is the lowest of the record's

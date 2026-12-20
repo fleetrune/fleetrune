@@ -17,6 +17,28 @@ The original collection date stays in `collected_at`. The two age limits
 are independent. `--max-advisory-age` marks old data stale.
 `--max-collection-age` makes an old collection partial.
 
+## Several WordPress datasets
+
+On `next`, repeat `--advisories=FILE` for up to eight WordPress files.
+Give each a distinct `source`. The scanner checks each file separately.
+A record in any file counts for plugin and theme coverage. A comparison
+that needs a manual check stays with its source even if another file
+gave a finding. The age limit applies separately to each file.
+
+For the same type, installed slug, entry ID and version, a shared CVE
+joins reports from different files. The first matching finding keeps
+its source, ID, title and link. Later reports go in `also_reported`.
+The highest severity counts. A later report can supply a missing fix.
+The update check uses ranges and fixes from all files. A decision in
+the [accepted file](accepted-file.md) can name any of the advisory IDs.
+
+Without a shared CVE, the reports stay separate. A malware report also
+stays separate because it calls for removal. Use distinct advisory
+IDs for different issues. Reports and decisions use the ID even across
+sources. The usual rules for duplicate records within a file still apply.
+At most 20 reports fit in `also_reported`. Further reports stay separate.
+The [Composer rules](#composer-packages) apply after the WordPress files.
+
 ## Matching rules
 
 For each record, every installed component with the same **type** and
@@ -234,8 +256,8 @@ asks you to check that record. Severity and thresholds stay the same.
 
 **Undetermined.** A component that has advisories but whose version is
 unknown (`null`) cannot be ruled in or out. It is listed in
-`advisories.undetermined` and the advisories check is `partial
-undetermined` (exit 1). Core is always listed when its version is unknown,
+`advisories.undetermined` or `additional_advisories[].undetermined` for
+the file that has the record. The advisories check is `partial undetermined` (exit 1). Core is always listed when its version is unknown,
 advisories or not. When the plugin or theme list is `null` (directory
 unreadable), the check is also `partial undetermined`, with nothing to list.
 

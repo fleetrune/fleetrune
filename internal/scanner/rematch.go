@@ -11,7 +11,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
-// Rematch validates and compares a stored collection with one WordPress dataset and
+// Rematch validates and compares a stored collection with WordPress datasets and
 // optionally one Composer dataset, in that order. Only the data options
 // and clock are used. No path in the inventory is opened.
 func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*model.Inventory, error) {
@@ -25,8 +25,8 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	if err := report.ValidateCollection(stored, now); err != nil {
 		return nil, err
 	}
-	if len(opts.AdvisoryPaths) < 1 || len(opts.AdvisoryPaths) > 2 {
-		return nil, usage(FieldAdvisories, "give a WordPress dataset and optionally one for Composer packages")
+	if len(opts.AdvisoryPaths) < 1 || len(opts.AdvisoryPaths) > policy.MaxWordPressDatasets+1 {
+		return nil, usage(FieldAdvisories, "give one to eight WordPress datasets and optionally one for Composer packages")
 	}
 	if err := checkMarkFiles(opts, ""); err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	// Only a new comparison can establish that a slug has no record.
 	opts.PluginCoverage = stored.PluginCoverage != nil
 	inv.Checks = slices.Clone(stored.Checks)
-	inv.Findings, inv.Advisories, inv.ComposerAdvisories = nil, nil, nil
+	inv.Findings, inv.Advisories, inv.ComposerAdvisories, inv.AdditionalAdvisories = nil, nil, nil, nil
 	inv.AcceptedFile, inv.KnownExploited = false, nil
 	// A branch checked by hand was checked against the old data only.
 	opts.ComposerUnversioned = nil
@@ -63,7 +63,7 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	// A rematch drops branch reviews. A failed match also drops saved
 	// coverage. Keep activation states from the collection. finish
 	// accounts for the client ID.
-	if inv.SchemaVersion == model.SchemaVersionCoverage && !inv.WordPress.Component && inv.PluginCoverage == nil && inv.WPCLI == nil {
+	if inv.SchemaVersion == model.SchemaVersionCoverage && len(inv.AdditionalAdvisories) == 0 && !inv.WordPress.Component && inv.PluginCoverage == nil && inv.WPCLI == nil {
 		inv.SchemaVersion = model.SchemaVersionAdvice
 		for item := range inv.Installations() {
 			if item.Active != nil {

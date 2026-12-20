@@ -16,6 +16,7 @@ import (
 
 // SiteSummary is one row of the fleet summary.
 type SiteSummary struct {
+	AdvisoryDates   []AdvisoryDate         `json:"advisory_dates,omitempty"`
 	Updates         *int                   `json:"updates"`
 	CoreDifferences *int                   `json:"core_differences"`
 	Name            string                 `json:"name"`
@@ -191,6 +192,13 @@ type FleetSummary struct {
 	missed   []PartlyChecked // see missedOf
 }
 
+// AdvisoryDate is one source in a scan with several WordPress datasets.
+type AdvisoryDate struct {
+	Source    string `json:"source"`
+	FetchedAt string `json:"fetched_at"`
+	Stale     bool   `json:"stale"`
+}
+
 // attributions returns the attribution texts that cover one finding of inv: of
 // the data it comes from, and of other data that reports the same.
 func attributions(inv *model.Inventory, f model.Finding) []string {
@@ -203,8 +211,11 @@ func attributions(inv *model.Inventory, f model.Finding) []string {
 	composer := f.ComponentType == model.ComponentComposer
 	if !composer {
 		add(inv.Advisories)
+		for i := range inv.AdditionalAdvisories {
+			add(&inv.AdditionalAdvisories[i])
+		}
 	}
-	if composer || len(f.AlsoReported) > 0 {
+	if composer || f.ReportedByComposer() {
 		add(inv.ComposerAdvisories)
 	}
 	return out
@@ -337,9 +348,18 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 			}
 			for _, d := range report.Datasets(inv) {
 				row.Undetermined += len(d.Undetermined)
+				if len(inv.AdditionalAdvisories) > 0 {
+					row.AdvisoryDates = append(row.AdvisoryDates, AdvisoryDate{d.Source, d.FetchedAt, d.Stale})
+				}
 			}
 			if inv.Advisories != nil {
 				row.DatasetFetchedAt = &inv.Advisories.FetchedAt
+				for i := range inv.AdditionalAdvisories {
+					date := &inv.AdditionalAdvisories[i].FetchedAt
+					if *date < *row.DatasetFetchedAt {
+						row.DatasetFetchedAt = date
+					}
+				}
 			}
 			if inv.ComposerAdvisories != nil {
 				row.ComposerDatasetFetchedAt = &inv.ComposerAdvisories.FetchedAt
@@ -383,6 +403,17 @@ func Summary(sites []Site, now time.Time) FleetSummary {
 	s.TopComponents = exposures(sites)
 	s.CoreVersions = coreVersions(sites)
 	s.Attribution = attribution(sites, func(Site, model.Finding) bool { return true })
+	// The summary names every source of a multi-dataset scan even
+	// when there were no findings.
+	for _, site := range sites {
+		if len(site.Inv.AdditionalAdvisories) > 0 {
+			for _, d := range report.Datasets(site.Inv) {
+				if d.Attribution != "" {
+					s.Attribution = addTexts(s.Attribution, []string{d.Attribution})
+				}
+			}
+		}
+	}
 	return s
 }
 
@@ -692,7 +723,7 @@ func Search(sites []Site, q Query) FindResult {
 				meta = nil
 			}
 			if meta != nil {
-				for _, u := range meta.Undetermined {
+				for u := range report.Undetermined(inv) {
 					if u.ComponentType == typ && u.Slug == slug && (u.InstalledVersion == nil || *u.InstalledVersion == deref(version)) && (entry == nil || u.EntryID == nil || *u.EntryID == *entry && !meansTwin(inv, slug, *entry, kind)) {
 						h.Undetermined = true
 						h.CheckedByHand = u.CheckedByHand
@@ -892,7 +923,8 @@ func (filter Activation) Components(sites []Site, driftOnly bool) ComponentMatri
 
 // FleetFinding is one finding on one site.
 type FleetFinding struct {
-	Site string `json:"site"`
+	several bool
+	Site    string `json:"site"`
 	model.Finding
 
 	target target
@@ -1037,9 +1069,9 @@ func (filter Activation) SelectFindings(sites []Site, minSeverity, id string, by
 			}
 			l.Attribution = addTexts(l.Attribution, attributions(s.Inv, f))
 			if f.Accepted != nil {
-				l.Accepted = append(l.Accepted, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
+				l.Accepted = append(l.Accepted, FleetFinding{several: len(s.Inv.AdditionalAdvisories) > 0, Site: s.Name, Finding: complete(f), target: to(f)})
 			} else {
-				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
+				l.Findings = append(l.Findings, FleetFinding{several: len(s.Inv.AdditionalAdvisories) > 0, Site: s.Name, Finding: complete(f), target: to(f)})
 				open = append(open, f)
 			}
 		}
@@ -1204,9 +1236,17 @@ func findingKeys(f model.Finding, compared func(typ string) bool) []string {
 	}
 	add(f.ComponentType, f.Slug, deref(f.EntryID), f.AdvisoryID)
 	for _, r := range f.AlsoReported {
-		add(r.ComponentType, r.Slug, "", r.AdvisoryID)
+		entry := ""
+		if r.ComponentType != TypeComposer {
+			entry = deref(f.EntryID)
+		}
+		add(r.ComponentType, r.Slug, entry, r.AdvisoryID)
 	}
 	return out
+}
+
+func differentWordPressData(b, a *model.Inventory) bool {
+	return differentData(b.Advisories, a.Advisories) || !slices.EqualFunc(b.AdditionalAdvisories, a.AdditionalAdvisories, func(x, y model.AdvisoryMeta) bool { return !differentData(&x, &y) })
 }
 
 // differentData compares what the inventory records about the dataset.
@@ -1301,7 +1341,7 @@ func Diff(before, after Site) DiffResult {
 	}
 	if wp || packages {
 		d.FindingsCompared = true
-		wpChanged := differentData(b.Advisories, a.Advisories)
+		wpChanged := differentWordPressData(b, a)
 		packagesChanged := differentData(b.ComposerAdvisories, a.ComposerAdvisories)
 		compared := func(typ string) bool {
 			if typ == TypeComposer {
@@ -1369,7 +1409,7 @@ func Diff(before, after Site) DiffResult {
 			changedData := wpChanged
 			if f.ComponentType == TypeComposer {
 				changedData = packagesChanged
-			} else if len(f.AlsoReported) > 0 {
+			} else if f.ReportedByComposer() {
 				changedData = wpChanged || packagesChanged
 			}
 			switch {

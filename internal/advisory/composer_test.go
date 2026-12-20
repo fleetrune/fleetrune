@@ -602,3 +602,32 @@ func TestManualBranchCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeWordPress(t *testing.T) {
+	a := model.Finding{ComponentType: model.ComponentPlugin, Slug: "store", EntryID: model.Str("store.php"), InstalledVersion: "1.0", Source: "first", CVE: model.Str("CVE-2026-1000")}
+	b := a
+	b.Source = "second"
+	b.CVE = model.Str("CVE-2026-2000")
+	b.OtherCVEs = []string{*a.CVE}
+	for _, tc := range []struct {
+		name   string
+		change func(*model.Finding, *model.Finding)
+		join   bool
+	}{
+		{"second CVE", func(_, _ *model.Finding) {}, true},
+		{"different CVE", func(_, y *model.Finding) { y.OtherCVEs = nil }, false},
+		{"another entry", func(_, y *model.Finding) { y.EntryID = model.Str("other.php") }, false},
+		{"malware first", func(x, _ *model.Finding) { x.Malicious = true }, false},
+		{"malware second", func(_, y *model.Finding) { y.Malicious = true }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x, y := a, b
+			tc.change(&x, &y)
+			earlier := []model.Finding{x}
+			left := mergeWordPress(earlier, []model.Finding{y})
+			if (len(left) == 0) != tc.join || (len(earlier[0].AlsoReported) == 1) != tc.join {
+				t.Fatalf("first %+v, left %+v", earlier, left)
+			}
+		})
+	}
+}

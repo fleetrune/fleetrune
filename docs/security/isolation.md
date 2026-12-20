@@ -30,7 +30,8 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
    secrets, no symlinks if you can afford it.
 2. The scanner in a container with no network, a read-only root filesystem,
    no capabilities, a non-root user, resource limits and read-only mounts of
-   the snapshot and the dataset.
+   the snapshot and each dataset. Mount each file read-only and give
+   `--advisories` once per file.
 3. Run the fetcher elsewhere. It needs the network and, for Wordfence
    only, the API key. It never needs site files.
 

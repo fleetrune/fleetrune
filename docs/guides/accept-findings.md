@@ -133,6 +133,10 @@ for the package covers it. Such an entry matches only in a scan with `--include-
 Composer dataset; in any other scan the "matched nothing" warning below says that the packages were
 not checked.
 
+For [several WordPress files](../reference/matching.md#several-wordpress-datasets),
+use the finding's ID or an ID in `also_reported`. For a decision without
+a report, repeat `--advisories` to check the ID in every file.
+
 Every rule is in the [file reference](../reference/accepted-file.md).
 
 ### Start with jq

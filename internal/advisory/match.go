@@ -16,6 +16,7 @@ const MaxUncheckedVersions = maxKeptRanges
 
 // Options configures Match.
 type Options struct {
+	ComposerLast        bool          // on rematch, the last path came from --composer-advisories
 	ComposerUnversioned []string      // branch packages reviewed for this scan
 	Now                 time.Time     // zero = time.Now()
 	MaxAge              time.Duration // 0 = policy.DefaultMaxAdvisoryAge
@@ -49,18 +50,47 @@ type installed struct {
 
 type compKey struct{ typ, slug string }
 
-// ErrSameCoverage means that two of the datasets cover the same components.
-// Merging them is not possible: each says by omission what it does not know.
-var ErrSameCoverage = errors.New("advisory: two datasets cover the same components")
+// ErrSameCoverage means a second Composer file or a repeated WordPress source.
+var ErrSameCoverage = errors.New("give each WordPress dataset a different source and use at most one Composer dataset")
+
+// ErrTooManyDatasets is the limit on distinct WordPress files per site.
+var ErrTooManyDatasets = errors.New("give at most eight WordPress datasets")
 
 // ErrWrongCoverage means a rematch option named the other kind of dataset.
 var ErrWrongCoverage = errors.New("advisory: wrong coverage for this option")
 
-// Match streams the datasets at paths, at most one for each thing a dataset
-// covers, and matches them against inv.
+// Sources checks the headers both before scanning and as the files are read.
+// Source names identify WordPress datasets in findings, including merged ones.
+type Sources struct {
+	wordpress map[string]bool
+	Composer  bool
+}
+
+func (s *Sources) Add(h Header) error {
+	if h.Covers == model.CoversComposer {
+		if s.Composer {
+			return ErrSameCoverage
+		}
+		s.Composer = true
+		return nil
+	}
+	if s.wordpress == nil {
+		s.wordpress = map[string]bool{}
+	}
+	if s.wordpress[h.Source] {
+		return ErrSameCoverage
+	}
+	if len(s.wordpress) >= policy.MaxWordPressDatasets {
+		return ErrTooManyDatasets
+	}
+	s.wordpress[h.Source] = true
+	return nil
+}
+
+// Match streams the datasets at paths and matches them against inv.
 //
 // On success it sets inv.Findings (non-nil) and, for each dataset given,
-// inv.Advisories or inv.ComposerAdvisories, and returns the "advisories"
+// inv.Advisories, inv.AdditionalAdvisories or inv.ComposerAdvisories, and returns the "advisories"
 // check. A non-nil error is a *FileError: a dataset was unreadable, invalid
 // or over limits; inv is then left unchanged and the returned check is
 // "failed", for callers that report it.
@@ -152,30 +182,33 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		reviewed[model.LowerASCII(name)] = true
 	}
 	var stale, limited, incomplete bool
-	var findings []model.Finding
+	var findings, composerFindings []model.Finding
 	var known *knownRecords
 	if opts.Updates != nil {
 		known = newKnownRecords()
 	}
-	metas := map[string]*model.AdvisoryMeta{}
+	var sources Sources
+	var wp, packages *model.AdvisoryMeta
+	var extra []model.AdvisoryMeta
+	var wpDetails, wpVersions int
 	for i, path := range paths {
 		m := &matcher{index: index, missing: missing, lastRecord: map[unknownKey]int{}, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
-			if inv.Rematched && (i == 0) != (h.Covers == model.CoversWordPress) {
+			if inv.Rematched && (opts.ComposerLast && i == len(paths)-1) != (h.Covers == model.CoversComposer) {
 				return ErrWrongCoverage
 			}
 			m.source = h.Source
-			if metas[h.Covers] != nil {
-				return ErrSameCoverage
+			if h.Covers == model.CoversWordPress {
+				m.details, m.versions = wpDetails, wpVersions
 			}
-			return nil
+			return sources.Add(h)
 		}, m.record)
 		if errors.Is(err, errStop) {
 			// Fail closed: a partial list of findings would read as "the rest
 			// is not affected".
-			inv.Advisories, inv.ComposerAdvisories, inv.Findings = nil, nil, nil
+			inv.Advisories, inv.AdditionalAdvisories, inv.ComposerAdvisories, inv.Findings = nil, nil, nil, nil
 			return failedCheck(m.stopReason), nil
 		}
 		if err != nil {
@@ -211,7 +244,23 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		}
 
 		fs, more := m.result()
-		findings = append(findings, fs...)
+		if hdr.Covers == model.CoversWordPress {
+			wpDetails, wpVersions = m.details, m.versions
+			if wp != nil {
+				fs = mergeWordPress(findings, fs)
+			}
+			findings = append(findings, fs...)
+			// A later WordPress dataset can add reports, but it never
+			// changes the sort key of a finding already kept.
+			if len(findings) > policy.MaxFindings {
+				sort.SliceStable(findings, func(i, j int) bool { return findingLess(&findings[i], &findings[j]) })
+				clear(findings[policy.MaxFindings:])
+				findings = findings[:policy.MaxFindings]
+				limited = true
+			}
+		} else {
+			composerFindings = fs
+		}
 		limited = limited || more
 		undetermined := make([]model.ComponentRef, 0, len(m.undetermined))
 		for _, r := range m.undetermined {
@@ -229,7 +278,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		})
 		old := IsStale(hdr, now, maxAge)
 		stale = stale || old
-		metas[hdr.Covers] = &model.AdvisoryMeta{
+		meta := &model.AdvisoryMeta{
 			Source:        hdr.Source,
 			FeedUpdatedAt: hdr.FeedUpdatedAt,
 			FetchedAt:     hdr.FetchedAt,
@@ -238,11 +287,19 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			Attribution:   hdr.Attribution,
 			Undetermined:  undetermined,
 		}
+		switch {
+		case hdr.Covers == model.CoversComposer:
+			packages = meta
+		case wp == nil:
+			wp = meta
+		default:
+			extra = append(extra, *meta)
+		}
 	}
 
-	inv.Advisories, inv.ComposerAdvisories = metas[model.CoversWordPress], metas[model.CoversComposer]
+	inv.Advisories, inv.AdditionalAdvisories, inv.ComposerAdvisories = wp, extra, packages
 	if inv.ComposerAdvisories != nil {
-		findings = mergeReports(inv, findings)
+		findings = mergeReports(inv, append(findings, composerFindings...))
 	}
 	sort.SliceStable(findings, func(i, j int) bool { return findingLess(&findings[i], &findings[j]) })
 	if len(findings) > policy.MaxFindings {
@@ -272,7 +329,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		slices.Sort(out.Plugins)
 		slices.Sort(out.Themes)
 	}
-	if inv.ComposerAdvisories != nil || slices.ContainsFunc(findings, func(f model.Finding) bool { return len(f.OtherCVEs) > 0 || f.Malicious }) {
+	if len(extra) > 0 || inv.ComposerAdvisories != nil || slices.ContainsFunc(findings, func(f model.Finding) bool { return len(f.OtherCVEs) > 0 || f.Malicious }) {
 		inv.Extend()
 	}
 	if opts.Updates != nil {

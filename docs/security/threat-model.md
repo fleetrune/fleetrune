@@ -428,10 +428,15 @@ in the inventory and in the full upload preview. A brief leaves it out.
 
 Advisories to check by hand come from the same untrusted dataset.
 The matcher limits them to 20,000 records and 100,000 ranges,
-individual versions and fixes together per dataset, including copies
-for different entries. Exceeding either limit fails the check. The
+individual versions and fixes together, including copies for different
+entries. The WordPress files share these limits. The Composer dataset
+has its own limits. Exceeding either limit fails the check. The
 inventory reader checks these bounds and version syntax again.
 The 8 MiB inventory limit still applies.
+
+Only use sources you trust. A file can claim another record's CVE and
+change the severity or fix shown for that installation. Check the source
+and advisory ID of each report in `also_reported` before accepting a finding.
 
 A file date can change during copying. `convert --fetched-at` takes
 the operator's word for the download time. Neither time proves freshness.
