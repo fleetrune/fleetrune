@@ -205,7 +205,8 @@ version 1.1.
 - [Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps
   plugin and theme slugs without advisory records. List them with
   `fleet coverage`, also by client. Save the date and warnings of a
-  WP-CLI list and flag old lists. Both additions stay out of uploads.
+  WP-CLI list and flag old lists. Compare times to the second.
+  Both additions stay out of uploads.
 - [Sites without scans](../guides/scan-many-sites.md#if-a-site-has-no-inventory)
   in client groups, reports and nightly mail. Optional site labels and
   client IDs in [chat alerts](../guides/schedule.md#without-mail).
@@ -215,11 +216,12 @@ version 1.1.
   Clearer wording for plugin files and missing release comparisons.
 - [Check one theme or plugin repository](../guides/ci.md#theme-and-plugin-repositories)
   with `scan --component`. Include locked packages when present.
-  Read `Text Domain`, record the slug source and count a guess as a
-  gap. Run the component workflow on a hosted runner with a daily cache.
+  Read `Text Domain` and record the slug source. A guess makes the
+  scan partial. Reports cover the repository alone. Run the component
+  workflow on a hosted runner with a daily cache.
 - [Record a branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
-  per package and site. Keep it in the work list and show the review
-  in package tables and `fleet find`.
+  per package and site or for a fleet. Give a last day in UTC. Keep
+  the item and its date in reports. Warn on expired or undated reviews.
 - [Refuse an exploited finding](../guides/accept-findings.md#known-exploited-vulnerabilities)
   when adding a decision without `--accept-exploited`. Use a saved
   inventory or local advisory and exploitation data.

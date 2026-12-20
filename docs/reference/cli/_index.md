@@ -247,8 +247,9 @@ Composer packages (Bedrock and other sites with a composer.lock)
    Development packages are checked too and marked; they count for --fail-on.
    A package locked to a branch, such as dev-main, has no version to compare:
    when it has advisories it is listed as could not be checked.
-   After reviewing the commit and advisories, --composer-unversioned=vendor/name
-   keeps the item as checked by hand. Check again when either changes.
+   After reviewing the commit and advisories, give
+   --composer-unversioned=vendor/name@YYYY-MM-DD. The review counts through
+   that UTC day. Without a date it never expires. Check again when either changes.
    WordPress core installed as a package (roots/wordpress, for example) is
    checked by its version with the Wordfence data, never as a package.
    A plugin installed through Composer can be in both datasets. The same
@@ -343,7 +344,8 @@ Use --include-composer=if-present when a site need not have a lockfile.
 For one theme or plugin use scan --component DIR. It reads composer.lock
 if present. In examples/github-actions-component.yml pin FLEETRUNE_REF
 to a full commit SHA. Set COMPONENT_SLUG to the installed slug or leave
-it empty to use Text Domain. A folder guess fails the default job.
+it empty to use Text Domain. A folder guess makes the scan partial.
+It fails the default job (6). Without incomplete the job warns on exit 1.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.

@@ -1,6 +1,6 @@
 # Copy to .github/workflows/component.yml in a theme or plugin repository.
 # Set the repository variable FLEETRUNE_REF to the full commit SHA of a
-# reviewed FleetRune build with Text Domain support. No release has it yet.
+# reviewed FleetRune build that marks guessed slugs partial. No release has it yet.
 # Add WORDFENCE_API_KEY as a secret only in a repository you administer.
 # Keep pull requests from forks away from the key. Never use pull_request_target.
 
@@ -58,6 +58,10 @@ jobs:
             "github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@${FLEETRUNE_REF}"
           if ! "$RUNNER_TEMP/bin/fleetrune" scan --list-data-fields | grep -F 'wordpress.slug_source ' >/dev/null; then
             echo "::error::Choose a FleetRune commit with Text Domain support."
+            exit 1
+          fi
+          if ! "$RUNNER_TEMP/bin/fleetrune" scan --list-checks | grep -F 'slug_guess ' >/dev/null; then
+            echo "::error::Choose a FleetRune commit that marks guessed slugs partial."
             exit 1
           fi
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
@@ -139,8 +143,8 @@ jobs:
           done
           case "$code,$FAIL_ON," in
             0,*) result="Passed: no open finding counts for FAIL_ON ($FAIL_ON)." ;;
-            1,*) result="Passed, but the scan is partial: something could not be checked." ;;
-            6,*) result="Failed: incomplete coverage. See the report for the checks and versions." ;;
+            1,*) result="Passed, but the scan is partial. If the slug is a guess, set COMPONENT_SLUG." ;;
+            6,*) result="Failed: incomplete coverage. Check the report. If the slug is a guess, set COMPONENT_SLUG." ;;
             5,*) result="Failed: open findings count for FAIL_ON ($FAIL_ON)." ;;
             *) result="Failed: not scanned (exit code $code). The log of this step says why." ;;
           esac

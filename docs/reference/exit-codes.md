@@ -82,7 +82,8 @@ fleetrune scan
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why. Also when a requested core comparison
-     has no matching file or version.php differs.
+     has no matching file or version.php differs. A guessed component slug
+     or a branch left unchecked after its review expires also gives 1.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file,
      --wp-cli list or --core-checksums file inside DIR, or one that is unreadable, invalid or
@@ -197,8 +198,14 @@ The sections below add the exact conditions.
 With [`--component`](cli/scan.md#component-repositories), core and
 the other component type are outside the scan. A bad slug or a site
 option gives 2. Core present, no usable name or several headers give 3.
+A guess from the folder name gives 1 even with `--fail-on=high,exploited`
+and no matching finding. With `--fail-on=incomplete` it gives 6. A
+finding that counts gives 5 in either case.
+
 A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
-alone no longer gives 1 or 6. Findings still count.
+alone no longer gives 1 or 6. After the last UTC day the scan warns
+and the unchecked branch gives 1 again, or 6 with `--fail-on=incomplete`.
+An undated review gives a warning only. A bad date gives 2. Findings still count.
 
 [`accept`](cli/accept.md) gives 2 before writing if the inventory or the
 local data shows exploitation and you omit `--accept-exploited`. Bad

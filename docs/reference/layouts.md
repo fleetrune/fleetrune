@@ -116,7 +116,7 @@ be chosen with `--core-dir`.
 `scan .` expects a site. In a theme or plugin repository use
 [`scan --component .`](cli/scan.md#component-repositories) on `next`.
 Set `--slug` to the installed folder name or check `Text Domain` in the
-header. A guess from the checkout name gives a warning.
+header. A guess from the checkout name gives a warning and a partial scan.
 
 ## Not WordPress
 

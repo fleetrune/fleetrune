@@ -229,12 +229,8 @@ func (a *ActivationLists) add(name string, inv *model.Inventory) {
 // activation_lists. A consumer of the JSON can already rely on them.
 func activationListJSON(inv *model.Inventory) string {
 	m := inv.WPCLI
-	collected, _ := report.ParseTime(inv.CollectedAt)
-	exported, _ := report.ParseTime(m.ExportedAt)
+	exported, collected := report.ActivationTimes(inv)
 	days := (collected.Unix() - exported.Unix()) / 86400
-	if collected.Before(exported.AddDate(0, 0, int(days))) {
-		days--
-	}
 	age := plural(int(days), "day", "days") + " old"
 	if exported.After(collected) {
 		age = "after the scan"

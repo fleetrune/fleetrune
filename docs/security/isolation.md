@@ -42,9 +42,16 @@ For a [theme or plugin repository](../guides/ci.md#theme-and-plugin-repositories
 mount just its top-level header files and any `composer.lock` under
 `/site`, read-only. Use `scan --component /site --slug=sample-theme`
 with the installed slug. Otherwise the scanner uses `Text Domain` or
-guesses `site` from the mount name. Use `--fail-on=incomplete` to stop
-on a guess. Keep secrets and the parent checkout unmounted.
+guesses `site` from the mount name. A guess makes the scan partial
+(exit 1, or 6 with `--fail-on=incomplete` unless a finding gives 5).
+Keep secrets and the parent checkout unmounted.
 Mount advisory files outside `/site`. Leave the network disabled.
+
+Give [branch reviews](../guides/check-composer-packages.md#check-a-branch-by-hand)
+in trusted arguments or a read-only site list outside the copies.
+Set a last day and check the scanner clock. No extra mount is needed
+for the date. Protect stderr as well as the report. An expired or
+undated review can name the package.
 
 For [plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation),
 export the list separately on a trusted host. WP-CLI can run PHP. Never
@@ -526,8 +533,8 @@ by hand. Treat the output as private. Preview an upload outside the
 scanner with no token or destination. The preview needs no network
 access. Use `--details` in private to review package names and acceptance
 reasons. The preview can count activation states. The upload leaves
-them, the client ID, WP-CLI list details, saved coverage and marks for
-branches checked by hand out. It refuses component scans. Only `--send`
+them, the client ID, WP-CLI list details, saved coverage and branch
+reviews including their dates out. It refuses component scans. Only `--send`
 contacts the service.
 
 - **The content of the output.** Isolation stops the scanner from writing or

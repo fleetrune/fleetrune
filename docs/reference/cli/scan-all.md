@@ -69,7 +69,9 @@ The status line names stale data even on a complete scan.
   --plugin-coverage             as for scan, for every site. Saves coverage in
                                 each inventory. Use fleet coverage DIR to read it.
   --max-wp-cli-age=AGE          age limit for all activation lists (default 7d).
-                                Age comes from the file modification time.
+                                Compare the file modification time and scan
+                                time in whole seconds.
+                                A later second counts as after the scan.
                                 Copy with cp -p or rsync -t to keep it.
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -79,6 +81,10 @@ The status line names stale data even on a complete scan.
   --include-composer=if-present check Composer where there is a composer.lock.
                                 A missing file is no gap. Reading the resulting
                                 inventory 1.2 needs FleetRune 0.4.0 or later.
+  --composer-unversioned=PACKAGE as for scan, for every site. Repeat as needed.
+                                Use vendor/package@YYYY-MM-DD (last day in UTC).
+                                Without a date the review never expires. A site
+                                line overrides the date for that package.
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -189,8 +195,12 @@ The summary shows coverage for both directories.
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
   A site takes `--client=ID`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE`, `--plugin-coverage` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
-  You can also repeat `--composer-unversioned=vendor/package` on a site
-  line for [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
+  Repeat `--composer-unversioned=vendor/package@YYYY-MM-DD` for
+  [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
+  On the command line it applies to all sites. A site line overrides
+  it for that package, even when the date has passed. The last entry
+  wins. The review counts through the given UTC day. Without a date
+  it never expires and the scanner warns.
   It needs `--include-composer` and a Composer dataset. Keep the review
   reason in a `#` comment on its own line above the site.
   `--client=ID` follows the [scan rules](scan.md#details).

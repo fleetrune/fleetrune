@@ -853,6 +853,31 @@ func TestComponentAndReviewSchema(t *testing.T) {
 			}
 		}
 	}
+	doc := string(render(t, review, FormatJSON, Options{}))
+	const mark = `"checked_by_hand": true`
+	for field, valid := range map[string]bool{
+		mark + `, "until": "2030-01-01"`: true,
+		mark + `, "until": "tomorrow"`:   false,
+		`"until": "2030-01-01"`:          false,
+	} {
+		data := strings.Replace(doc, mark, field, 1)
+		_, err := Decode(strings.NewReader(data))
+		schemaErr := schemaValidate(t, root, []byte(data))
+		if (err == nil) != valid || (schemaErr == nil) != valid {
+			t.Errorf("%s: Decode %v, schema %v", field, err, schemaErr)
+		}
+	}
+	component.WordPress.SlugSource = model.SlugFolder
+	for _, valid := range []bool{false, true} {
+		if valid {
+			component.Status = model.StatusPartial
+			component.Checks[2].Status, component.Checks[2].Reason = model.CheckPartial, ptr("slug_guess")
+		}
+		data, err := json.Marshal(component)
+		if err != nil || (Validate(component) == nil) != valid || (schemaValidate(t, root, data) == nil) != valid {
+			t.Errorf("folder slug: expected valid %v", valid)
+		}
+	}
 	component.WordPress.Version = ptr("6.0")
 	r.InstalledVersion = ptr("1.0")
 	review.Composer[0].Version = "1.0"

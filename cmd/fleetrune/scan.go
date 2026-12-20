@@ -5,8 +5,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -342,6 +344,7 @@ func cmdScan(args []string, e env) int {
 		}
 	}
 	warnWPCLI(e, siteSubject(deref(inv.Label), ""), req.opts.WPCLI, inv)
+	warnReviews(e, siteSubject(deref(inv.Label), ""), req.opts.ComposerUnversioned, inv)
 	if req.opts.Accepted != nil {
 		warnSeveral(e, siteSubject(deref(inv.Label), ""), req.opts.Accepted)
 		for _, w := range req.opts.Accepted.Warnings(true) {
@@ -356,6 +359,22 @@ const (
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
+
+func warnReviews(e env, subject string, values []string, inv *model.Inventory) {
+	if len(values) == 0 {
+		return
+	}
+	reviews, _ := advisory.BranchReviews(values)
+	day := report.FormatDate(inv.CollectedAt)
+	for _, name := range slices.Sorted(maps.Keys(reviews)) {
+		switch until := reviews[name]; {
+		case until == "":
+			warn(e, subject, "--composer-unversioned: "+name+": this review never expires. Add @YYYY-MM-DD.")
+		case until < day:
+			warn(e, subject, "--composer-unversioned: "+name+": the review expired on "+until+". Check the branch again.")
+		}
+	}
+}
 
 func warnWPCLI(e env, subject string, list *wpcli.File, inv *model.Inventory) {
 	if list == nil || inv.WPCLI == nil || !inv.WPCLI.Stale && inv.WPCLI.Unmatched == 0 {
@@ -507,6 +526,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		}
 		s := fmt.Sprintf("fleetrune: WordPress %s, %s, %s", wp, countText(len(inv.Plugins), inv.Plugins == nil, "plugin", "plugins"),
 			countText(len(inv.Themes), inv.Themes == nil, "theme", "themes"))
+		if inv.WordPress.Component {
+			s = "fleetrune: " + report.Subject(inv) + " repository"
+		}
 		if inv.Findings != nil {
 			rated, _ := report.SplitInformational(open)
 			s += ", " + plural(len(rated), "possible known vulnerability", "possible known vulnerabilities")
@@ -524,6 +546,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	for _, c := range inv.Checks {
 		switch c.Status {
 		case model.CheckPartial, model.CheckFailed:
+			if !inv.Rematched && deref(c.Reason) == model.ReasonSlugGuess {
+				continue // the slug warning or --fail-on=incomplete names the gap
+			}
 			if deref(c.Reason) == model.ReasonStaleCollection {
 				continue // rematch already warns with the collection date
 			}

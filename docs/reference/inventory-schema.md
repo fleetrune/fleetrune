@@ -29,7 +29,7 @@ with the same meaning, and adds four at the top and eleven in each finding
 1.2 has all fields of 1.1, a core
 comparison, a sixth check, `composer_development_left_out` at the top and one more field in each
 finding ([below](#what-12-adds)). [1.3](#what-13-adds) keeps the fields of 1.2 and adds a
-client ID and known activation states. [1.4](#what-14-adds) adds five
+client ID and known activation states. [1.4](#what-14-adds) adds six
 fields. `schemas/inventory-v1.json` covers all five.
 [schemas/inventory-v1.0.json](../../schemas/inventory-v1.0.json) is the 1.0 schema as FleetRune
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
@@ -142,6 +142,8 @@ Only format 1.4 records a component repository or a Composer branch checked by h
 A rematch drops the checked\_by\_hand mark.
 
 A component scan has one plugin or theme, a custom layout, no core version and no release data.
+
+A guess from the folder name makes the plugin or theme check partial.
 
 Format 1.3 or later allows a client ID or a known plugin or theme state. Earlier formats require null for active.
 
@@ -374,6 +376,7 @@ Fields of `composer_advisories.undetermined[]`. A Composer package that could no
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
+| `composer_advisories.undetermined[].until` | string | no | format `date`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` | Since 1.4. Last day of the branch review in UTC. Code checks that it is on or after the scan day. |
 | `composer_advisories.undetermined[].checked_by_hand` | boolean | no | always `true` | Since 1.4. The operator reviewed this branch for this scan. |
 | `composer_advisories.undetermined[].component_type` | string | yes | one of `composer` |  |
 | `composer_advisories.undetermined[].slug` | string | yes | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$` |  |
@@ -383,6 +386,8 @@ Fields of `composer_advisories.undetermined[]`. A Composer package that could no
 | `composer_advisories.undetermined[].details` | array of object | no | 1 to 20000 items | Since 1.2. Records to check by hand, in dataset order. |
 
 A package marked as checked by hand needs a branch and complete advisory details.
+
+Only a package marked as checked by hand can have an expiry date.
 
 Fields of `composer_advisories.undetermined[].details[]`. No other fields are allowed.
 
@@ -543,11 +548,13 @@ Fields of `checks[]`. No other fields are allowed.
 | --- | --- | --- | --- | --- |
 | `checks[].id` | string | yes | one of `core`, `plugins`, `themes`, `composer`, `advisories`, `core_checksums` |  |
 | `checks[].status` | string | yes | one of `ok`, `partial`, `skipped`, `failed`, `stale` |  |
-| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_collection`, `stale_dataset`, `optional_not_found`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
+| `checks[].reason` | string | yes, nullable | one of `not_enabled`, `no_dataset`, `stale_collection`, `stale_dataset`, `optional_not_found`, `not_found`, `unreadable`, `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`, `slug_guess`, `unknown_version`, `undetermined`, `deadline_exceeded`, `version_mismatch`, `locale_mismatch`, `release_mismatch`, `no_checksums_for_version`, `multiple` |  |
 | `checks[].reason_detail` | string | no |  | Since 1.2. An unreadable directory, relative to the site or, for a custom layout, to the content directory. |
 | `checks[].skipped` | array of object | yes | at most 4 items | Directory entries (or files) this check refused to inspect, counted by reason; \[\] when none. Names are never exported. Refused entries are not listed anywhere and were not checked for vulnerabilities. |
 
 An unreadable plugins or themes directory fails that check. An unreadable mu-plugins directory makes the plugins check partial.
+
+slug\_guess applies only to a partial plugin or theme check.
 
 optional\_not\_found applies only to a skipped Composer check with no refused entries.
 
@@ -880,7 +887,9 @@ Leave out fields that do not apply. None of the new fields can be
   lists. `warning` is `null` for zero, `drop_php` for a possible extra
   `.php` suffix and `unmatched` otherwise. `stale` means the file was
   older than `--max-wp-cli-age` at `collected_at` (default seven days).
-  A rematch keeps this object unchanged.
+  Compare both times in whole seconds. A later second is after the
+  scan. Keep the original precision in `exported_at`. A rematch keeps
+  this object unchanged.
 - `wordpress.component` marks [one repository](cli/scan.md#component-repositories).
   The layout is `custom`, core version `null`. One of `plugins` and
   `themes` holds one entry. The other is `null`. The core check and the
@@ -892,7 +901,8 @@ Leave out fields that do not apply. None of the new fields can be
 - `wordpress.slug_source` is required with `wordpress.component` and
   forbidden on a site. Values are `flag` for `--slug`, `header` for
   `Text Domain` and `folder` for a guess from the checkout name. A rematch
-  keeps the source. A guess counts for `--fail-on=incomplete`.
+  keeps the source. A guess makes the selected check and the scan
+  partial. The reason is `slug_guess` or `multiple` with another problem.
 - `composer_advisories.undetermined[].checked_by_hand` records the
   [operator's review](../guides/check-composer-packages.md#check-a-branch-by-hand)
   of the named branch. It needs a `dev-` branch or a numeric branch such
@@ -900,6 +910,11 @@ Leave out fields that do not apply. None of the new fields can be
   The package stays undetermined. This entry alone no longer makes
   the advisory check partial. A rematch checks the new data without
   the mark.
+- `composer_advisories.undetermined[].until` is the optional last day
+  of that review in UTC (`YYYY-MM-DD`). It needs `checked_by_hand: true`.
+  The reader checks that it is a real date on or after the UTC day of
+  `collected_at`. An undated review has no expiry. An expired review
+  saves neither field and alone does not require 1.4.
 
 Use [`fleet coverage`](cli/fleet.md#coverage) to read the saved lists.
 A rematch writes 1.4 for a component scan, saved coverage or a saved

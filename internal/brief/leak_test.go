@@ -70,6 +70,7 @@ var decisions = map[string]string{
 	"composer_advisories":                                           used, "composer_advisories.source": used, "composer_advisories.feed_updated_at": out, "composer_advisories.fetched_at": used,
 	"composer_advisories.stale": used, "composer_advisories.records": out, "composer_advisories.attribution": verbatim,
 	"composer_advisories.undetermined[].checked_by_hand": out,
+	"composer_advisories.undetermined[].until":           out,
 	"composer_advisories.undetermined":                   used, "composer_advisories.undetermined[].component_type": out, "composer_advisories.undetermined[].slug": out,
 	"composer_advisories.undetermined[].entry_id": out, "composer_advisories.undetermined[].installed_version": out, "composer_advisories.undetermined[].composer_group": out,
 	"composer_advisories.undetermined[].details":                             out,

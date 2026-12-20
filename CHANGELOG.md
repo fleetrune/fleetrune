@@ -33,9 +33,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   present. The [component workflow](examples/github-actions-component.yml)
   builds a pinned commit on a hosted runner, caches data daily and saves
   the report and inventory.
-- [`--composer-unversioned=vendor/package`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
-  records a branch checked by hand for one scan or one site in a list.
-  The item stays in the work list and no longer makes the scan partial.
+- [`--composer-unversioned=vendor/package@YYYY-MM-DD`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
+  records a branch checked by hand for one scan, a fleet or one site in
+  a list. The review counts through that UTC day. Without a date the
+  scanner warns that the review never expires. Reports show the last day.
+  An expired review leaves the branch to check by hand again.
   Component scans and branch reviews use [inventory 1.4](docs/reference/inventory-schema.md#what-14-adds).
 - **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
@@ -57,7 +59,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 - A component scan uses `--slug`, then `Text Domain`, then the folder
   name. It names a difference, warns on a guess and saves
-  `wordpress.slug_source` in 1.4. A guess counts for `--fail-on=incomplete`.
+  `wordpress.slug_source` in 1.4. A guess makes the scan partial (exit 1,
+  or 6 with `--fail-on=incomplete`). A finding that counts still gives 5.
+  Reports describe the theme or plugin and leave out site checks.
+- A WP-CLI list written in the same second as the scan no longer appears
+  to come from after the scan. Reports compare whole seconds.
 - Without a report, `accept` can check the local `--advisories` and
   `--exploited` files. A match needs `--accept-exploited`. A note says
   when exploitation could not be checked.

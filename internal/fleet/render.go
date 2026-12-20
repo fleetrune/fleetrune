@@ -155,7 +155,7 @@ func versionList(vs []VersionCount) string {
 func hitFindings(h Hit) string {
 	switch {
 	case h.CheckedByHand:
-		return "checked by hand"
+		return report.ReviewText(h.reviewUntil)
 	case h.Undetermined:
 		return "not checked"
 	case h.Findings == nil:

@@ -60,7 +60,7 @@ All exit 2.
 | `--wp-cli needs a file` / `--core-checksums needs a file or directory` / `--advisories needs a value` / `--releases needs a file` | empty path | check the variable and give the path after `=` |
 | `must not be negative` | invalid age limit | use a positive duration such as `7d` |
 | `use --include-composer or --include-composer=if-present` | invalid lockfile option | use the first to require the file or the second to allow a missing file |
-| `--composer-unversioned needs vendor/package` / `--composer-unversioned needs --include-composer and --advisories` / `--composer-unversioned needs a Composer advisory dataset` | incomplete [branch review](guides/check-composer-packages.md#check-a-branch-by-hand) | give the full package name, read the lockfile and supply the package dataset with `--advisories` |
+| `--composer-unversioned needs vendor/package or vendor/package@YYYY-MM-DD` / `--composer-unversioned needs --include-composer and --advisories` / `--composer-unversioned needs a Composer advisory dataset` | incomplete [branch review](guides/check-composer-packages.md#check-a-branch-by-hand) | give the full package name, read the lockfile and supply the package dataset with `--advisories` |
 | `--client use 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore` | invalid client ID | use a short ID such as `shop_1` |
 | `--no-color takes no value` | `--no-color=yes` | `--no-color` |
 
@@ -115,12 +115,15 @@ also works; the scan reads only the fixed WordPress paths.
 | `--component reads composer.lock when present` | 2 | Leave out `--include-composer=false`. The lockfile is optional by default. |
 | `could not identify a single plugin or theme` | 3 | Give a folder without WordPress core. Check for one `Theme Name` in `style.css` or one `Plugin Name` in a top-level PHP file. |
 | `using Text Domain ... as the slug. The folder name is ...` | note | Compare the header with the installed folder. Override it with `--slug=NAME` if needed. |
-| `the component slug is a guess from the folder name. Pass --slug=NAME` | warning | No usable `Text Domain` was found in the first 8 KiB. Give the installed slug and scan again. A guess gives 6 with `--fail-on=incomplete` unless a finding gives 5. |
+| `the component slug is a guess from the folder name. Pass --slug=NAME` | warning | No usable `Text Domain` was found in the first 8 KiB. Give the installed slug and scan again. A guess makes the scan partial (exit 1). It gives 6 with `--fail-on=incomplete` unless a finding gives 5. |
+| `The component slug is a guess from the folder name. Check the installed slug by hand.` / `slug_guess` | 1 | Check the installed folder name and give it with `--slug`. With another problem the reason is `multiple`. |
 
 In the [component workflow](guides/ci.md#theme-and-plugin-repositories),
 set `COMPONENT_SLUG` to override the header. For “Set FLEETRUNE_REF
 to the full SHA” or “Choose a FleetRune commit with Text Domain support”,
 use a reviewed 40-character commit SHA with `wordpress.slug_source`.
+For “Choose a FleetRune commit that marks guessed slugs partial”,
+check that `fleetrune scan --list-checks` lists `slug_guess`.
 For “Not checked”, check the fetch log, key and daily cache. If the
 job names data older than `MAX_DATA_AGE`, renew the named dataset.
 
@@ -230,6 +233,7 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
 | Message | What to do |
 | --- | --- |
 | `list exceeds 2 MiB` / `too many names` / `too many entries` / `WP-CLI lists together exceed 32 MiB or 100,000 entries` | Export only the fields you need. Check the per-site limit of 5,000 entries. Split a large fleet into runs. |
+| `activation list from ... (after the scan)` | Check both clocks and preserve the export time when copying. The scanner ignores fractions of a second. |
 | `list modification time outside the supported years` / `activation list from ... over the age limit` | Export again with the snapshot. Check the modification time after copying. |
 | `empty file` / `expected UTF-8` / `PHP ... before the list` / `truncated JSON at line ...` / `invalid JSON` | Check the export command and keep its errors separate. Copy the complete UTF-8 file. |
 | `expected an array or an object with plugins or themes` / `expected a plugins or themes list` / `expected only plugins and themes lists` / `duplicate plugins list` / `duplicate themes list` | Give one array or one object with each list at most once. |
@@ -465,10 +469,13 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 | `The collection is older than the allowed age` / `A stale collection and other problems left the comparison incomplete` | Make a fresh copy and scan again. A new comparison keeps the original collection time. |
 | `The advisory dataset is older than the allowed age` / `the list of known exploited vulnerabilities is older than the allowed age (fetched ...` / `feed updated ...` / `To refresh` | Check the fetch date and the publisher's date. Refresh on the machine that downloads data. |
 | `dataset is dated more than 24 hours after this scan's time` / `the list of known exploited vulnerabilities is dated more than 24 hours after this scan's time` / `is dated more than 24 hours after this comparison` | Check both machines' clocks. Fetch again and scan again. |
+| `--composer-unversioned: ...: this review never expires. Add @YYYY-MM-DD.` | Give a last day in UTC. Check each run that reuses the option. |
+| `--composer-unversioned: ...: the review expired on ... Check the branch again.` | Check the locked commit and the current advisories before setting a new date. |
+| `Some versions could not be compared with the advisory data` | Check the repository header and any locked branches by hand. |
 
 If `dev-main` makes every scan partial, check the locked commit against
 the listed advisories. On `next`, record [one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
-with `--composer-unversioned=vendor/package`. “Checked by hand” still
+with `--composer-unversioned=vendor/package@YYYY-MM-DD`. “Checked by hand” still
 leaves the branch in `undetermined`. Keep the reason in a `#` comment
 above the site line. An incomplete advisory
 or another unchecked package still counts.
@@ -504,7 +511,7 @@ What each reason means, its usual cause and what to do is in one table:
 [reason codes](reference/output.md#partial-results-and-reason-codes). The reasons are
 `not_enabled`, `no_dataset`, `stale_dataset`, `not_found`, `unreadable`,
 `symlink_skipped`, `unsafe_entry`, `special_file`, `limit_reached`, `malformed`,
-`unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
+`slug_guess`, `unknown_version`, `undetermined`, `deadline_exceeded` and `multiple`.
 
 | Warning | What to do |
 | --- | --- |
@@ -664,7 +671,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | --- | --- | --- | --- |
 | `--verbose needs --dry-run` | 2 | full plan requested for a scan | add `--dry-run` to see the plan or leave out `--verbose` |
 | `--sites-file needs a value` / `the site directory must not be empty` | 2 | missing path | check the named argument and any shell variable |
-| `--sites-file line N: --composer-unversioned needs vendor/package` / `--composer-unversioned needs --include-composer and --advisories` | 2 | branch review on that line | give `--composer-unversioned=vendor/package` after a tab. Give `--include-composer` and the Composer dataset with `--advisories` on the command line |
+| `--sites-file line N: --composer-unversioned needs vendor/package or vendor/package@YYYY-MM-DD` / `--composer-unversioned needs --include-composer and --advisories` | 2 | branch review on that line | give `--composer-unversioned=vendor/package@YYYY-MM-DD` after a tab. Give `--include-composer` and the Composer dataset with `--advisories` on the command line |
 | `--client needs a client ID of 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore` | 2 | invalid site option | give `--client=shop_1` after a tab |
 | `scan-all needs --out=DIR, the directory the inventories are written to (outside every site)` | 2 | no `--out` | add `--out=DIR` outside every site |
 | `scan-all needs at least one site directory (arguments or --sites-file=FILE); it never searches for sites` | 2 | no sites | name the sites |
@@ -1192,6 +1199,8 @@ a problem.
 | `needs schema version ...` / `is true, but composer lists a development package` / `is true, but a finding is about a development package` / `is true, but composer_advisories.undetermined has a development package` | Check whether development packages were excluded. The package list, findings and unchecked entries must agree. |
 | `must be a number when plugins, themes and composer are arrays` / `must be null when plugins or themes is null` / `out of range` / `is not the number of such packages in composer` | Compare the missing software count with the lockfile and the plugin and theme lists. A missing list leaves the count unknown. |
 | `differs from the component's version` / `refers to a package that is not in the inventory` / `refers to a package that is not in the inventory with this version and group` / `refers to a component that is not in the inventory` | A finding or unchecked entry must refer to an installed item in this inventory. Check the exact version and package group. |
+| `a guessed slug requires a partial component check` / `only for a partial plugin or theme check with a guessed slug` | Scan the repository again. A folder guess must leave the plugin or theme check partial. |
+| `requires a branch review and a valid date on or after the scan day` | Check `checked_by_hand` and `until`. Use the original inventory. An expired review cannot mark a new scan. |
 | `requires a dev branch with advisory details in an original scan in format 1.4` / `only a Composer package can be marked as checked by hand` | A manual review belongs to one original scan of a Composer branch. Check it again after a rematch. |
 | `must be null before format 1.3` / `a must-use plugin cannot be inactive` | Check the activation data. Older scans have no activation states and must-use plugins cannot be inactive. |
 | `core slug must be "wordpress"` / `must be null for non-plugin components` / `expected a distinct PHP entry for this slug and kind` / `duplicate theme` | Check component identities. Each theme slug and each plugin entry of a given kind must identify one installation. |

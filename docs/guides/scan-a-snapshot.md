@@ -71,7 +71,10 @@ leave the option out. FleetRune cannot check which site it came from.
 
 The inventory keeps the file name without its directories. Use a name
 you can share. The scan measures age from the file's modification time.
-Copy with `cp -p` or `rsync -t` to keep it. A report can say
+Copy with `cp -p` or `rsync -t` to keep it. The scan compares whole
+seconds. A list from the same second is current. If the report says
+“after the scan”, check both clocks. Even one second ahead counts.
+A report can say
 “activation list from 2026-12-07 (8 days old, over the age limit).
 All names matched.” If it says “2 names did not match a plugin or theme”,
 check the site and slug spelling. Only stderr lists the unmatched names,

@@ -149,6 +149,7 @@ The names of refused entries are never output.
 | `special_file` | A FIFO, socket or device among the plugins or themes, or a Windows file marked offline | Find it with `find DIR/wp-content -type p -o -type s`; remove it, or scan a snapshot |
 | `limit_reached` | Over 10,000 directory entries, 5,000 components, 20,000 findings, `composer.lock` over 16 MiB, `version.php` over 64 KiB | Usually a directory full of something else (backups, cache) in `plugins/`. Scan a snapshot; limits cannot be raised |
 | `malformed` | Metadata is there but cannot be parsed: `version.php` without `$wp_version`, a broken `composer.lock` or `style.css` | Look at that file; often an unfinished upload |
+| `slug_guess` | A component scan used the folder name for lack of a usable `Text Domain` | Check the installed slug and give `--slug=NAME`. The plugin or theme check is partial |
 | `unknown_version` | No `Version:` header; `Version: latest`, spaces or escape codes in it; a computed `$wp_version` (a modified or obfuscated `version.php`) | Check the component's real version by hand, then [see what to do](../guides/accept-findings.md#checked-by-hand-and-the-scan-stays-partial) |
 | `undetermined` | `advisories` only: the version of a component that has advisories is unknown or a branch such as `dev-main`, only the Composer dataset was given, the core version is unknown, or the plugins or themes list is missing | Check each "could not be checked" component by hand; the JSON lists them in `advisories.undetermined` and `composer_advisories.undetermined`. Such a component has no finding to accept: [what then](../guides/accept-findings.md#checked-by-hand-and-the-scan-stays-partial) |
 | `deadline_exceeded` | Very slow or network storage: the scan took over 30 seconds | Scan a local snapshot |
@@ -258,6 +259,8 @@ Reason codes (checks[].reason):
                      themes or their files belong; they are never opened.
   limit_reached      A size, count or time limit was reached, so the list may be incomplete.
   malformed          Metadata was present but could not be parsed.
+  slug_guess         The component slug is a guess from the folder name. Check the installed slug by
+                     hand.
   unknown_version    One or more versions are missing or not in a recognised format.
   undetermined       Some installed versions could not be compared with the advisory data.
   deadline_exceeded  The scan ran out of time before this check finished.

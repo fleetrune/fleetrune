@@ -101,14 +101,14 @@ func TestComponentScope(t *testing.T) {
 	scanSupported(t)
 	dir := componentsDir + "/forms"
 	r := runCmd("scan", "--component", dir, "--advisories="+wordpress, "--format=json")
-	if r.code != 0 {
+	if r.code != exitPartial {
 		t.Fatal(r)
 	}
 	file := writeFile(t, "component.json", r.stdout)
 	if view := runCmd("fleet", "summary", file, "--format=json"); view.code != 0 || !strings.Contains(view.stdout, `"core_versions": []`) {
 		t.Error(view)
 	}
-	if view := runCmd("rematch", file, "--advisories="+wordpress, "--format=json"); view.code != 0 || !strings.Contains(view.stdout, `"component": true`) {
+	if view := runCmd("rematch", file, "--advisories="+wordpress, "--format=json"); view.code != exitPartial || !strings.Contains(view.stdout, `"component": true`) || !strings.Contains(view.stderr, "guess") {
 		t.Error(view)
 	}
 	if view := runCmd("scan", "--component", dir, "--advisories="+dir+"/start.php"); view.code != exitUsage || !strings.Contains(view.stderr, "outside") {
@@ -211,7 +211,7 @@ func TestSlugSourceValidation(t *testing.T) {
 	scanSupported(t)
 	r := runCmd("scan", "--component", componentsDir+"/forms", "--format=json")
 	const field = `"slug_source": "folder"`
-	if !strings.Contains(r.stdout, field) || !strings.Contains(r.stderr, "guess") || r.code != 0 {
+	if !strings.Contains(r.stdout, field) || !strings.Contains(r.stderr, "guess") || r.code != exitPartial {
 		t.Fatal("missing slug source or warning", r.stderr)
 	}
 	for _, doc := range []string{
@@ -235,6 +235,79 @@ func TestComponentHelp(t *testing.T) {
 		for _, word := range words {
 			if r.code != 0 || !strings.Contains(r.stdout, word) {
 				t.Errorf("help %s lacks %q", topic, word)
+			}
+		}
+	}
+}
+
+func TestGuessedSlugPartial(t *testing.T) {
+	scanSupported(t)
+	for _, tc := range []struct {
+		name, file, header, check string
+		code                      int
+	}{
+		{"repo", "style.css", "Theme Name: Base\nVersion: 4.2.0", "themes", exitPartial},
+		{"acme-forms", "main.php", "Plugin Name: Forms\nVersion: 1.2.0", "plugins", exitThreshold},
+	} {
+		dir := filepath.Join(t.TempDir(), tc.name)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, tc.file), []byte(tc.header), 0600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"scan", "--component", dir, "--advisories=" + wordpress, "--exploited=" + exploitedData, "--format=json"}
+		both := 6
+		if tc.code == exitThreshold {
+			both = exitThreshold
+		}
+		for gate, want := range map[string]int{"high,exploited": tc.code, "incomplete": 6, "high,exploited,incomplete": both} {
+			r := runCmd(append(args, "--fail-on="+gate)...)
+			inv, err := report.Decode(strings.NewReader(r.stdout))
+			if err != nil || r.code != want || inv.Status != "partial" || strings.Count(r.stderr, "guess") != 1 {
+				t.Errorf("%s %s: exit %d, want %d, %v: %s", tc.name, gate, r.code, want, err, r.stderr)
+				continue
+			}
+			for _, c := range inv.Checks {
+				if c.ID == tc.check && (c.Status != "partial" || deref(c.Reason) != "slug_guess") {
+					t.Error(c)
+				}
+			}
+			if gaps := report.CoverageGaps(inv); len(gaps) != 1 || !strings.Contains(gaps[0], "guess") {
+				t.Error(gaps)
+			}
+		}
+	}
+}
+
+func TestComponentReportScope(t *testing.T) {
+	scanSupported(t)
+	for _, tc := range []struct{ dir, kind string }{{"forms", "plugin"}, {"acme-theme", "theme"}} {
+		for _, dataset := range []string{wordpress, packageData} {
+			args := []string{"scan", "--component", componentsDir + "/" + tc.dir, "--slug=sample", "--advisories=" + dataset}
+			r := runAt(bedrockNow, nil, true, append(args, "--format=json")...)
+			want := exitOK
+			if dataset == packageData {
+				want = exitPartial
+			}
+			if r.code != want || strings.Contains(r.stderr, "WordPress unknown") {
+				t.Errorf("%s: %d %s", tc.dir, r.code, r.stderr)
+			}
+			path := writeFile(t, "repo.json", r.stdout)
+			for _, extra := range []string{"--format=text", "--format=markdown", "--audience=client"} {
+				view := runCmd("report", path, extra)
+				out := strings.Join(strings.Fields(view.stdout), " ")
+				if view.code != 0 || !strings.Contains(strings.ToLower(out), tc.kind) {
+					t.Errorf("%s %s: %d %s", tc.dir, extra, view.code, view.stderr)
+				}
+				for _, bad := range []string{"WordPress core", "Website", "the site", "The site", "Activation:", "Renamed plugin", "optional check was not requested", "version was unknown", "WordPress, plugins and themes", "Updates available are unknown"} {
+					if strings.Contains(out, bad) {
+						t.Errorf("%s %s: found %q", tc.dir, extra, bad)
+					}
+				}
+				if dataset == wordpress && !strings.Contains(out, "proof the "+tc.kind+" is secure") {
+					t.Errorf("%s %s: missing limit", tc.dir, extra)
+				}
 			}
 		}
 	}

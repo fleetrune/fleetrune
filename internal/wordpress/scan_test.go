@@ -591,5 +591,10 @@ func TestComponentReads(t *testing.T) {
 	if err != nil || len(fs.read) != 1 || fs.read[0] != "style.css" || len(fs.listed) != 1 || fs.listed[0] != "." {
 		t.Fatal(err, fs.read, fs.listed)
 	}
+	checkIs(t, got.Checks[2], model.CheckThemes, model.CheckPartial, model.ReasonMultipleReasons)
+	got, err = ScanComponent(fs, "sample", "sample")
+	if err != nil {
+		t.Fatal(err)
+	}
 	checkIs(t, got.Checks[2], model.CheckThemes, model.CheckPartial, model.ReasonUnknownVersion)
 }

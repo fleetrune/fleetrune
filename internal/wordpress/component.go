@@ -87,6 +87,9 @@ func ScanComponent(fs fsread.FS, folder, flag string) (Result, error) {
 			return Result{}, ErrComponentSlug
 		}
 		result.WordPress.SlugSource = source
+		if source == model.SlugFolder {
+			t.add(model.ReasonSlugGuess)
+		}
 		for _, r := range reasons {
 			t.add(r)
 		}

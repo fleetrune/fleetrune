@@ -164,9 +164,9 @@ func ValidateOptions(opts Options) error {
 	} else if opts.Slug != "" {
 		return usage("slug", "needs --component")
 	}
-	for _, name := range opts.ComposerUnversioned {
-		if !advisory.ValidPackageName(name) {
-			return usage("composer-unversioned", "needs vendor/package")
+	if len(opts.ComposerUnversioned) > 0 {
+		if _, ok := advisory.BranchReviews(opts.ComposerUnversioned); !ok {
+			return usage("composer-unversioned", "needs vendor/package or vendor/package@YYYY-MM-DD")
 		}
 		if !opts.IncludeComposer || len(opts.AdvisoryPaths) == 0 {
 			return usage("composer-unversioned", "needs --include-composer and --advisories")

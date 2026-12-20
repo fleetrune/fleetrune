@@ -81,7 +81,7 @@ $ (cd skills/fleetrune && export LC_ALL=C && shasum -a 256 SKILL.md references/*
 a8db3024ebf4a44cfe59502dd022045534bc56c065f9d3be4ed71572bd38fbfa  references/accepted-entry.md
 6d9a522639120a6b3e45d6156d3d8b7996fded2fff22063af74082d5037d546c  references/answer.md
 93bea1288120fa3f35af985dbe6440fa03c427cd312bd216f288ca5915a56c79  references/client-report.md
-9e237563ba963da24f4bbb6d2b08a13e3dd20eea2e2beb986be23f9e2c6ab89f  references/partial-scans.md
+c5c54fda31af22a05b55adc2f4522466742b2e51a58670faff1452591896e79a  references/partial-scans.md
 ```
 
 <!-- END GENERATED -->

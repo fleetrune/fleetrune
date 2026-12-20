@@ -115,6 +115,12 @@ Set the display name with `--client-name` for one report or `--client-names=FILE
 one report or all of them. The same [rules for client Markdown](fleet.md#client-markdown)
 apply to all three commands.
 
+For a [component scan](scan.md#component-repositories), the report covers
+the theme or plugin and any locked packages. It leaves out site checks.
+A guess from the folder name needs checking by hand. JSON keeps the
+skipped checks. A saved branch review shows its last day, if given.
+The report keeps the decision at scan time.
+
 ## How it differs from the scan
 
 The report has the same sections, the same order and the same date as the one `scan` printed. Two

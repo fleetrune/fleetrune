@@ -164,7 +164,8 @@ See `TestWPCLIRefusals`, `TestWPCLIOutside` and `TestWPCLIScanAll` in
 `cmd/fleetrune`, and `TestRefuseFIFO`, `TestListBudget` and `FuzzParse`
 in `internal/wpcli`.
 
-The scan takes the modification time from the open handle. Copying or
+The scan takes the modification time from the open handle. It compares
+whole seconds. Even one second ahead shows as after the scan. Copying or
 editing the file can change it. Even a recent file can hold old data.
 The inventory saves only the basename under the identifier rules, or
 `withheld`. The name can identify a client. Up to five unmatched names
@@ -231,8 +232,9 @@ are excluded. A refused candidate can make the check partial.
 A second header can stop the scan. The slug never selects a path.
 A misleading slug or version can hide a match. The scanner accepts a
 `Text Domain` only under the slug rules and only from the selected file.
-A different folder name gives a note. A guess from that name counts as
-a gap. A pull request can change the header. Pin the installed slug
+A different folder name gives a note. A guess from that name makes
+the scan partial even without a finding (`TestGuessedSlugPartial`).
+A pull request can change the header. Pin the installed slug
 with `--slug` or `COMPONENT_SLUG` in a trusted workflow. Protect the
 commit setting, cache, job summary and inventory. See `TestComponentReads`,
 `TestComponentRefusals`, `TestComponentSlug` and `TestCITemplates`.
@@ -241,8 +243,12 @@ A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-b
 can make a scan complete. Anyone who controls the arguments or site
 list can assert that review. Keep both outside the site's control.
 The scanner cannot tell that the commit or an advisory has changed.
-It keeps the records, and a rematch drops the mark.
-See `TestManualBranchCheck` and `TestComposerCheckedPerSite`.
+Check the scanner clock. A wrong date can keep a review in force.
+An undated review can repeat forever. A review on the command line
+of `scan-all` can affect every site. Use a last day and a separate
+entry for each site. A warning can name a private package on stderr.
+The scanner keeps the records. A rematch drops the mark and date.
+See `TestManualBranchCheck`, `TestComposerReviewExpiry` and `TestComposerReviewScanAll`.
 
 ### Editing a decision
 
@@ -551,7 +557,7 @@ also removes its advisory records to check by hand.
 Cloud has no site for a component scan. The uploader refuses one
 before sending (`TestUploadComponentRefused`). When you include a
 Composer branch checked by hand, the uploader keeps its advisory
-records and drops the mark. The check becomes partial again because
+records and drops the mark and date. The check becomes partial again because
 Cloud cannot store the review (`TestRedactBranchReview`).
 
 A7, and your own mistakes. `fleetrune-upload` only.

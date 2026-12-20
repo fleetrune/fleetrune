@@ -397,7 +397,7 @@ It refuses component scans because Cloud has no site for them.
 
 A Composer branch checked by hand stays in the inventory. With
 `--include-composer` the uploader sends the records without the
-`checked_by_hand` mark. The advisory check becomes partial again.
+`checked_by_hand` mark or its `until` date. The advisory check becomes partial again.
 With `--remove-composer` it leaves out the packages and their records.
 
 A client ID needs 1.3. A [saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)

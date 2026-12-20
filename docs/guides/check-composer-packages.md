@@ -134,19 +134,29 @@ Use the long age limit only for these sample files.
 fleetrune scan testdata/sites/bedrock --include-composer \
   --advisories=testdata/advisories/sample-advisories.json \
   --advisories=testdata/advisories/sample-composer-advisories.json \
-  --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
+  --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit@"$(date -u +%Y-%m-%d)"
 ```
 
-The sample now exits 0. The package table and `fleet find` say "checked
-by hand". The work list keeps the advisory ID and severity. Client
-reports count reviewed items separately. Look for `checked_by_hand` in
+The sample uses today in UTC and exits 0. The package table and
+`fleet find` say "checked by hand until" followed by the date.
+The work list keeps the advisory ID and severity. Client reports count
+reviewed items separately. Look for `checked_by_hand` in
 JSON and in the `fleet find` CSV. The scanner still cannot order the branch.
 [Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps the
 ranges and fixes in `composer_advisories.undetermined`.
 
-Give `--composer-unversioned=vendor/package` once per package. Names
-ignore ASCII letter case. No wildcards. In `scan-all` put it after the
-directory and a tab on that site's line in [the list](../reference/cli/scan-all.md).
+Give `--composer-unversioned=vendor/package@YYYY-MM-DD` once per package.
+Use a fixed last day for a scheduled scan. The review counts through
+that day in UTC. The next scan after it warns with the name and date.
+The branch needs checking again and makes the scan partial. The
+inventory saves `until` only with a current review. Omit the date and
+the scanner warns that the review never expires.
+
+Names ignore ASCII letter case. No wildcards. In `scan-all` put the
+option after the directory and a tab on that site's line in
+[the list](../reference/cli/scan-all.md). Give it on the command line
+only if you checked that package on every site. For the same package
+the last entry wins. Site entries come last, even expired ones.
 It needs a Composer dataset. It applies to `dev-` branches and numeric
 branches such as `2.x-dev`. An incomplete advisory still needs checking.
 An advisory for every version still gives a finding. Other packages,
@@ -154,14 +164,14 @@ failures and thresholds keep their usual rules.
 
 Keep the reason on a separate line starting with `#` just above the
 site in `sites.txt`. A trailing comment becomes part of the site line.
-The option takes only the package name. The reason stays out of reports.
+The reason stays out of reports.
 
 The option records your review for this scan. It cannot verify the
 commit. Review again when the lockfile or data changes. A saved option
-on a site line repeats the decision each run. A [rematch](../reference/cli/rematch.md)
+on a site line repeats the decision until it expires. A [rematch](../reference/cli/rematch.md)
 drops it. The accepted file is for findings only.
 
-The [uploader](upload-to-cloud.md#report-formats) leaves the mark out.
+The [uploader](upload-to-cloud.md#report-formats) leaves the mark and date out.
 If you include the packages, the branch makes the advisory check
 partial again in the copy for Cloud.
 

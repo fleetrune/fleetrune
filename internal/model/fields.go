@@ -142,6 +142,7 @@ var Fields = []Field{
 	{"composer_advisories.attribution", "string", "As for advisories: the credit and licence text of this source."},
 	{"composer_advisories.undetermined", "array", "Packages that have advisories but whose version has no place in Composer's version order, such as dev-main, or whose advisory could not be read completely: check them by hand. [] if none."},
 	{"composer_advisories.undetermined[].checked_by_hand", "boolean", "(1.4) True when the operator checked this branch by hand for this scan. Otherwise absent."},
+	{"composer_advisories.undetermined[].until", "string", "(1.4) Last day of the branch review in UTC (YYYY-MM-DD). Absent without an expiry."},
 	{"composer_advisories.undetermined[].component_type", "string", `Always "composer".`},
 	{"composer_advisories.undetermined[].slug", "string", "Package name, vendor/package."},
 	{"composer_advisories.undetermined[].entry_id", "null", "Always null."},

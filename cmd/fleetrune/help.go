@@ -119,7 +119,9 @@ Plugin and theme activation:
                                 and warning code. Severity and --fail-on stay the same.
   --max-wp-cli-age=AGE          mark older lists stale at scan time (default 7d).
                                 Use a positive duration such as 36h or 14d.
-                                Age comes from the file modification time.
+                                Compare the file modification time and scan
+                                time in whole seconds.
+                                A later second counts as after the scan.
                                 Copy with cp -p or rsync -t to keep it.
 
 Core files:
@@ -194,9 +196,14 @@ What to read:
                                 Otherwise use Text Domain in the header. If it
                                 differs from the folder name, print both. Without
                                 a usable value, warn and guess from the folder
-                                name. That gives 6 with --fail-on=incomplete.
+                                name. A guess makes the scan partial (exit 1).
+                                With --fail-on=incomplete it gives 6. A finding
+                                that counts still gives 5.
   --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
-                                Give vendor/package once per reviewed package.
+                                Give vendor/package@YYYY-MM-DD. The last day
+                                counts in UTC. After it the branch needs checking
+                                again. Without a date the review never expires
+                                and the scan warns. Repeat for other packages.
                                 Needs a Composer dataset and a lockfile scan.
                                 Keeps the work item and any findings (format 1.4).
                                 Keep the reason in a comment above the site line.
@@ -303,7 +310,9 @@ The status line names stale data even on a complete scan.
   --plugin-coverage             as for scan, for every site. Saves coverage in
                                 each inventory. Use fleet coverage DIR to read it.
   --max-wp-cli-age=AGE          age limit for all activation lists (default 7d).
-                                Age comes from the file modification time.
+                                Compare the file modification time and scan
+                                time in whole seconds.
+                                A later second counts as after the scan.
                                 Copy with cp -p or rsync -t to keep it.
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
@@ -313,6 +322,10 @@ The status line names stale data even on a complete scan.
   --include-composer=if-present check Composer where there is a composer.lock.
                                 A missing file is no gap. Reading the resulting
                                 inventory 1.2 needs FleetRune 0.4.0 or later.
+  --composer-unversioned=PACKAGE as for scan, for every site. Repeat as needed.
+                                Use vendor/package@YYYY-MM-DD (last day in UTC).
+                                Without a date the review never expires. A site
+                                line overrides the date for that package.
   --no-composer-dev             as for scan
   --fail-on=low|medium|high|critical|exploited|checksums
                                 exit with code 5 when any site has a finding at or
@@ -1000,8 +1013,9 @@ Composer packages (Bedrock and other sites with a composer.lock)
    Development packages are checked too and marked; they count for --fail-on.
    A package locked to a branch, such as dev-main, has no version to compare:
    when it has advisories it is listed as could not be checked.
-   After reviewing the commit and advisories, --composer-unversioned=vendor/name
-   keeps the item as checked by hand. Check again when either changes.
+   After reviewing the commit and advisories, give
+   --composer-unversioned=vendor/name@YYYY-MM-DD. The review counts through
+   that UTC day. Without a date it never expires. Check again when either changes.
    WordPress core installed as a package (roots/wordpress, for example) is
    checked by its version with the Wordfence data, never as a package.
    A plugin installed through Composer can be in both datasets. The same
@@ -1211,7 +1225,8 @@ fleetrune scan
      unreadable or missing directory, a skipped symlink, a limit, an
      uncomparable version). Treat the lists as possibly incomplete; the
      report says which check and why. Also when a requested core comparison
-     has no matching file or version.php differs.
+     has no matching file or version.php differs. A guessed component slug
+     or a branch left unchecked after its review expires also gives 1.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
      unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file,
      --wp-cli list or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
@@ -1480,7 +1495,8 @@ Use --include-composer=if-present when a site need not have a lockfile.
 For one theme or plugin use scan --component DIR. It reads composer.lock
 if present. In examples/github-actions-component.yml pin FLEETRUNE_REF
 to a full commit SHA. Set COMPONENT_SLUG to the installed slug or leave
-it empty to use Text Domain. A folder guess fails the default job.
+it empty to use Text Domain. A folder guess makes the scan partial.
+It fails the default job (6). Without incomplete the job warns on exit 1.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.
@@ -1700,6 +1716,8 @@ choice. Read composer.lock if present.
    unmatched count and warning code. With --plugin-coverage, slugs with
    no advisory record. With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
+   A component scan saves the slug source. A Composer branch review
+   saves the last day if given. Warnings can name the package.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable
    reason code. No absolute paths, hostnames, contents or secrets.
@@ -1771,7 +1789,7 @@ func listChecksText(width int) string {
 	b.WriteString("\nReason codes (checks[].reason):\n")
 	reasons := []string{model.ReasonNotEnabled, model.ReasonNoDataset, model.ReasonStaleDataset, model.ReasonStaleCollection, model.ReasonOptionalNotFound, model.ReasonNotFound,
 		model.ReasonUnreadable, model.ReasonSymlinkSkipped, model.ReasonUnsafeEntry, model.ReasonSpecialFile, model.ReasonLimitReached,
-		model.ReasonMalformed, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
+		model.ReasonMalformed, model.ReasonSlugGuess, model.ReasonUnknownVersion, model.ReasonUndetermined, model.ReasonDeadline, model.ReasonVersionMismatch, model.ReasonLocaleMismatch, model.ReasonReleaseMismatch, model.ReasonNoChecksums, model.ReasonMultipleReasons}
 	for _, r := range reasons {
 		for _, l := range tf.Wrap(report.ReasonText(r), width, fmt.Sprintf("  %-18s ", r), strings.Repeat(" ", 21)) {
 			b.WriteString(l + "\n")

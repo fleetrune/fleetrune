@@ -29,6 +29,7 @@ you do not read.
 | `version_mismatch` | the checksum file is for a different version | use the file for the installed version and locale |
 | `locale_mismatch` | no checksum file matches the package locale | check the language of the installed package |
 | `no_checksums_for_version` | the directory has no file for this version | add a file for the installed version |
+| `slug_guess` | a repository scan guessed the slug from the folder name (the brief says `other`) | check the installed folder name and give it with `--slug` |
 | `unknown_version` | a version is missing or unusual | look up the version by hand |
 | `undetermined` | a version could not be compared with the vulnerability data | compare it by hand with the advisory |
 | `deadline_exceeded` | the scan took longer than its time limit | scan again, or scan a local copy; slow network drives cause this |

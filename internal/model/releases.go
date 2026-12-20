@@ -200,7 +200,7 @@ type Installation struct {
 // Installations visits components in inventory order.
 func (inv *Inventory) Installations() iter.Seq[Installation] {
 	return func(yield func(Installation) bool) {
-		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison(), nil, nil}) {
+		if !inv.WordPress.Component && !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison(), nil, nil}) {
 			return
 		}
 		for i := range inv.Plugins {

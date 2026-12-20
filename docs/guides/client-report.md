@@ -155,7 +155,10 @@ match is uncertain, check the installed software and its publisher
 before recommending a fix.
 
 Items to check by hand get a count. Items already checked by hand
-get a separate count. Only the team with
+get a separate count for each last day, with undated reviews together.
+A component report names the plugin or theme scope. It leaves out core
+and site updates and says when the name used for matching was a guess.
+Only the team with
 access to the site can compare the installed version with those
 advisories. Use the ordinary report for the IDs and version ranges.
 Each file keeps the links and ends with one copy of each required

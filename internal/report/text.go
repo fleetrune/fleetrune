@@ -128,6 +128,9 @@ func (r *textReport) header(asOf time.Time) {
 			}
 		}
 	}
+	if inv.WordPress.Component {
+		return // core and the other type do not apply
+	}
 	// Skipped optional checks, except the advisory check, which the
 	// vulnerability section explains.
 	for _, c := range inv.Checks {
@@ -145,7 +148,7 @@ func (r *textReport) vulnerabilities() {
 		return
 	}
 	if inv.Advisories == nil {
-		r.para(textComposerOnly+" See: fleetrune help advisories", "  ! ", "    ", tf.Yellow)
+		r.para(composerOnlyText(inv)+" See: fleetrune help advisories", "  ! ", "    ", tf.Yellow)
 		r.b.WriteString("\n")
 	}
 	if s := missedCoreText(inv); s != "" {
@@ -158,7 +161,7 @@ func (r *textReport) vulnerabilities() {
 	rated, info := SplitInformational(fs)
 	work, manual := siteWork(inv, names, fs, r.updates)
 	if len(all) == 0 {
-		r.para(textNoFindings, "  ", "  ", tf.Plain)
+		r.para(noneOpenText(inv, nil), "  ", "  ", tf.Plain)
 	} else {
 		style := SeverityStyle(CountFindings(rated).Worst())
 		if len(rated) == 0 {
@@ -166,7 +169,7 @@ func (r *textReport) vulnerabilities() {
 		}
 		r.para(names.Headline(all)+".", "  ", "  ", style)
 		if len(rated) == 0 {
-			r.para(noneOpenText(accepted), "  ", "  ", tf.Plain)
+			r.para(noneOpenText(inv, accepted), "  ", "  ", tf.Plain)
 		}
 		if inv.KnownExploited != nil {
 			r.b.WriteString("\n")
@@ -232,7 +235,7 @@ func (r *textReport) vulnerabilities() {
 		if n > 1 {
 			head += " (" + FormatInt(n) + ")"
 		}
-		r.para(head+": "+list+". "+undeterminedText(a.Composer, n), "  ", "  ", tf.Plain)
+		r.para(head+": "+list+". "+undeterminedText(inv, a.Composer, n), "  ", "  ", tf.Plain)
 		for _, line := range uncheckedLines(names, pending) {
 			r.para(line, "  - ", "    ", tf.Plain)
 		}
@@ -255,7 +258,10 @@ func (r *textReport) vulnerabilities() {
 
 // undeterminedText says why n components could not be compared, and what that
 // means.
-func undeterminedText(composer bool, n int) string {
+func undeterminedText(inv *model.Inventory, composer bool, n int) string {
+	if inv.WordPress.Component && !composer {
+		return "The version is unknown or could not be compared. Check it by hand."
+	}
 	why := pick(n == 1, "Its installed version is unknown or could not be compared, so it was not found safe", "Their installed versions are unknown or could not be compared, so they were not found safe")
 	if composer {
 		why = pick(n == 1, "It is locked to a branch such as dev-main, or its advisory", "They are locked to a branch such as dev-main, or their advisories") +
@@ -288,7 +294,7 @@ func (r *textReport) accepted() {
 	names := NamesIn(r.inv)
 	fs = names.rows(fs)
 	r.heading(fmt.Sprintf("ACCEPTED FINDINGS (%s)", FormatInt(len(names.Distinct(fs)))))
-	r.para(textAccepted, "  ", "  ", tf.Plain)
+	r.para(pick(r.inv.WordPress.Component, "These findings were reviewed and accepted. They do not trigger --fail-on.", textAccepted), "  ", "  ", tf.Plain)
 	for _, f := range fs {
 		r.b.WriteString("\n")
 		r.finding(f, names)
@@ -304,7 +310,7 @@ func (r *textReport) updateTable(us []componentUpdate, names ComponentNames) {
 	r.b.WriteString("\n")
 	t := tf.Table{Indent: 2, Columns: []tf.Column{
 		{Header: "COMPONENT", Max: 60, Min: 14, Keep: true},
-		{Header: "INSTALLED", Max: 20, Keep: true},
+		{Header: pick(r.inv.WordPress.Component, "VERSION", "INSTALLED"), Max: 20, Keep: true},
 		{Header: "EXPLOITED", Align: tf.Right, OmitEmpty: true, Min: 9},
 		{Header: "CRIT", Align: tf.Right},
 		{Header: "HIGH", Align: tf.Right},
@@ -642,7 +648,7 @@ func (r *textReport) composer() {
 		c := findCheck(inv, model.CheckComposer)
 		switch {
 		case c != nil && c.Status == model.CheckSkipped:
-			r.para(checkHint(*c), "  ", "  ", tf.Dim)
+			r.para(pick(inv.WordPress.Component, "The repository has no composer.lock. The Composer check was optional.", checkHint(*c)), "  ", "  ", tf.Dim)
 		default:
 			r.unavailable(model.CheckComposer)
 			r.skipped(model.CheckComposer)
@@ -702,17 +708,26 @@ func (r *textReport) footer() {
 // limitsText lists what the report does not cover.
 func limitsText(inv *model.Inventory) []string {
 	out := slices.Clone(textLimits)
+	composer := textComposerCoverage
+	if inv.WordPress.Component {
+		out = []string{
+			"The version comes from the " + Subject(inv) + " header and is not verified.",
+			"Check that the slug matches the installed folder name. A different slug can hide a match.",
+			textLimits[len(textLimits)-1],
+		}
+		composer = "Only packages in composer.lock are checked, at the locked version. Other bundled code is outside the check."
+	}
 	for item := range inv.Installations() {
 		if item.Active != nil {
 			out[0] = "Activation comes from a saved WP-CLI list. Unmarked entries are unknown. Check before deleting anything. Inactive code can still be reachable."
 			break
 		}
 	}
+	if inv.ComposerAdvisories != nil {
+		out = slices.Insert(out, len(out)-1, composer)
+	}
 	if inv.KnownExploited != nil {
 		out = slices.Insert(out, len(out)-1, textExploitedLimit)
-	}
-	if inv.ComposerAdvisories != nil {
-		out = slices.Insert(out, len(textLimits)-1, textComposerCoverage)
 	}
 	return out
 }

@@ -156,7 +156,7 @@ func (e *editor) removeLocal(startObject int, top map[string]span) {
 	previous, end := 0, 0
 	for _, key := range keys {
 		switch key {
-		case "client", "plugin_coverage", "wp_cli", "checked_by_hand":
+		case "client", "plugin_coverage", "wp_cli", "checked_by_hand", "until":
 			end = top[key].end
 			continue
 		}
@@ -230,6 +230,7 @@ func (e *editor) removeBranchReviews(want *model.Inventory, top map[string]span)
 		if refs[i].CheckedByHand {
 			e.removeLocal(at.start, e.object(at))
 			refs[i].CheckedByHand = false
+			refs[i].Until = ""
 		}
 	}
 	checks := slices.Clone(want.Checks)

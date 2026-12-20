@@ -31,6 +31,7 @@ var reasonText = map[string]string{
 	model.ReasonSpecialFile:      "One or more special files (FIFOs, sockets or devices) were found where plugins, themes or their files belong; they are never opened.",
 	model.ReasonLimitReached:     "A size, count or time limit was reached, so the list may be incomplete.",
 	model.ReasonMalformed:        "Metadata was present but could not be parsed.",
+	model.ReasonSlugGuess:        "The component slug is a guess from the folder name. Check the installed slug by hand.",
 	model.ReasonUnknownVersion:   "One or more versions are missing or not in a recognised format.",
 	model.ReasonUndetermined:     "Some installed versions could not be compared with the advisory data.",
 	model.ReasonDeadline:         "The scan ran out of time before this check finished.",
@@ -47,6 +48,16 @@ func ReasonText(reason string) string {
 
 // CheckExplanation includes the installed and supplied releases when known.
 func CheckExplanation(inv *model.Inventory, c model.Check) string {
+	if inv.WordPress.Component && c.ID == model.CheckAdvisories {
+		switch deref(c.Reason) {
+		case model.ReasonNoDataset:
+			return composerOnlyText(inv)
+		case model.ReasonStaleCollection:
+			return "The collection is older than the allowed age. Scan the repository again."
+		case model.ReasonUndetermined:
+			return "Some versions could not be compared with the advisory data."
+		}
+	}
 	if c.ID == model.CheckAdvisories && inv.CollectionStale && deref(c.Reason) == model.ReasonMultipleReasons {
 		return "A stale collection and other problems left the comparison incomplete."
 	}
