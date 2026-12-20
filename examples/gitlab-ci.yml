@@ -165,6 +165,8 @@ fleetrune-scan:
         code=1
       elif [ "$code" -eq 1 ]; then
         code=77
+      elif [ -n "$old" ]; then
+        result="$result The vulnerability data is also older than $MAX_DATA_AGE:$old, so newer vulnerabilities were not checked."
       fi
       if [ -s /tmp/inventory.json ]; then
         cp /tmp/inventory.json "$CI_PROJECT_DIR/inventory.json"

@@ -9,8 +9,8 @@ weight: 110
 A CI job can scan the site in your repository and stop a deploy when it has a possible
 vulnerability that is high, critical or [known to be exploited](known-exploited.md).
 
-We tested the scripts locally. We have not run these templates on GitHub
-or GitLab in this version. [What was tested](#what-was-tested).
+We tested the scripts locally and ran the GitHub template on GitHub. The GitLab
+template has not run on GitLab yet. [What was tested](#what-was-tested).
 
 ## Set it up
 
@@ -251,10 +251,25 @@ cache has data of an earlier run. Otherwise it fails. It never passes without a 
 
 The test suite runs the scripts of both templates in a shell, with test data and a stand-in for the
 fetch: a clean site, findings, accepted findings, a partial scan, a failed fetch with and without
-earlier data, old data, with and without `composer.lock`. The templates themselves have not been run on GitHub or
-GitLab in this version, so caches, artifacts, variables, environments and `rules` are untested. An earlier
-version of the GitHub template was run there. The rules about secrets come from the documentation
-of GitHub and GitLab.
+earlier data, old data, with and without `composer.lock`.
+
+The GitHub template of 0.5.0 was also run on GitHub on 20 December 2026, in a
+private repository with a sample site and real data from all three sources:
+
+| Case | Result |
+| --- | --- |
+| No `WORDFENCE_API_KEY` secret | Fails before the scan: "Not checked: there is no vulnerability data from wordfence". |
+| With the key | Fetches, saves the cache, scans, uploads the inventory; findings at `FAIL_ON` give 5. The key is masked in the log. |
+| A second run the same day | Restores the data from the cache and does not fetch. |
+| Data older than `MAX_DATA_AGE` and findings | Fails with 5; the message names the old data too. |
+| `FAIL_ON: checksums` without `--core-checksums` | Fails with 2 and says what is missing. |
+| `FAIL_ON: incomplete` with old data | Fails with 6 and names the old data. |
+| `FAIL_ON: incomplete` with current data | Passes. |
+
+The sample site holds decoy secrets; none appeared in any log or artifact.
+The GitLab template has not been run on GitLab, so its cache, artifacts,
+variables and `rules` are untested. The rules about secrets come from the
+documentation of GitHub and GitLab.
 
 ## Next
 
