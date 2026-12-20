@@ -18,7 +18,9 @@ Usage: fleetrune accept --file=FILE --advisory=ID SCOPE --reason=TEXT --expires=
        fleetrune accept --file=FILE --remove --advisory=ID SCOPE
        fleetrune accept --list [--file=FILE]
 
-Record one decision for scan --accepted. Give the advisory ID, not a CVE.
+Record one decision for scan --accepted. Give the advisory ID.
+With --from-report, a CVE that matches only by number gives a hint
+with the advisory IDs. No decision is saved in that case.
 For the scope, give --type and --slug with --site or --all-sites, or use
 --from-report to take them from a saved inventory.
 

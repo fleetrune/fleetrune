@@ -118,3 +118,20 @@ func TestAcceptUnsafeFile(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestAcceptCVE(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accepted.json")
+	r := runCmd("accept", "--file="+path, "--from-report="+fleetDir+"/gallery-before.json", "--advisory=CVE-2020-35489", "--expires=2026-12-31", "--reason=Reviewed.")
+	if _, err := os.Stat(path); !os.IsNotExist(err) || r.code != exitUsage || !strings.Contains(r.stderr, "--advisory=wf-cf7-0001") {
+		t.Fatal(r)
+	}
+}
+
+func TestAcceptedMainFiles(t *testing.T) {
+	scanSupported(t)
+	file := acceptedFile(t, entry("00000000-0000-4000-8000-000000000010", "plugin", "agency-tools", "2027-01-01", ""))
+	r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--accepted="+file)
+	if r.code != exitPartial || strings.Contains(r.stderr, "covers 2 installed components") {
+		t.Fatal(r.stderr)
+	}
+}

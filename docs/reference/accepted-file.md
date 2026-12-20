@@ -66,14 +66,15 @@ An entry covers a finding when all of these are true:
    `"accept_exploited": true`. Only a scan with
    [`--exploited`](../guides/known-exploited.md#accepted-findings) marks findings.
 
-The installed version, the severity and the plugin's entry file play no part, so
-one entry can cover more than one installed component: a plugin folder with two
-plugin files, a plugin folder `dup` and a must-use plugin `dup.php`, which have
-the same type and slug, a Composer package in two versions, or a plugin and a theme that the
-Composer package in the entry provides. They cannot be accepted separately. A warning lists
-them, so that you can check that the reason is true for each.
+The installed version, severity and entry file play no part. An entry
+for a plugin covers all its main files in one folder without a warning.
+A separate installation with the same slug, such as a must-use plugin,
+gets a warning. A Composer entry can also cover several versions of a
+package or several WordPress files. A warning lists them so you can
+check that the reason holds for each. You cannot accept them separately.
 
 Give the sample entries 90 days from today in a temporary copy.
+One decision for `agency-tools` marks both files in the inventory.
 
 ```sh
 accepted=$(mktemp -d)/accepted.json
@@ -81,9 +82,9 @@ jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/ac
 ```
 
 ```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --format=json > /dev/null
-[...]
-fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
+$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --format=json 2>/dev/null | jq -r '.findings[] | select(.slug == "agency-tools" and .accepted != null) | .entry_id'
+agency-tools/agency-tools-cli.php
+agency-tools/agency-tools.php
 ```
 
 When only the third point fails, the finding counts and is marked as having an
@@ -187,8 +188,9 @@ The file (schema: fleetrune schema accepted):
 Every field except the last two is required. An entry covers one advisory for one
 component, in every installed version the advisory applies to. Components with
 the same type and slug share it, such as a plugin folder and a must-use plugin
-of the same name; a warning lists them. There are no wildcards and no rules by
-severity.
+of the same name. A warning lists separate installations. A plugin decision
+covers all entry files in one folder without a warning. A Composer decision
+can still warn about several files it covers. There are no wildcards.
 
 To check the file without a scan: fleetrune validate accepted.json
 

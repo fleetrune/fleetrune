@@ -289,3 +289,88 @@ func TestClientSiteNames(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestClientDisplayNames(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north", "garden": "south"})
+	names := tempFile(t, "names", "north\tGallery *north* <tag> @team\r\n")
+	for _, cmd := range [][]string{{"report", dir}, {"fleet", "updates", dir}, {"fleet", "diff", clientFolder(t, map[string]string{"shop": "north"}), dir}} {
+		out := filepath.Join(t.TempDir(), "reports")
+		r := runCmd(append(cmd, "--audience=client", "--out-dir="+out, "--client-names="+names)...)
+		if r.code != 0 || !strings.Contains(r.stdout, "0001-north.md") || !strings.Contains(r.stdout, "0002-south.md") {
+			t.Errorf("%v: %+v", cmd, r)
+			continue
+		}
+		for file, heading := range map[string]string{"0001-north.md": "Gallery \\*north\\* \\<tag\\>", "0002-south.md": "for south"} {
+			data, err := os.ReadFile(filepath.Join(out, file))
+			if err != nil || !strings.Contains(string(data), heading) || strings.Contains(string(data), "@team") {
+				t.Errorf("%s: %v %s", file, err, data)
+			}
+		}
+	}
+	for _, data := range []string{"north\tOne\nnorth\tTwo", "bad/id\tx", "north\t\tsecret", "north\t\u202esecret", "north\t", "north\t" + strings.Repeat("x", 101), "north\t\xff", ""} {
+		out := filepath.Join(t.TempDir(), "reports")
+		r := runCmd("report", dir, "--audience=client", "--out-dir="+out, "--client-names="+tempFile(t, "names", data))
+		if _, err := os.Stat(out); !os.IsNotExist(err) || r.code != exitUsage || strings.Contains(r.stderr, "secret") {
+			t.Errorf("%q: %+v", data, r)
+		}
+	}
+}
+
+func TestClientHints(t *testing.T) {
+	scanSupported(t)
+	labels := map[string]string{"plain": ""}
+	for _, name := range strings.Fields("a b c d e f g h i j last") {
+		labels[name] = name
+	}
+	dir := clientFolder(t, labels)
+	for _, cmd := range [][]string{{"report", dir, "--audience=client"}, {"fleet", "summary", dir}, {"fleet", "diff", clientFolder(t, labels), dir, "--audience=client"}} {
+		r := runCmd(append(cmd, "--client=absent")...)
+		if r.code != exitFatal || !strings.Contains(r.stderr, "a, b, c, d, e, f, g, h, i, j") || strings.Contains(r.stderr, "last") {
+			t.Errorf("%v: %+v", cmd, r)
+		}
+	}
+}
+
+func FuzzClientNames(f *testing.F) {
+	f.Add("north\tGallery *north*\r\nsouth\tMuseum")
+	f.Add("id\tOne\nid\tTwo")
+	f.Add("bad/id\tx")
+	f.Fuzz(func(t *testing.T, data string) {
+		names, err := parseClientNames([]byte(data))
+		if err != nil {
+			return
+		}
+		if len(names) != strings.Count(strings.TrimSuffix(data, "\n"), "\n")+1 {
+			t.Fatal("lost a line")
+		}
+		for id, name := range names {
+			if id == "" || strings.ContainsAny(id, "/\\") || name == "" || strings.ContainsAny(name, "\r\n\t") {
+				t.Fatal("invalid client or heading")
+			}
+		}
+	})
+}
+
+func TestClientNamesFile(t *testing.T) {
+	scanSupported(t)
+	dir := clientFolder(t, map[string]string{"shop": "north"})
+	file := tempFile(t, "names", "north\tGallery\n")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(file, link); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "reports")
+	for _, flags := range [][]string{
+		{"--client-names=" + file},
+		{"--out-dir=" + out, "--client-names=" + link},
+		{"--out-dir=" + out, "--client-names=" + tempFile(t, "names", strings.Repeat("x", 1<<20+1))},
+		{"--out-dir=" + out, "--client-names=" + file, "--client-names=" + file},
+		{"--out-dir=" + out, "--client-names=" + file, "--client-name=Other"},
+	} {
+		r := runCmd(append([]string{"report", dir, "--audience=client"}, flags...)...)
+		if _, err := os.Stat(out); !os.IsNotExist(err) || r.code != exitUsage || r.stdout != "" {
+			t.Errorf("%v: %+v", flags, r)
+		}
+	}
+}

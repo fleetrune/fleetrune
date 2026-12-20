@@ -41,3 +41,14 @@ func TestEditStrict(t *testing.T) {
 		t.Fatal("rewrote invalid UTF-8 in the label")
 	}
 }
+
+func TestCVEHints(t *testing.T) {
+	cve := "CVE-2026-12345"
+	f := model.Finding{AdvisoryID: "B", ComponentType: "plugin", Slug: "forms", OtherCVEs: []string{cve}, AlsoReported: []model.OtherReport{{AdvisoryID: "C", ComponentType: "composer", Slug: "vendor/forms"}}}
+	inv := &model.Inventory{Findings: []model.Finding{f, f, {AdvisoryID: "A", ComponentType: "theme", Slug: "forms", CVE: &cve}}}
+	change := Edit{AdvisoryID: cve}
+	err, ok := change.FromInventory(inv, true).(*Error)
+	if !ok || len(err.Hints) != 1 || err.Hints[0] != "Use an advisory ID for this CVE: --advisory=A, --advisory=B, --advisory=C" {
+		t.Errorf("%+v", err)
+	}
+}

@@ -280,3 +280,41 @@ func TestPluginCoverageAlias(t *testing.T) {
 		t.Errorf("alias and case: %d %s", r.code, r.stdout)
 	}
 }
+
+func TestPluginCoverageReleases(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, _ := gapData(t)
+	s.write("wp-content/plugins/agency-tools/agency-tools.php", "Plugin Name: Tools\nVersion: 1.0\n")
+	s.write("wp-content/themes/custom/style.css", "Theme Name: Custom\nVersion: 1.0\n")
+	plain := runCmd("scan", s.dir, wp, "--plugin-coverage")
+	if plain.code != 0 || !strings.Contains(plain.stdout, "--releases") || !strings.Contains(plain.stdout, "Theme slugs with no advisory record (1): custom") || strings.Contains(plain.stdout, "Check with the publishers") {
+		t.Errorf("without releases: %s", plain.stdout)
+	}
+	for _, cmd := range [][]string{{"scan", s.dir}, {"scan", s.dir, "--format=md"}, {"scan-all", s.dir, "--out=" + t.TempDir()}} {
+		r := runCmd(append(cmd, wp, "--plugin-coverage", "--releases="+releaseSample)...)
+		out := strings.Join(strings.Fields(r.stdout), " ")
+		if r.code != 0 || !strings.Contains(out, "Missing from the public directory and advisory data (2): plugin bar, theme custom") || strings.Contains(out, "plugin agency-tools, plugin bar") {
+			t.Errorf("%s: %d %s %s", cmd[0], r.code, out, r.stderr)
+		}
+	}
+}
+
+func TestLocalPluginCoverage(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, _ := gapData(t)
+	s.write("wp-content/plugins/foo/foo.php", "Plugin Name: Foo\nUpdate URI: https://example.org/foo\nVersion: 1.0\n")
+	s.write("wp-content/plugins/bar/bar.php", "Plugin Name: Bar\nUpdate URI: https://example.org/bar\nVersion: 1.0\n")
+	s.write("wp-content/themes/foo/style.css", "Theme Name: Foo\nVersion: 1.0\n")
+	r := runCmd("scan", s.dir, wp, "--plugin-coverage", "--releases="+releaseSample)
+	out := strings.Join(strings.Fields(r.stdout), " ")
+	for _, want := range []string{"Custom update source and no advisory record (1): plugin bar", "Missing from the public directory and advisory data (1): theme foo"} {
+		if r.code != 0 || !strings.Contains(out, want) {
+			t.Errorf("missing %s: %s", want, out)
+		}
+	}
+	if r := runCmd("scan", s.dir, wp, "--format=json"); r.code != 0 || !strings.Contains(r.stdout, `"confidence": "low"`) {
+		t.Error("a local dataset cannot prove product identity", r)
+	}
+}

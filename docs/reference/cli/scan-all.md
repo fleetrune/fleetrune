@@ -64,6 +64,8 @@ The status line names stale data even on a complete scan.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
+  --plugin-coverage             as for scan, below each site on stdout. Add
+                                --releases to narrow the list. JSON stays the same.
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused

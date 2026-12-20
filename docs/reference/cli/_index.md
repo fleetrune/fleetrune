@@ -256,13 +256,15 @@ does not count: v3.4.1 is 3.4.1.
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium
 bundles and manual uploads do, misses advisories under the original slug.
-Use scan --plugin-coverage with a WordPress dataset to see which plugin
-slugs have no record. A record for another version still counts. This
-list is not in saved inventories. Check the publisher's security notices.
+Use --plugin-coverage with scan or scan-all and a WordPress dataset.
+A record for another version still counts. Saved inventories lack this
+information. Add --releases to narrow the list of plugins and themes.
 For a local advisory file, use fleetrune schema advisories and check the
 file with fleetrune-advisories inspect FILE. Run a separate scan with it.
-Only one WordPress dataset can be used at a time. An accepted file marks
-reviewed findings. It cannot supply an advisory.
+Only one WordPress dataset can be used at a time. Local records also
+match by slug and version. They cannot specify a publisher or override
+low confidence. Compare the installed files with the publisher's copy.
+An accepted file marks reviewed findings. It cannot supply an advisory.
 
 Informational notices: advisories without a severity rating (CVSS 0 or
 rating None in the source) are listed last as "informational", are not

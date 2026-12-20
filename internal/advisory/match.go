@@ -30,9 +30,15 @@ type Options struct {
 	// Updates, when set, receives the versions to update to: for the action
 	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
-	// PluginsWithoutRecords receives the distinct installed slugs for which
+	// MissingRecords receives the distinct installed slugs for which
 	// the WordPress dataset had no record, even for another version.
-	PluginsWithoutRecords *[]string
+	MissingRecords *MissingRecords
+}
+
+// MissingRecords is available only while scanning. A nil slice means
+// that the corresponding list or the WordPress dataset was unavailable.
+type MissingRecords struct {
+	Plugins, Themes []string
 }
 
 // errStop ends a read early when the deadline or the work limit is hit.
@@ -136,12 +142,15 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		budget = policy.MaxMatchComparisons
 	}
 	index := buildIndex(inv)
-	var missing map[string]bool
-	if opts.PluginsWithoutRecords != nil {
-		*opts.PluginsWithoutRecords = nil
-		missing = make(map[string]bool)
+	var missing map[compKey]bool
+	if opts.MissingRecords != nil {
+		*opts.MissingRecords = MissingRecords{}
+		missing = make(map[compKey]bool)
 		for _, p := range inv.Plugins {
-			missing[p.Slug] = true
+			missing[compKey{model.ComponentPlugin, p.Slug}] = true
+		}
+		for _, t := range inv.Themes {
+			missing[compKey{model.ComponentTheme, t.Slug}] = true
 		}
 	}
 	var stale, limited, incomplete bool
@@ -240,13 +249,22 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		findings = []model.Finding{}
 	}
 	inv.Findings = findings
-	if inv.Advisories != nil && inv.Plugins != nil && opts.PluginsWithoutRecords != nil {
-		slugs := make([]string, 0, len(missing))
-		for slug := range missing {
-			slugs = append(slugs, slug)
+	if out := opts.MissingRecords; inv.Advisories != nil && out != nil {
+		if inv.Plugins != nil {
+			out.Plugins = []string{}
 		}
-		slices.Sort(slugs)
-		*opts.PluginsWithoutRecords = slugs
+		if inv.Themes != nil {
+			out.Themes = []string{}
+		}
+		for k := range missing {
+			if k.typ == model.ComponentPlugin {
+				out.Plugins = append(out.Plugins, k.slug)
+			} else {
+				out.Themes = append(out.Themes, k.slug)
+			}
+		}
+		slices.Sort(out.Plugins)
+		slices.Sort(out.Themes)
 	}
 	if inv.ComposerAdvisories != nil || slices.ContainsFunc(findings, func(f model.Finding) bool { return len(f.OtherCVEs) > 0 || f.Malicious }) {
 		inv.Extend()
@@ -473,7 +491,7 @@ func keyOf(r model.ComponentRef) refKey {
 }
 
 type matcher struct {
-	missing                         map[string]bool
+	missing                         map[compKey]bool
 	index                           map[compKey][]installed
 	source                          string
 	findings                        []model.Finding
@@ -547,8 +565,8 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 		c := &comps[i]
 		// Use the very same index, including aliases. An unknown
 		// version can still have records for the operator to review.
-		if r.Type == model.ComponentPlugin && len(m.missing) > 0 {
-			delete(m.missing, c.ref.Slug)
+		if len(m.missing) > 0 {
+			delete(m.missing, compKey{r.Type, c.ref.Slug})
 		}
 		if !c.key.Comparable() && !(c.version != "" && coversAll(r)) {
 			// Unknown is never "not affected": report it once per component.

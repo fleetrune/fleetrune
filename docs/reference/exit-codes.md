@@ -130,7 +130,7 @@ fleetrune fleet ...
      plugin or theme that composer.lock names and the scan did not find.
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
-  2  Invalid usage, or no subcommand.
+  2  Invalid usage, no subcommand or an invalid --client-names file.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded, none matched --client or --since failed.
      Also 4 if no client was named for --out-dir or a report could not be saved.
@@ -163,7 +163,8 @@ fleetrune accept
 
 fleetrune report FILE or DIR
   0  The reports were printed or saved, whatever they say.
-  2  Invalid usage, including mixed clients without --client or --out-dir.
+  2  Invalid usage, including mixed clients without --client or --out-dir,
+     or an invalid --client-names file.
   4  Missing or invalid inventory, no matching client or output failure.
 
 fleetrune validate FILE
@@ -228,9 +229,9 @@ plugin with a deduplication tag makes the scan partial (1).
 
 ### Incomplete coverage
 
-A plugin slug missing from the WordPress advisory data does not by
+A plugin or theme slug missing from the WordPress advisory data does not by
 itself trigger this gate. [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md)
-only changes the text or Markdown report.
+only changes the text or Markdown report and the site lines in `scan-all`.
 
 The complete count in `fleet summary` follows STATUS. A complete scan can
 still have gaps. Filtering or asking for `--work-list` leaves the exit code
@@ -295,7 +296,7 @@ Giving both `--active` and `--inactive` gives 2. Either filter alone
 changes what you see. `fleet findings --fail-on` still counts all states
 on the selected sites.
 
-An invalid client name or grouping gives 2. `--client` selects the sites
+An invalid client name, grouping or `--client-names` file gives 2. `--client` selects the sites
 for `--fail-on` and `--since`. No matching inventory gives 4. A client
 report with mixed groups needs `--client` or `--out-dir` (exit 2).
 With `--out-dir`, untagged sites give a warning. No named group or a

@@ -90,3 +90,17 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestUnmatched(t *testing.T) {
+	f, err := parse([]byte(`{"plugins":[{"name":"both","status":"active"},{"name":"theme","status":"active"}],"themes":[{"name":"both","status":"inactive"},{"name":"plugin","status":"inactive"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := &model.Inventory{Plugins: []model.Plugin{{Slug: "both"}, {Slug: "plugin"}}, Themes: []model.Theme{{Slug: "both"}, {Slug: "theme"}}}
+	if got := strings.Join(f.Unmatched(inv), ","); got != "plugin,theme" {
+		t.Error(got)
+	}
+	if got := strings.Join(f.Unmatched(&model.Inventory{}), ","); got != "both,plugin,theme" {
+		t.Error(got)
+	}
+}

@@ -560,13 +560,27 @@ type installed struct{ typ, slug, entryID, version string }
 // and does not count by itself.
 func (f *File) severalOf(inv *model.Inventory, covered map[installed][]int) []string {
 	names := map[int][]string{}
-	add := func(typ, slug, entryID string, version *string, name, note string) {
+	// A plugin entry intentionally accepts every main file in the folder.
+	// Keep warnings for separate installations and for package decisions
+	// that also cover WordPress components.
+	first := map[int]report.ComponentKey{}
+	separate := map[int]bool{}
+	add := func(typ, slug, entryID string, version *string, name, note string, plugin *model.Plugin) {
 		if version == nil {
 			return
 		}
 		c := installed{typ, slug, entryID, *version}
 		name = report.Sanitize(name+" "+*version) + note
 		for _, i := range covered[c] {
+			if plugin != nil && f.entries[i].ComponentType == model.ComponentPlugin {
+				k := report.PluginKey(plugin)
+				if prev, ok := first[i]; ok && prev != k {
+					separate[i] = true
+				}
+				first[i] = k
+			} else {
+				separate[i] = true
+			}
 			if !slices.Contains(names[i], name) {
 				names[i] = append(names[i], name)
 			}
@@ -577,18 +591,18 @@ func (f *File) severalOf(inv *model.Inventory, covered map[installed][]int) []st
 		if p.Kind == model.PluginMustUse {
 			note = " (must-use)"
 		}
-		add(model.ComponentPlugin, p.Slug, p.EntryID, p.Version, p.EntryID, note)
+		add(model.ComponentPlugin, p.Slug, p.EntryID, p.Version, p.EntryID, note, &p)
 	}
 	for _, t := range inv.Themes {
-		add(model.ComponentTheme, t.Slug, "", t.Version, report.ComponentLabel(model.ComponentTheme, t.Slug), "")
+		add(model.ComponentTheme, t.Slug, "", t.Version, report.ComponentLabel(model.ComponentTheme, t.Slug), "", nil)
 	}
 	for _, p := range inv.Composer {
-		add(model.ComponentComposer, p.Name, "", &p.Version, report.ComponentLabel(model.ComponentComposer, p.Name), "")
+		add(model.ComponentComposer, p.Name, "", &p.Version, report.ComponentLabel(model.ComponentComposer, p.Name), "", nil)
 	}
 	var out []string
 	for i := range f.entries {
 		n := names[i]
-		if len(n) < 2 {
+		if len(n) < 2 || !separate[i] {
 			continue
 		}
 		s := f.list([]int{i}, nil) + " covers " + report.FormatInt(len(n)) + " installed components: "

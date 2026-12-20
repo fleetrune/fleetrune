@@ -51,6 +51,7 @@ const (
 	MaxOtherReports       = 20        // reports of one vulnerability merged into a finding
 	MaxFixedVersions      = 1024      // patched versions per advisory record (real ones reach 102: one per branch)
 	MaxMatchComparisons   = 50000000  // version comparisons per scan's advisory matching
+	MaxClientNamesBytes   = 1 << 20   // --client-names
 	MaxSitesFileBytes     = 1 << 20   // scan-all --sites-file
 	MaxSitesFileLines     = 5000      // scan-all --sites-file
 	MaxWPCLIBytes         = 2 << 20   // one WP-CLI export

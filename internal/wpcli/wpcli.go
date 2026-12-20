@@ -6,7 +6,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -15,8 +18,6 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
-
-var errInvalid = errors.New("expected a WP-CLI plugin or theme list with valid names and statuses")
 
 type state struct {
 	active bool
@@ -57,143 +58,250 @@ func (f *File) CheckOutside(root string) error {
 }
 
 func parse(data []byte) (*File, error) {
-	if len(data) > policy.MaxWPCLIBytes || !utf8.Valid(data) {
-		return nil, errInvalid
+	if len(data) > policy.MaxWPCLIBytes {
+		return nil, errors.New("list exceeds 2 MiB")
 	}
-	data = bytes.Trim(data, " \r\n\t")
-	if len(data) == 0 {
-		return nil, errInvalid
+	if !utf8.Valid(data) {
+		return nil, errors.New("expected UTF-8")
+	}
+	trimmed := bytes.Trim(data, " \r\n\t")
+	if len(trimmed) == 0 {
+		return nil, errors.New("empty file")
 	}
 	f := &File{}
 	d := json.NewDecoder(bytes.NewReader(data))
 	left := policy.MaxComponents
-	switch data[0] {
+	switch trimmed[0] {
 	case '[':
-		f.untyped = readList(d, "", &left)
-		if f.untyped == nil {
-			return nil, errInvalid
+		rows, err := readList(d, "", &left)
+		if err != nil {
+			return nil, err
 		}
+		f.untyped = rows
 	case '{':
 		d.Token()
 		for d.More() {
 			key, err := d.Token()
 			if err != nil {
-				return nil, errInvalid
+				return nil, jsonProblem(d, data, err)
 			}
-			switch {
-			case key == "plugins" && f.plugins == nil:
-				f.plugins = readList(d, model.ComponentPlugin, &left)
-				if f.plugins == nil {
-					return nil, errInvalid
+			var typ string
+			switch key {
+			case "plugins":
+				typ = model.ComponentPlugin
+				if f.plugins != nil {
+					return nil, errors.New("duplicate plugins list")
 				}
-			case key == "themes" && f.themes == nil:
-				f.themes = readList(d, model.ComponentTheme, &left)
-				if f.themes == nil {
-					return nil, errInvalid
+			case "themes":
+				typ = model.ComponentTheme
+				if f.themes != nil {
+					return nil, errors.New("duplicate themes list")
 				}
 			default:
-				return nil, errInvalid
+				return nil, errors.New("expected only plugins and themes lists")
+			}
+			rows, err := readList(d, typ, &left)
+			if err != nil {
+				return nil, fmt.Errorf("%ss %w", typ, err)
+			}
+			if typ == model.ComponentPlugin {
+				f.plugins = rows
+			} else {
+				f.themes = rows
 			}
 		}
-		if end, err := d.Token(); err != nil || end != json.Delim('}') || f.plugins == nil && f.themes == nil {
-			return nil, errInvalid
+		if end, err := d.Token(); err != nil || end != json.Delim('}') {
+			return nil, jsonProblem(d, data, err)
+		}
+		if f.plugins == nil && f.themes == nil {
+			return nil, errors.New("expected a plugins or themes list")
 		}
 	default:
 		// --status=active --field=name. An omitted name says nothing.
-		if json.Valid(data) {
-			return nil, errInvalid
+		line := 1 + bytes.Count(data[:len(data)-len(bytes.TrimLeft(data, " \r\n\t"))], []byte("\n"))
+		prefix := strings.ToLower(string(trimmed[:min(32, len(trimmed))]))
+		prefix = strings.TrimPrefix(prefix, "php ")
+		for _, kind := range []string{"warning", "notice", "deprecated"} {
+			if strings.HasPrefix(prefix, kind+":") {
+				return nil, fmt.Errorf("line %d: PHP %s before the list. Try --skip-plugins --skip-themes and redirect stderr to a separate file", line, kind)
+			}
+		}
+		if json.Valid(trimmed) {
+			return nil, fmt.Errorf("line %d: expected an array or an object with plugins or themes", line)
 		}
 		f.plugins = map[string]state{}
-		for name := range strings.SplitSeq(string(data), "\n") {
+		for name := range strings.SplitSeq(string(trimmed), "\n") {
 			name = strings.TrimSuffix(name, "\r")
-			if len(f.plugins) >= policy.MaxComponents || report.ValidComponent(model.ComponentPlugin, name) != nil || f.plugins[name].active {
-				return nil, errInvalid
+			switch {
+			case len(f.plugins) >= policy.MaxComponents:
+				return nil, fmt.Errorf("line %d: too many names", line)
+			case report.ValidComponent(model.ComponentPlugin, name) != nil:
+				return nil, fmt.Errorf("line %d: name: invalid plugin slug", line)
+			case f.plugins[name].active:
+				return nil, fmt.Errorf("line %d: name: duplicate plugin", line)
 			}
 			f.plugins[name] = state{active: true}
+			line++
 		}
 		return f, nil
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return nil, errInvalid
+		return nil, jsonProblem(d, data, err)
 	}
 	return f, nil
 }
 
+// Decoder errors can quote file contents. Report only fixed descriptions.
+func jsonProblem(d *json.Decoder, data []byte, err error) error {
+	line := 1 + bytes.Count(data[:d.InputOffset()], []byte("\n"))
+	return fmt.Errorf("line %d: %s", line, jsonReason(err))
+}
+
+func jsonReason(err error) string {
+	switch err {
+	case io.EOF, io.ErrUnexpectedEOF:
+		return "truncated JSON"
+	case nil:
+		return "unexpected value"
+	default:
+		return "invalid JSON"
+	}
+}
+
 // Read tokens at a fixed depth. Reject duplicate keys, including escaped
 // spellings, and discard the other columns of the default list.
-func readList(d *json.Decoder, typ string, left *int) map[string]state {
+func readList(d *json.Decoder, typ string, left *int) (map[string]state, error) {
 	if tok, err := d.Token(); err != nil || tok != json.Delim('[') {
-		return nil
+		return nil, fmt.Errorf("list: %s, expected an array", jsonReason(err))
 	}
 	rows := map[string]state{}
 	for d.More() {
+		row := len(rows) + 1
 		if *left == 0 {
-			return nil
+			return nil, fmt.Errorf("row %d: too many entries", row)
 		}
 		*left--
-		if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-			return nil
+		name, value, err := readRow(d, typ)
+		if err != nil {
+			return nil, fmt.Errorf("row %d: %w", row, err)
 		}
-		seen := map[string]bool{}
-		var name, status string
-		for d.More() {
-			k, err := d.Token()
-			key, ok := k.(string)
-			if err != nil || !ok || seen[key] {
-				return nil
-			}
-			seen[key] = true
-			v, err := d.Token()
-			if err != nil {
-				return nil
-			}
-			switch key {
-			case "name":
-				name, _ = v.(string)
-			case "status":
-				status, _ = v.(string)
-			case "version", "update", "update_version", "auto_update":
-				switch v.(type) {
-				case nil, string, bool:
-				default:
-					return nil
-				}
-			default:
-				return nil
-			}
+		if _, duplicate := rows[name]; duplicate {
+			return nil, fmt.Errorf("row %d: name: duplicate entry", row)
 		}
-		if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
-			return nil
-		}
-		// Only themes can have a grouping directory.
-		kind := typ
-		if kind == "" {
-			kind = model.ComponentTheme
-		}
-		if _, duplicate := rows[name]; duplicate || report.ValidComponent(kind, name) != nil {
-			return nil
-		}
-		switch status {
-		case "active", "inactive":
-			rows[name] = state{active: status == "active"}
-		case "must-use", "dropin", "active-network":
-			if typ == model.ComponentTheme {
-				return nil
-			}
-			rows[name] = state{active: true, kind: model.ComponentPlugin}
-		case "parent":
-			if typ == model.ComponentPlugin {
-				return nil
-			}
-			rows[name] = state{active: true, kind: model.ComponentTheme}
-		default:
-			return nil
-		}
+		rows[name] = value
 	}
 	if tok, err := d.Token(); err != nil || tok != json.Delim(']') {
-		return nil
+		return nil, fmt.Errorf("after row %d: %s, expected ]", len(rows), jsonReason(err))
 	}
-	return rows
+	return rows, nil
+}
+
+func readRow(d *json.Decoder, typ string) (string, state, error) {
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return "", state{}, fmt.Errorf("%s, expected an object", jsonReason(err))
+	}
+	seen := map[string]bool{}
+	var name, status string
+	for d.More() {
+		k, err := d.Token()
+		key, ok := k.(string)
+		if err != nil || !ok {
+			return "", state{}, fmt.Errorf("column %d: %s", len(seen)+1, jsonReason(err))
+		}
+		switch key {
+		case "name", "status", "version", "update", "update_version", "auto_update":
+		default:
+			return "", state{}, fmt.Errorf("unexpected column %d. Export only --fields=name,status", len(seen)+1)
+		}
+		if seen[key] {
+			return "", state{}, fmt.Errorf("%s: duplicate field", key)
+		}
+		seen[key] = true
+		v, err := d.Token()
+		if err != nil {
+			return "", state{}, fmt.Errorf("%s: %s", key, jsonReason(err))
+		}
+		switch key {
+		case "name", "status":
+			s, ok := v.(string)
+			if !ok {
+				return "", state{}, fmt.Errorf("%s: expected a string", key)
+			}
+			if key == "name" {
+				name = s
+			} else {
+				status = s
+			}
+		default:
+			switch v.(type) {
+			case nil, string, bool:
+			default:
+				return "", state{}, fmt.Errorf("%s: expected text, true, false or null", key)
+			}
+		}
+	}
+	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
+		return "", state{}, fmt.Errorf("%s, expected }", jsonReason(err))
+	}
+	// Only themes can have a grouping directory.
+	kind := typ
+	if kind == "" {
+		kind = model.ComponentTheme
+	}
+	if !seen["name"] {
+		return "", state{}, errors.New("name: missing field")
+	}
+	if report.ValidComponent(kind, name) != nil {
+		return "", state{}, errors.New("name: invalid slug")
+	}
+	if !seen["status"] {
+		return "", state{}, errors.New("status: missing field")
+	}
+	switch status {
+	case "active", "inactive":
+		return name, state{active: status == "active"}, nil
+	case "must-use", "dropin", "active-network":
+		if typ == model.ComponentTheme {
+			return "", state{}, errors.New("status: plugin status in a theme list")
+		}
+		return name, state{active: true, kind: model.ComponentPlugin}, nil
+	case "parent":
+		if typ == model.ComponentPlugin {
+			return "", state{}, errors.New("status: theme status in a plugin list")
+		}
+		return name, state{active: true, kind: model.ComponentTheme}, nil
+	default:
+		return "", state{}, errors.New("status: unknown status")
+	}
+}
+
+// Unmatched returns distinct names absent from the corresponding list
+// of installed software. An ambiguous bare name is still installed.
+func (f *File) Unmatched(inv *model.Inventory) []string {
+	plugins, themes := map[string]bool{}, map[string]bool{}
+	for _, p := range inv.Plugins {
+		plugins[p.Slug] = true
+	}
+	for _, t := range inv.Themes {
+		themes[t.Slug] = true
+	}
+	missing := map[string]bool{}
+	for name := range f.plugins {
+		if !plugins[name] {
+			missing[name] = true
+		}
+	}
+	for name := range f.themes {
+		if !themes[name] {
+			missing[name] = true
+		}
+	}
+	for name, row := range f.untyped {
+		if (row.kind == model.ComponentTheme || !plugins[name]) && (row.kind == model.ComponentPlugin || !themes[name]) {
+			missing[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(missing))
 }
 
 // Apply matches exact installed names. A bare array cannot disambiguate a

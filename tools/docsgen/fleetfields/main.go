@@ -293,7 +293,7 @@ var fleetMeanings = map[string]string{
 	"ComponentUsage.sites":                   "Distinct sites with the component, across all versions.",
 	"distinct_versions":                      "Installed releases, counting unknown once.",
 	"drift_only":                             "Whether only components with more than one release were requested.",
-	"site_count":                             "Inventories included in the view.",
+	"site_count":                             "Sites with at least one component shown after filtering.",
 	"components":                             "Plugins and themes grouped by type and slug.",
 	"not_checked":                            "Requested lists unavailable to the scan.",
 	"incomplete_lists":                       "Lists that were searched but may lack entries.",
