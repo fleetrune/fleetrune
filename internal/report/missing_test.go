@@ -142,7 +142,7 @@ func TestMissingSoftwareCount(t *testing.T) {
 	}
 }
 
-// withoutPackages leaves out of exploitedSite what --remove-composer does.
+// withoutPackages leaves the packages and their findings out of exploitedSite.
 func withoutPackages(i *model.Inventory) {
 	i.Composer, i.ComposerAdvisories = nil, nil
 	i.Findings = []model.Finding{i.Findings[0], i.Findings[5]}

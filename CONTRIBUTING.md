@@ -30,7 +30,7 @@ make build
 bin/fleetrune scan testdata/sites/standard
 ```
 
-`make build` makes `bin/fleetrune`, `bin/fleetrune-advisories` and `bin/fleetrune-upload`.
+`make build` makes `bin/fleetrune` and `bin/fleetrune-advisories`.
 
 Architecture, package responsibilities and how to add a check:
 [architecture](docs/contributing/architecture.md).
@@ -58,10 +58,9 @@ be merged, however useful the feature.
 
 1. **No network or subprocess code on the scanner side.** `cmd/fleetrune`
    and everything it imports must not import `net`, `net/*`, `crypto/tls`,
-   `os/exec`, `plugin`, `internal/feed` or `internal/upload`. Enforced by
+   `os/exec`, `plugin` or `internal/feed`. Enforced by
    `TestNoNetworkImports`, the link-graph tests and `make guard`. Network code lives only in
-   `internal/feed`, `internal/upload` and the programs that use them,
-   `cmd/fleetrune-advisories` and `cmd/fleetrune-upload`.
+   `internal/feed` and `cmd/fleetrune-advisories`.
 2. **Only `internal/fsread` touches the scan target.** Parsers take an
    `fsread.FS`; no `os.Open`, `os.ReadFile`, `filepath.Walk` or similar on
    site paths anywhere else. Never follow symlinks below the root, never

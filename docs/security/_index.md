@@ -67,11 +67,6 @@ For [releases](../guides/find-updates.md), the fetcher asks `api.wordpress.org`
 for core offers and pages of the public plugin and theme directories.
 It sends no site name, installed versions or list of components.
 
-An unreleased program on `next`, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
-service that is not publicly available yet. It takes inventories, not sites, shows
-what it would send, and sends nothing without `--send`
-([threat model](threat-model.md#uploading-reports)).
-
 [Collecting snapshots](../guides/collect.md) uses separate scripts and SSH. Only the
 server can restrict the key. It may read files the scan never opens.
 
@@ -171,7 +166,7 @@ go version -m bin/fleetrune
 ```
 
 `make guard` checks imports for six platforms and linked symbols on
-the host, with the fetcher and uploader as positive controls.
+the host, with the fetcher as a positive control.
 
 **2. See what it would read** (1 minute). Take a copy of a real site without
 its secrets, or use a fixture. `--dry-run` opens nothing in the directory:

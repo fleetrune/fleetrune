@@ -75,10 +75,8 @@ func TestTwoPluginsOfOneName(t *testing.T) {
 			if want := map[bool]int{true: 1, false: 0}[tc.must == ""]; r.code != want || !strings.Contains(r.stderr, tc.covers) || tc.covers == "" && strings.Contains(r.stderr, "covers") {
 				t.Errorf("accepted: exit %d: %s", r.code, r.stderr)
 			}
-			writeFile(t, file, r.stdout)
-			u := runBin(t, uploadBin, runOpts{env: cleanEnv(), dir: dir}, file, "--site=01jfz3k8r2x9q4m7v6c5b1n0ta", "--url=http://127.0.0.1:9", "--remove-reasons", "--print-body")
-			if u.code != 0 || len(decodeOne(t, u.stdout)["findings"].([]any)) != len(got) || strings.Contains(u.stdout, "Checked by hand") {
-				t.Errorf("uploader: exit %d: %s\n%s", u.code, u.stderr, u.stdout)
+			if n := len(decodeOne(t, r.stdout)["findings"].([]any)); n != len(got) {
+				t.Errorf("accepted: %d findings, want %d", n, len(got))
 			}
 		})
 	}

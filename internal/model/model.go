@@ -480,7 +480,7 @@ type OtherReport struct {
 // Acceptance is what the accepted vulnerabilities file says about a finding.
 type Acceptance struct {
 	// Reason is untrusted free text on one line. "" is null in the JSON: the
-	// reason was left out, as fleetrune-upload does when asked.
+	// reason was left out of this copy of the report.
 	Reason  string `json:"reason" nullable:"true"`
 	Expires string `json:"expires"` // YYYY-MM-DD; the last day (UTC) it counts
 	// AcceptExploited: the entry also covers a vulnerability that is known to

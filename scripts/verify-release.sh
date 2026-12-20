@@ -16,7 +16,7 @@
 #   2. SHA-256 of every downloaded archive matches checksums.txt;
 #   3. gh: each archive has a GitHub build-provenance attestation from the
 #      release workflow of fleetrune/fleetrune, built from this tag;
-#   4. each archive holds exactly LICENSE, NOTICE, README.md and the
+#   4. each archive holds exactly LICENSE, NOTICE, README.md and the two
 #      programs;
 #   5. prints the embedded build info of the binaries (go version -m when Go
 #      is installed) and runs `--version` when the archive matches this
@@ -210,16 +210,13 @@ if ((failures > 0)); then
 	exit 1
 fi
 
-# 4. Archive contents, only after everything above verified. Releases up to
-# 0.1.2 have no fleetrune-upload.
+# 4. Archive contents, only after everything above verified.
 for a in "${archives[@]}"; do
-	case "$(tar -tzf "$a" | LC_ALL=C sort | tr '\n' ' ')" in
-	"LICENSE NOTICE README.md fleetrune fleetrune-advisories fleetrune-upload ") ok "contents: $a" ;;
-	"LICENSE NOTICE README.md fleetrune fleetrune-advisories ")
-		if ((snapshot)); then bad "contents: $a lacks fleetrune-upload"; else ok "contents: $a"; fi
-		;;
-	*) bad "contents: $a does not hold exactly LICENSE, NOTICE, README.md and the FleetRune programs" ;;
-	esac
+	if [[ "$(tar -tzf "$a" | LC_ALL=C sort | tr '\n' ' ')" == "LICENSE NOTICE README.md fleetrune fleetrune-advisories " ]]; then
+		ok "contents: $a"
+	else
+		bad "contents: $a does not hold exactly LICENSE, NOTICE, README.md and the two programs"
+	fi
 done
 if ((failures > 0)); then
 	say "" && say "NOT VERIFIED: $failures check(s) failed. Do not use these files." >&2
@@ -235,10 +232,8 @@ trap 'rm -rf "$tmp"' EXIT
 ran=0
 for a in "${archives[@]}"; do
 	mkdir -p "$tmp/$a"
-	programs=(fleetrune fleetrune-advisories)
-	if [[ "$(tar -tzf "$a")" == *fleetrune-upload* ]]; then programs+=(fleetrune-upload); fi
-	tar -xzf "$a" -C "$tmp/$a" "${programs[@]}"
-	for b in "${programs[@]}"; do
+	tar -xzf "$a" -C "$tmp/$a" fleetrune fleetrune-advisories
+	for b in fleetrune fleetrune-advisories; do
 		say "== $a: $b"
 		if command -v go >/dev/null 2>&1; then
 			go version -m "$tmp/$a/$b" | sed "s|^$tmp/||" | grep -E '^[^[:space:]]|^[[:space:]]+(path|mod|build[[:space:]]+(-trimpath|-ldflags|CGO_ENABLED|GOOS|GOARCH|vcs\.revision|vcs\.time|vcs\.modified))'
@@ -263,7 +258,7 @@ for a in "${archives[@]}"; do
 done
 say ""
 if ((snapshot)); then
-	if ((ran != 3)); then
+	if ((ran != 2)); then
 		say "FAIL  no archive for this machine ($host_os/$host_arch), so no binary was run" >&2
 		exit 1
 	fi

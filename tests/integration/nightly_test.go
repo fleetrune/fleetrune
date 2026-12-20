@@ -631,21 +631,6 @@ exec fleetrune "$@"
 	n.check("retry", env, 6, []string{"No longer listed", "shop: tools"}, nil)
 }
 
-func TestNightlyIncompletePreview(t *testing.T) {
-	n := newNightly(t)
-	n.list("shop " + site("bedrock"))
-	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
-	writeFile(t, filepath.Join(n.base, "upload-list.txt"), "shop.json\t01jfz3k8r2x9q4m7v6c5b1n0tb\tshop\n")
-	run := exampleScript(t, "upload-nightly.sh")
-	env := []string{"ALERT_ON=critical", "FAIL_ON_INCOMPLETE=1"}
-	for _, want := range []int{4, 0} {
-		out, code := run(env, n.base, "--url=https://example.com", "--remove-composer")
-		if code != want || !strings.Contains(out, "Preview. Nothing has been sent.") {
-			t.Fatalf("exit %d, want %d: %s", code, want, out)
-		}
-	}
-}
-
 func TestNightlyCoverageFailure(t *testing.T) {
 	n := newNightly(t)
 	shop := filepath.Join(t.TempDir(), "shop")

@@ -147,8 +147,8 @@ fi
 grep -qiE 'no such file|not found' "$work/sh.err" || fail "--entrypoint /bin/sh failed for another reason: $(head -1 "$work/sh.err")"
 pass "no shell: --entrypoint /bin/sh fails (/bin/sh: no such file or directory)"
 
-# 4. Positive control for --network=none: the fetcher, which has network
-#    code, must fail to reach the feed. A dummy key; nothing leaves.
+# 4. Positive control for --network=none: the fetcher (the only binary with
+#    network code) must fail to reach the feed. A dummy key; nothing leaves.
 if docker image inspect "$ADVISORIES_IMAGE" >/dev/null 2>&1; then
 	set +e
 	WORDFENCE_API_KEY=dummy-not-a-key docker run --rm --pull=never --read-only --network=none \

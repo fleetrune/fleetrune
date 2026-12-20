@@ -694,7 +694,7 @@ checks and entry details are from collected_at. So are release_data and
 every release object: a rematch does not compare releases again. Scan with
 --releases for newer release data. matched_at dates the new comparison. scanner_version names the build that collected the components.
 matched_by names the build that compared them. A rematch always writes
-rematched: true. For Cloud, upload the original scan.
+rematched: true.
 
 After a failed copy, examples/nightly.sh checks the last scan up to 7 days
 old and reports new findings at your alert level. The site still counts as
@@ -863,8 +863,9 @@ var topics = map[string]string{
 	"advisories": `Vulnerability check: advisories
 
 FleetRune ships no vulnerability data. You download it with the separate
-fleetrune-advisories program (it uses the network and never reads website
-files), then scans match against that file offline.
+fleetrune-advisories program (the only FleetRune program that uses the
+network; it never reads website files), then scans match against that file
+offline.
 
 1. Get a Wordfence Intelligence API key (free)
    Sign in at wordfence.com, open your account's Integrations section and

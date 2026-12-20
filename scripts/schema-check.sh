@@ -11,9 +11,8 @@
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
 # Format 1.2 after a rematch, with update advice, with core checksums, with both, with
-# --no-composer-dev, and with --no-composer-dev and core checksums together,
-# and what fleetrune-upload sends of them. Format 1.3 with a client,
-# activation or both, and the 1.2 reports sent to Cloud.
+# --no-composer-dev, and with --no-composer-dev and core checksums together.
+# Format 1.3 with a client, activation or both.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -55,7 +54,6 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/docs" "$work/data" "$work/accepted" "$work/exploited" "$work/brief" "$work/answer"
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
-CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-upload" ./cmd/fleetrune-upload
 ds=testdata/advisories/sample-advisories.json
 packages=testdata/advisories/sample-composer-advisories.json
 list=testdata/advisories/sample-exploited.json
@@ -191,36 +189,27 @@ if ((code > 1)); then
 	exit 1
 fi
 for f in "$work"/all/*.json; do cp "$f" "$work/docs/scan-all-$(basename "$f")"; done
-# What fleetrune-upload would send after leaving things out.
-"$work/fleetrune-upload" "$work/docs/standard-accepted.json" --remove-label --remove-reasons --print-body >"$work/docs/upload-without-reasons.json"
-grep -q '"reason": null' "$work/docs/upload-without-reasons.json" || {
-	echo "schema-check: fleetrune-upload --remove-reasons left no reason out" >&2
-	exit 1
-}
-"$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
-# Format 1.2 goes as it is, with every option.
-"$work/fleetrune-upload" "$work/docs/advised.json" --remove-label --remove-composer --remove-reasons --print-body >"$work/docs/upload-advised.json"
-grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"update_advice": {' "$work/docs/upload-advised.json" || {
-	echo "schema-check: fleetrune-upload did not send the report of format 1.2 as it is" >&2
-	exit 1
-}
-# The core comparison and --no-composer-dev go as they are. Without the
-# packages the report reads like a scan without --include-composer.
-for name in activation client grouped; do
-	"$work/fleetrune-upload" "$work/docs/$name.json" --print-body >"$work/docs/upload-$name.json"
-done
-for name in core-differences wrong-release nodev branches; do
-	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
-	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
-		echo "schema-check: fleetrune-upload changed $name without a removal" >&2
-		exit 1
-	}
-done
-"$work/fleetrune-upload" "$work/docs/nodev-checksums.json" --remove-label --remove-composer --print-body >"$work/docs/upload-nodev-checksums.json"
-grep -q '"composer_development_left_out": false' "$work/docs/upload-nodev-checksums.json" && grep -q '"compared": 1,' "$work/docs/upload-nodev-checksums.json" || {
-	echo "schema-check: fleetrune-upload --remove-composer of a 1.2 scan with --no-composer-dev" >&2
-	exit 1
-}
+# The format allows a copy of a report without the reasons, and one without the
+# packages. fleetrune must read both too.
+"$PYTHON" -I -c '
+import json, pathlib, sys
+docs = pathlib.Path(sys.argv[1])
+doc = json.loads((docs / "standard-accepted.json").read_text(encoding="utf-8"))
+marks = [f[k] for f in doc["findings"] for k in ("accepted", "expired_acceptance", "suspended_acceptance") if f[k]]
+for m in marks: m["reason"] = None
+assert marks, "no accepted finding to leave the reason out of"
+(docs / "left-out-reasons.json").write_text(json.dumps(doc), encoding="utf-8")
+for name in ("bedrock-composer", "nodev-checksums"):
+    doc = json.loads((docs / (name + ".json")).read_text(encoding="utf-8"))
+    assert doc["composer"], "no packages to leave out"
+    doc["composer"] = None
+    doc["label"] = None
+    next(c for c in doc["checks"] if c["id"] == "composer").update(status="skipped", reason="not_enabled")
+    if name == "nodev-checksums":
+        assert doc["composer_development_left_out"] and doc["core_checksums"]["compared"] == 1
+        doc["composer_development_left_out"] = False
+    (docs / ("left-out-" + name + ".json")).write_text(json.dumps(doc), encoding="utf-8")' "$work/docs"
+"$work/fleetrune" validate "$work"/docs/left-out-*.json >/dev/null
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
 cp "$ds" "$packages" "$advice" "$work/data/"
 cp "$list" "$work/exploited/"
@@ -356,15 +345,6 @@ for path in pathlib.Path(sys.argv[2]).glob("*.json"):
     report = load(path)
     if report["schema_version"] != "1.3":
         released.validate(report)
-for name in ("activation", "client", "grouped"):
-    original = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
-    sent = load(pathlib.Path(sys.argv[2]) / ("upload-" + name + ".json"))
-    original.pop("client", None)
-    original["schema_version"] = "1.2"
-    for entry in original["plugins"] + original["themes"]:
-        entry["active"] = None
-    if sent != original:
-        sys.exit("schema-check: unexpected change in upload of " + name)
 for name in ("grouped", "grouped-rematch"):
     report = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
     if report["schema_version"] != "1.3" or report["client"] != "North_2" or not any(p["active"] is False for p in report["plugins"]):

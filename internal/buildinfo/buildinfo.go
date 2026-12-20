@@ -1,4 +1,4 @@
-// Package buildinfo holds the one version string all three programs report.
+// Package buildinfo holds the one version string both programs report.
 //
 // Release builds set it with
 //
