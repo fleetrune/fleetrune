@@ -56,8 +56,7 @@ VULNERABILITIES
 [...]
 ```
 
-Each dataset says what it covers, so FleetRune knows which is which. Two datasets for
-the same kind of component, or a Composer dataset without `--include-composer`
+Each dataset says what it covers, so FleetRune knows which is which. Two Composer datasets, or a Composer dataset without `--include-composer`
 or [`--component`](../reference/cli/scan.md#component-repositories), stop
 the scan with exit code 2. Add [the exploited list](known-exploited.md#fetch-the-list-and-scan-with-it)
 to mark the findings attackers are known to use.

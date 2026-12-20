@@ -1090,7 +1090,7 @@ installed release. JSON groups those releases under `versions`.
 | `incomplete_checks` | Checks that were partial or failed. |
 | `collected_at` | When the scanner read the site. |
 | `scan_age_days` | Whole days since collection when the view ran. |
-| `dataset_fetched_at` | When the WordPress advisory data was fetched. |
+| `dataset_fetched_at` | When the oldest WordPress dataset was fetched. |
 | `dataset_stale` | Whether either advisory dataset was stale at comparison time. |
 | `undetermined` | Components the advisory check could not compare. |
 | `findings_without_fix` | Open rated findings without a listed fix above the installed version. |
@@ -1249,7 +1249,7 @@ installed release. JSON groups those releases under `versions`.
 | `composer_group` | Runtime or development for a Composer package. |
 | `malicious` | Whether the package itself is malicious. |
 | `other_cves` | Further CVE numbers for this vulnerability. |
-| `also_reported` | Reports of the same vulnerability in the Composer data. |
+| `also_reported` | Other WordPress or Composer reports of the same vulnerability. |
 | `known_exploited` | Whether a CVE matched the list. Blank without a list or CVE. |
 | `exploited_cve` | CVE that matched the list of known exploited vulnerabilities. |
 | `exploited_date_added` | Day the publisher added that CVE to the list. |
@@ -1304,7 +1304,7 @@ installed release. JSON groups those releases under `versions`.
 | `composer_group` | Runtime or development for a Composer package. |
 | `malicious` | Whether the package itself is malicious. |
 | `other_cves` | Further CVE numbers for this vulnerability. |
-| `also_reported` | Reports of the same vulnerability in the Composer data. |
+| `also_reported` | Other WordPress or Composer reports of the same vulnerability. |
 | `known_exploited` | Whether a CVE matched the list. Blank without a list or CVE. |
 | `exploited_cve` | CVE that matched the list of known exploited vulnerabilities. |
 | `exploited_date_added` | Day the publisher added that CVE to the list. |
@@ -1439,6 +1439,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| `advisory_dates[]` | Only with several WordPress datasets. One entry per advisory dataset. [Advisory date](#advisory-date) |
 | `updates` | Installed entries with a newer release. |
 | `core_differences` | Listed core files that differed or were missing on this site. |
 | `name` | Site name as shown in the fleet. |
@@ -1454,7 +1455,7 @@ installed release. JSON groups those releases under `versions`.
 | `collected_at` | When the scanner read the site. |
 | `rematched` | Whether saved versions were checked again. |
 | `matched_at` | When the rematch ran. |
-| `dataset_fetched_at` | When the WordPress advisory data was fetched. |
+| `dataset_fetched_at` | When the oldest WordPress dataset was fetched. |
 | `dataset_stale` | Whether either advisory dataset was stale at comparison time. |
 | `accepted_findings` | Accepted findings by severity, counted separately. [Counts by severity](#counts-by-severity) |
 | `expired_acceptances` | Findings open again because acceptance expired. |
@@ -1683,7 +1684,7 @@ installed release. JSON groups those releases under `versions`.
 | `composer_group` | Runtime or development for a Composer package. |
 | `malicious` | Whether the package itself is malicious. |
 | `installed_as` | Plugin or theme also installed under the package name. [Related component](#related-component) |
-| `also_reported[]` | Reports of the same vulnerability in the Composer data. [Related advisory](#related-advisory) |
+| `also_reported[]` | Other WordPress or Composer reports of the same vulnerability. [Related advisory](#related-advisory) |
 | `known_exploited` | Matching list entry, null when no match was established. [Exploited vulnerability](#exploited-vulnerability) |
 | `accepted` | Acceptance that still counts. [Acceptance details](#acceptance-details) |
 | `expired_acceptance` | Acceptance whose last day has passed. [Acceptance details](#acceptance-details) |
@@ -1750,6 +1751,14 @@ installed release. JSON groups those releases under `versions`.
 | `findings_not_checked_now` | Number of earlier findings that could not be checked again. |
 | `exploited_not_compared` | Whether the older scan lacked the list needed to compare exploitation marks. |
 
+### Advisory date
+
+| JSON field | Meaning |
+| --- | --- |
+| `source` | Source of the advisory. |
+| `fetched_at` | When this dataset was fetched. |
+| `stale` | Whether the dataset was stale when compared. |
+
 ### Counts by severity
 
 | JSON field | Meaning |
@@ -1809,7 +1818,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
-| `component_type` | Composer package. |
+| `component_type` | Composer package or the same WordPress component. |
 | `slug` | Component slug, wordpress for core or vendor/package for Composer. |
 | `composer_group` | Runtime or development for a Composer package. |
 | `installed_version` | Installed version of the component. |

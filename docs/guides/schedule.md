@@ -145,6 +145,17 @@ Stale data alone gives 3.
 A new update on a site with fresh data still gives 5. Scans have no
 update threshold.
 
+## Local advisories
+
+On `next`, set `FLEETRUNE_EXTRA_ADVISORIES` to add
+[local WordPress files](premium-and-custom-plugins.md#keep-a-local-advisory-file)
+after the regular dataset. Give one path per line. Spaces in a path
+are allowed. Use absolute paths outside every site. For example, in
+the shell that starts the job, set
+`export FLEETRUNE_EXTRA_ADVISORIES="$HOME/data/local.json"`.
+The same files apply when a copy fails and the job checks a saved scan.
+An old file can trigger an alert even when the regular file is fresh.
+
 ## Activation in the nightly report
 
 Refresh each [WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)

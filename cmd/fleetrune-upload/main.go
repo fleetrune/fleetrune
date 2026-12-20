@@ -110,6 +110,8 @@ Preview:
   activation states, WP-CLI list details and plugin coverage.
   It sends 1.3 and 1.4 site scans as 1.2. Marks for branches checked by hand
   stay local. With the packages included, the advisory check becomes partial.
+  Several WordPress files share one summary with the oldest dates and all
+  notices. Extra WordPress reports in also_reported stay local.
   Cloud has no site for a component scan. Upload a WordPress site scan instead.
 
 Sending:

@@ -56,9 +56,13 @@ type Options struct {
 	// for a site deployed with composer install --no-dev. Needs
 	// IncludeComposer.
 	NoComposerDev bool
-	// AdvisoryPaths are the datasets to match against, at most one for
-	// WordPress and one for Composer packages; none = no vulnerability check.
+	// SiteRoots lets scan-all check the resolved path again before
+	// opening it, in case a link changed since the initial checks.
+	SiteRoots pathid.Directories
+	// AdvisoryPaths are the datasets to match against, in argument order.
+	// A rematch takes any Composer dataset last.
 	AdvisoryPaths  []string
+	ComposerLast   bool
 	ReleasesPath   string
 	Releases       *releases.File
 	MaxReleaseAge  time.Duration
@@ -151,6 +155,9 @@ func usage(field, reason string) *Error {
 // touching the filesystem. Run calls it first; the CLI also calls it for
 // --dry-run.
 func ValidateOptions(opts Options) error {
+	if len(opts.AdvisoryPaths) > policy.MaxWordPressDatasets+1 {
+		return usage(FieldAdvisories, "give at most eight WordPress datasets and one Composer dataset per site")
+	}
 	if opts.Root == "" || strings.IndexByte(opts.Root, 0) >= 0 {
 		return usage(FieldRoot, "a scan directory is required")
 	}
@@ -322,6 +329,9 @@ func Run(opts Options) (*model.Inventory, error) {
 		if err := checkDatasetLocation(opts.Root, resolved); err != nil {
 			return nil, err
 		}
+		if opts.SiteRoots.Containing(resolved) >= 0 {
+			return nil, &Error{Kind: KindDatasets, Reason: "the advisory dataset is inside this site directory"}
+		}
 		opts.AdvisoryPaths[i] = resolved
 	}
 	if err := checkCoverage(opts); err != nil {
@@ -416,7 +426,7 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 	// Matching shares the scan's deadline: a hostile site and
 	// dataset cannot make it run unbounded after the reads finished.
 	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{
-		Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates,
+		ComposerLast: opts.ComposerLast, Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates,
 		PluginCoverage: opts.PluginCoverage, ComposerUnversioned: opts.ComposerUnversioned,
 	})
 	if err != nil {
@@ -425,9 +435,12 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 		if errors.As(err, &fe) {
 			i = fe.Index
 		}
+		if errors.Is(err, advisory.ErrSameCoverage) || errors.Is(err, advisory.ErrTooManyDatasets) {
+			return model.Check{}, nil, &Error{Kind: KindDatasets, Reason: err.Error()}
+		}
 		if errors.Is(err, advisory.ErrWrongCoverage) {
 			reason := "--advisories must cover core, plugins and themes"
-			if i == 1 {
+			if opts.ComposerLast && i == len(opts.AdvisoryPaths)-1 {
 				reason = "--composer-advisories must cover Composer packages"
 			}
 			return model.Check{}, nil, &Error{Kind: KindDatasets, Reason: reason}
@@ -489,7 +502,7 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 	if inv.PluginCoverage != nil {
 		inv.PluginCoverage.NotListed = inv.MissingFromDirectory()
 	}
-	if inv.WordPress.Component || inv.HasBranchReview() || inv.PluginCoverage != nil || inv.WPCLI != nil {
+	if len(inv.AdditionalAdvisories) > 0 || inv.WordPress.Component || inv.HasBranchReview() || inv.PluginCoverage != nil || inv.WPCLI != nil {
 		inv.Extend14()
 	}
 	if inv.Extended() {
@@ -500,7 +513,7 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 	}
 	if err := report.Validate(inv); err != nil {
 		var ve *report.ValidationError
-		if errors.As(err, &ve) && (ve.Path == "advisories.fetched_at" || ve.Path == "composer_advisories.fetched_at") {
+		if errors.As(err, &ve) && (ve.Path == "advisories.fetched_at" || ve.Path == "composer_advisories.fetched_at" || strings.HasPrefix(ve.Path, "additional_advisories[") && strings.HasSuffix(ve.Path, ".fetched_at")) {
 			return nil, &Error{Kind: KindDatasets, Reason: ve.Error(), Hints: []string{"Check the clocks and fetch the data again."}, Cause: err}
 		}
 		// Every part above produces schema-valid data; reaching this is a
@@ -569,32 +582,31 @@ func checkDatasetLocation(root, dataset string) error {
 	return nil
 }
 
-// checkCoverage reads what each dataset covers before the site is opened. Two
-// datasets about the same components are refused, and so is a Composer dataset
-// for a scan that does not read composer.lock: its result would say nothing
-// about the packages.
+// Check the source names and coverage before opening the site.
 func checkCoverage(opts Options) error {
-	seen := map[string]bool{}
+	var seen advisory.Sources
 	for i, path := range opts.AdvisoryPaths {
 		h, err := advisory.ReadHeader(path)
 		if err != nil {
 			return datasetErrorOf(opts, i, err)
 		}
-		what := "core, plugins and themes"
-		if h.Covers == model.CoversComposer {
-			what = "Composer packages"
+		if err := seen.Add(h); err != nil {
+			switch {
+			case errors.Is(err, advisory.ErrTooManyDatasets):
+				return &Error{Kind: KindDatasets, Reason: err.Error()}
+			case h.Covers == model.CoversComposer:
+				return &Error{Kind: KindDatasets, Reason: "two --advisories datasets cover Composer packages"}
+			default:
+				return &Error{Kind: KindDatasets, Reason: "two --advisories datasets for core, plugins and themes have the same source",
+					Hints: []string{"Give each WordPress dataset a different source."}}
+			}
 		}
-		if seen[h.Covers] {
-			return &Error{Kind: KindDatasets, Reason: "two --advisories datasets cover the same components (" + what + ")",
-				Hints: []string{"Give one dataset for core, plugins and themes and one for Composer packages; 'fleetrune-advisories inspect FILE' says what a dataset covers."}}
-		}
-		seen[h.Covers] = true
 		if h.Covers == model.CoversComposer && !opts.IncludeComposer {
 			return &Error{Kind: KindDatasets, Reason: "an --advisories dataset covers Composer packages, but the scan does not read them",
 				Hints: []string{"Add --include-composer, so that the scan reads composer.lock."}}
 		}
 	}
-	if len(opts.ComposerUnversioned) > 0 && !seen[model.CoversComposer] {
+	if len(opts.ComposerUnversioned) > 0 && !seen.Composer {
 		return usage("composer-unversioned", "needs a Composer advisory dataset")
 	}
 	return nil

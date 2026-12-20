@@ -57,7 +57,7 @@ func renderText(inv *model.Inventory, opts Options) string {
 	r.plugins()
 	r.themes()
 	r.composer()
-	r.footer()
+	r.footer(opts.Credits(inv))
 	return r.b.String()
 }
 
@@ -232,6 +232,9 @@ func (r *textReport) vulnerabilities() {
 		}
 		r.b.WriteString("\n")
 		head := "Could not be checked"
+		if len(inv.AdditionalAdvisories) > 0 {
+			head += " against " + a.Source
+		}
 		if n > 1 {
 			head += " (" + FormatInt(n) + ")"
 		}
@@ -418,6 +421,9 @@ func (r *textReport) finding(f model.Finding, names ComponentNames) {
 	}
 	if title := ShortTitle(tf.Sanitize(f.Title)); title != "" {
 		r.para(title, findingIndent, findingIndent, tf.Plain)
+	}
+	if len(r.inv.AdditionalAdvisories) > 0 {
+		r.para("Source: "+f.Source, findingIndent, findingIndent, tf.Plain)
 	}
 	ref := tf.Sanitize(f.Reference)
 	label := tf.Sanitize(AdvisoryLabel(f))
@@ -692,16 +698,14 @@ func (r *textReport) composer() {
 	t.Render(&r.b, r.width, r.color)
 }
 
-func (r *textReport) footer() {
+func (r *textReport) footer(credits []Dataset) {
 	r.heading("NOT COVERED BY THIS REPORT")
 	for _, l := range limitsText(r.inv) {
 		r.para(l, "  - ", "    ", tf.Plain)
 	}
-	for _, a := range Datasets(r.inv) {
-		if a.Attribution != "" {
-			r.b.WriteString("\n")
-			r.para("Attribution required by the "+a.Name()+" source: "+a.Attribution, "", "  ", tf.Dim)
-		}
+	for _, a := range credits {
+		r.b.WriteString("\n")
+		r.para("Attribution required by the "+a.SourceName(r.inv)+" source: "+a.Attribution, "", "  ", tf.Dim)
 	}
 }
 

@@ -401,7 +401,7 @@ func compareScans(name string, before, after Site, exploited bool) SiteDiff {
 		d.NotCompared += packages
 		d.Problems = append(d.Problems, ProblemComposerNotCompared)
 	}
-	d.DifferentData = differentData(b.Advisories, a.Advisories) || differentData(b.ComposerAdvisories, a.ComposerAdvisories)
+	d.DifferentData = differentWordPressData(b, a) || differentData(b.ComposerAdvisories, a.ComposerAdvisories)
 	if !d.SameCollection && len(x.NoLongerInData) > 0 {
 		d.Problems = append(d.Problems, ProblemMissingAdvisories)
 	}
@@ -441,11 +441,11 @@ func checkedNow(before, inv *model.Inventory, f model.Finding, kind string) (kno
 		return false, false
 	case len(inv.Findings) >= policy.MaxFindings: // the rest was cut off
 		return false, false
-	case slices.ContainsFunc(meta.Undetermined, func(u model.ComponentRef) bool {
-		return u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug) &&
-			(f.EntryID == nil || !meansTwin(inv, f.Slug, *f.EntryID, kind)) && !wasUnsure(before, inv, u, f)
-	}):
-		return false, false
+	}
+	for u := range report.Undetermined(inv) {
+		if u.ComponentType == f.ComponentType && strings.EqualFold(u.Slug, f.Slug) && (f.EntryID == nil || !meansTwin(inv, f.Slug, *f.EntryID, kind)) && !wasUnsure(before, inv, u, f) {
+			return false, false
+		}
 	}
 	switch f.ComponentType {
 	case model.ComponentCore:

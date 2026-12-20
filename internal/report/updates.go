@@ -100,7 +100,7 @@ func componentUpdates(fs []model.Finding, extended bool, targets []advisory.Upda
 			u.exploited++
 		}
 		u.malicious = u.malicious || f.Malicious
-		u.packages = u.packages || f.ComponentType == model.ComponentComposer || len(f.AlsoReported) > 0
+		u.packages = u.packages || f.ComponentType == model.ComponentComposer || f.ReportedByComposer()
 		switch {
 		case f.Malicious:
 		case f.FixedVersion == nil:

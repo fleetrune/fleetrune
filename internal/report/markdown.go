@@ -53,7 +53,7 @@ func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r.plugins()
 	r.themes()
 	r.composer()
-	r.footer()
+	r.footer(opts.Credits(inv))
 	return strings.TrimRight(r.b.String(), "\n") + "\n"
 }
 
@@ -141,7 +141,7 @@ func (r *mdReport) header(asOf time.Time) {
 	}
 	inc := IncompleteChecks(inv)
 	what := pick(inv.Rematched, "comparison", "scan")
-	r.p("- **%s status:** %s\n\n", tf.Capitalize(what), pick(len(inc) == 0, "complete", "partial")+StaleStatus(inv))
+	r.p("- **%s status:** %s\n\n", tf.Capitalize(what), pick(len(inc) == 0, "complete", "partial")+md(StaleStatus(inv)))
 	if len(inc) == 0 {
 		return
 	}
@@ -243,7 +243,7 @@ func (r *mdReport) vulnerabilities() {
 				expired = "does not cover it"
 			}
 			t.Add(tf.Capitalize(severityLabel(f.Severity)), mdExploited(f), md(names.Finding(f)), md(f.InstalledVersion),
-				mdFixed(f), mdAdvisory(f), mdConfidence(f), expired, md(strings.Join(RelatedText(f), " ")), md(f.Title))
+				mdFixed(f), mdAdvisory(r.inv, f), mdConfidence(f), expired, md(strings.Join(RelatedText(f), " ")), md(f.Title))
 		}
 		t.Render(&r.b)
 		r.p("\n")
@@ -267,6 +267,9 @@ func (r *mdReport) vulnerabilities() {
 			labels[i] = md(names.undeterminedLabel(u))
 		}
 		head := "Could not be checked"
+		if len(inv.AdditionalAdvisories) > 0 {
+			head += " against " + md(a.Source)
+		}
 		if len(labels) > 1 {
 			head += " (" + FormatInt(len(labels)) + ")"
 		}
@@ -312,8 +315,11 @@ func mdFixed(f model.Finding) string {
 	return "no fix listed"
 }
 
-func mdAdvisory(f model.Finding) string {
+func mdAdvisory(inv *model.Inventory, f model.Finding) string {
 	s := tf.MarkdownLink(AdvisoryLabel(f), f.Reference)
+	if len(inv.AdditionalAdvisories) > 0 {
+		s += " (" + md(f.Source) + ")"
+	}
 	if id := AdvisoryIDNote(f); id != "" {
 		s += " (ID " + md(id) + ")"
 	}
@@ -343,7 +349,7 @@ func (r *mdReport) accepted() {
 	}
 	for _, f := range fs {
 		t.Add(tf.Capitalize(severityLabel(f.Severity)), mdExploited(f), md(names.Finding(f)), md(f.InstalledVersion),
-			mdFixed(f), mdAdvisory(f), mdConfidence(f), md(f.Accepted.Expires), md(ReasonOf(f.Accepted)), md(strings.Join(RelatedText(f), " ")), md(f.Title))
+			mdFixed(f), mdAdvisory(r.inv, f), mdConfidence(f), md(f.Accepted.Expires), md(ReasonOf(f.Accepted)), md(strings.Join(RelatedText(f), " ")), md(f.Title))
 	}
 	t.Render(&r.b)
 	r.p("\n")
@@ -501,15 +507,13 @@ func (r *mdReport) composer() {
 	r.p("\n")
 }
 
-func (r *mdReport) footer() {
+func (r *mdReport) footer(credits []Dataset) {
 	r.p("### About this report\n\n")
 	for _, l := range limitsText(r.inv) {
 		r.p("- %s\n", md(l))
 	}
 	r.p("\n")
-	for i, a := range Datasets(r.inv) {
-		if a.Attribution != "" {
-			r.p("%sAttribution required by the %s source: %s\n", pick(i > 0, "\n", ""), a.Name(), md(a.Attribution))
-		}
+	for i, a := range credits {
+		r.p("%sAttribution required by the %s source: %s\n", pick(i > 0, "\n", ""), md(a.SourceName(r.inv)), md(a.Attribution))
 	}
 }

@@ -19,6 +19,5 @@ CISA's list of known exploited vulnerabilities. There are two ways to use anothe
    Network code stays in the fetcher; the scanner must not change.
    See [architecture](architecture.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-A scan takes one dataset for WordPress components and one for Composer packages, and refuses
-two for the same. A source that adds to one of them would have to be merged into one dataset
-first. `internal/feed/osv.go` and `kev.go` are the shortest examples of a converter.
+A scan takes up to eight WordPress datasets with distinct sources
+and one for Composer packages. See [matching](../reference/matching.md#several-wordpress-datasets). `internal/feed/osv.go` and `kev.go` are the shortest examples of a converter.

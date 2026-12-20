@@ -30,7 +30,8 @@ The container and trace examples were run for 0.1.0 on macOS (Apple silicon) wit
    secrets, no symlinks if you can afford it.
 2. The scanner in a container with no network, a read-only root filesystem,
    no capabilities, a non-root user, resource limits and read-only mounts of
-   the snapshot and the dataset.
+   the snapshot and each dataset. Mount each file read-only and give
+   `--advisories` once per file.
 3. Run the fetcher elsewhere. It needs the network and, for Wordfence
    only, the API key. It never needs site files.
 
@@ -534,8 +535,10 @@ scanner with no token or destination. The preview needs no network
 access. Use `--details` in private to review package names and acceptance
 reasons. The preview can count activation states. The upload leaves
 them, the client ID, WP-CLI list details, saved coverage and branch
-reviews including their dates out. It refuses component scans. Only `--send`
-contacts the service.
+reviews including their dates out. It refuses component scans.
+With several WordPress datasets, the upload includes notices from
+all of them. Check the combined summary with `--print-body` in private.
+Only `--send` contacts the service.
 
 - **The content of the output.** Isolation stops the scanner from writing or
   sending anything, but the inventory it prints goes wherever you redirect

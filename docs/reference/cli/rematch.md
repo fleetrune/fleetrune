@@ -22,7 +22,8 @@ A rematch keeps the component scope, client ID, activation states and WP-CLI
 list details. It recalculates saved plugin coverage and writes at least 1.2.
 Check Composer branches again against the new data.
 
-  --advisories=FILE           local dataset for core, plugins and themes
+  --advisories=FILE           local dataset for core, plugins and themes. Repeat
+                              for up to eight distinct WordPress sources.
   --composer-advisories=FILE  local dataset for the saved Composer packages
   --exploited=FILE            mark findings on this list
   --accepted=FILE             apply these rules as of the comparison date
@@ -114,6 +115,11 @@ A rematch compares advisories only. It keeps `release_data` and every
 releases, scan again with `--releases`.
 
 ## Inputs and output
+
+- Repeat `--advisories=FILE` for [several WordPress datasets](../matching.md#several-wordpress-datasets).
+  Give the full list each time. Use `--composer-advisories` only for
+  packages. Each file has its own dates and stale flag. Age is measured
+  at the comparison time.
 
 - Give one inventory of format 1.0 through 1.4, or a directory with up
   to 5,000 of them. The limit is 8 MiB per inventory on input and output.

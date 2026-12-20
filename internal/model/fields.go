@@ -5,7 +5,7 @@ import "strings"
 // FieldWithin checks the top-level names in a field's within tag.
 func FieldWithin(path, names string) bool {
 	for name := range strings.SplitSeq(names, ",") {
-		if strings.HasPrefix(path, name+".") {
+		if strings.HasPrefix(path, name+".") || strings.HasPrefix(path, name+"[") {
 			return true
 		}
 	}
@@ -24,7 +24,7 @@ type Field struct {
 
 // Fields lists every field of Inventory in document order.
 var Fields = []Field{
-	{"schema_version", "string", `A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A client ID from --client needs 1.3. A scan writes 1.4 with --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2. The number in parentheses is the first format with that field.`},
+	{"schema_version", "string", `A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A client ID from --client needs 1.3. A scan writes 1.4 with several WordPress datasets, --wp-cli, saved --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the component scope, client ID, activation states and list details. It recalculates saved coverage, drops branch reviews and writes at least 1.2. The number in parentheses is the first format with that field.`},
 	{"scanner_version", "string", "FleetRune version that collected the components. A rematch keeps it, even for an older scan."},
 	{"collected_at", "string", "When the scan ran, RFC 3339 UTC, from the local clock. Not a trusted attestation."},
 	{"matched_at", "string", "(1.2, rematch only) When the saved list was compared with advisory data, RFC 3339 UTC."},
@@ -111,7 +111,7 @@ var Fields = []Field{
 	{"composer[].group", "string", `"runtime" (packages) or "development" (packages-dev).`},
 	{"composer_development_left_out", "boolean", "(1.2) true when --no-composer-dev left the development packages of composer.lock out of composer and out of the check for vulnerabilities, whether or not there were any. A scan with the option needs at least 1.2."},
 	{"missing_software", "integer|null", "(1.1) How many plugins and themes composer.lock names for the live site (packages wpackagist-plugin/… and wpackagist-theme/… in the runtime group) that are not in plugins or themes. They were not compared with the advisories for plugins and themes. null when plugins, themes or composer.lock was not read. fleetrune-upload --remove-composer keeps the number."},
-	{"advisories", "object|null", "The dataset that core, plugins and themes were matched against; null when --advisories gave none."},
+	{"advisories", "object|null", "The first dataset that core, plugins and themes were matched against; null when --advisories gave none."},
 	{"advisories.source", "string", `Feed the dataset came from, e.g. "wordfence".`},
 	{"advisories.feed_updated_at", "string|null", "Newest update time reported by the feed, RFC 3339 UTC; null if unknown."},
 	{"advisories.fetched_at", "string", "When the dataset was downloaded. Advisories published after this are missing."},
@@ -133,6 +133,28 @@ var Fields = []Field{
 	{"advisories.undetermined[].details[].affected_versions", "array", "Individual affected versions outside the ranges."},
 	{"advisories.undetermined[].details[].incomplete", "boolean", "True when the source names other affected versions it could not express."},
 	{"advisories.undetermined[].details[].fixed_versions", "array", "All listed fixes. Check which branch applies."},
+	{"additional_advisories", "array", "(1.4) Further WordPress datasets in command order. Absent with one or none."},
+	{"additional_advisories[].source", "string", "As for advisories.source."},
+	{"additional_advisories[].feed_updated_at", "string|null", "As for advisories.feed_updated_at."},
+	{"additional_advisories[].fetched_at", "string", "As for advisories.fetched_at."},
+	{"additional_advisories[].stale", "boolean", "As for advisories.stale."},
+	{"additional_advisories[].records", "integer", "As for advisories.records."},
+	{"additional_advisories[].attribution", "string", "As for advisories.attribution."},
+	{"additional_advisories[].undetermined", "array", "As for advisories.undetermined."},
+	{"additional_advisories[].undetermined[].component_type", "string", "As for advisories.undetermined[].component_type."},
+	{"additional_advisories[].undetermined[].slug", "string", "As for advisories.undetermined[].slug."},
+	{"additional_advisories[].undetermined[].entry_id", "string|null", "As for advisories.undetermined[].entry_id."},
+	{"additional_advisories[].undetermined[].details", "array", "As for advisories.undetermined[].details."},
+	{"additional_advisories[].undetermined[].details[].advisory_id", "string", "As for advisories.undetermined[].details[].advisory_id."},
+	{"additional_advisories[].undetermined[].details[].severity", "string", "As for advisories.undetermined[].details[].severity."},
+	{"additional_advisories[].undetermined[].details[].affected", "array", "As for advisories.undetermined[].details[].affected."},
+	{"additional_advisories[].undetermined[].details[].affected[].from", "string", "As for advisories.undetermined[].details[].affected[].from."},
+	{"additional_advisories[].undetermined[].details[].affected[].from_inclusive", "boolean", "As for advisories.undetermined[].details[].affected[].from_inclusive."},
+	{"additional_advisories[].undetermined[].details[].affected[].to", "string", "As for advisories.undetermined[].details[].affected[].to."},
+	{"additional_advisories[].undetermined[].details[].affected[].to_inclusive", "boolean", "As for advisories.undetermined[].details[].affected[].to_inclusive."},
+	{"additional_advisories[].undetermined[].details[].affected_versions", "array", "As for advisories.undetermined[].details[].affected_versions."},
+	{"additional_advisories[].undetermined[].details[].incomplete", "boolean", "As for advisories.undetermined[].details[].incomplete."},
+	{"additional_advisories[].undetermined[].details[].fixed_versions", "array", "As for advisories.undetermined[].details[].fixed_versions."},
 	{"composer_advisories", "object|null", "(1.1) The dataset that Composer packages were matched against; null when --advisories gave none: the packages were not checked."},
 	{"composer_advisories.source", "string", `Feed the dataset came from, e.g. "osv-packagist".`},
 	{"composer_advisories.feed_updated_at", "string|null", "As for advisories."},
@@ -194,11 +216,11 @@ var Fields = []Field{
 	{"findings[].installed_as.component_type", "string", `"plugin" or "theme".`},
 	{"findings[].installed_as.slug", "string", "Its slug."},
 	{"findings[].installed_as.entry_id", "null", "Always null."},
-	{"findings[].also_reported", "array", "(1.1) For a plugin or theme, reports of the same vulnerability (a common CVE) about the Composer package of the same name. Not findings of their own. [] if none."},
-	{"findings[].also_reported[].component_type", "string", `Always "composer".`},
-	{"findings[].also_reported[].slug", "string", "Package name, vendor/package."},
-	{"findings[].also_reported[].composer_group", "string", `"runtime" or "development".`},
-	{"findings[].also_reported[].installed_version", "string", "The version in composer.lock."},
+	{"findings[].also_reported", "array", "(1.1) For a plugin or theme, reports of the same vulnerability (a common CVE) about the Composer package of the same name. Since 1.4 also reports from other WordPress datasets for the same installed component. [] if none."},
+	{"findings[].also_reported[].component_type", "string", `"composer", or in 1.4 the same WordPress type as the finding.`},
+	{"findings[].also_reported[].slug", "string", "Package name or the same WordPress slug."},
+	{"findings[].also_reported[].composer_group", "string|null", `"runtime" or "development" for a package, else null.`},
+	{"findings[].also_reported[].installed_version", "string", "The installed version for that report."},
 	{"findings[].also_reported[].advisory_id", "string", "The advisory identifier in the other dataset."},
 	{"findings[].also_reported[].severity", "string", "The severity in the other dataset."},
 	{"findings[].also_reported[].cvss", "number|null", "The CVSS base score in the other dataset."},

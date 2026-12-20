@@ -50,8 +50,8 @@ Fields of `accepted[]`. One advisory for one component. All fields except labels
 An entry covers a finding when all of these are true:
 
 1. `advisory_id`, `component_type` and `slug` are exactly those of the finding. A finding
-   that [two datasets report](matching.md#composer-packages) can be named by either:
-   the plugin, or the Composer package in its `also_reported`.
+   that [several datasets report](matching.md#several-wordpress-datasets)
+   can also be named by any entry in `also_reported`, including a Composer package.
 2. The entry has no `labels`, or one of them is exactly the `--label` of the scan.
    Letter case and spaces count. For a site from `scan-all`, it is the label shown
    in the status line: the one in `--sites-file`, else one
@@ -223,8 +223,9 @@ directory it scans, because a site could then accept its own findings. The
 file is used only when you name it with --accepted; it is never searched for.
 
 Accepting changes no check, no exit code other than 5, and nothing about
-components that could not be checked. A finding that two datasets report can be
-accepted under the plugin or under the package.
+components that could not be checked. For a finding that several datasets
+report, use the finding's advisory ID or any ID in also_reported. Use the
+component type and slug that go with that ID.
 ```
 
 <!-- END GENERATED -->

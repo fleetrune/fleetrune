@@ -49,9 +49,12 @@ func ParseFormat(s string) (Format, error) {
 
 // Options control human-readable output. JSON ignores them.
 type Options struct {
-	RefreshDirs RefreshDirs
-	Color       bool // emit ANSI colour; the caller decides (TTY, NO_COLOR)
-	Width       int  // terminal width in cells; 0 means 100
+	// ShownAttribution records notices already printed in this output.
+	// Only set for a series of reports on one stream.
+	ShownAttribution map[string]bool
+	RefreshDirs      RefreshDirs
+	Color            bool // emit ANSI colour; the caller decides (TTY, NO_COLOR)
+	Width            int  // terminal width in cells; 0 means 100
 	// Now is the reference time for "age" columns in fleet views; zero means
 	// time.Now(). Single-site reports measure dataset age against the scan
 	// time instead, so they are reproducible.

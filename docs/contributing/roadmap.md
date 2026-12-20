@@ -189,6 +189,9 @@ version 1.1.
 
 ## In development
 
+- Check [several WordPress datasets](../reference/matching.md#several-wordpress-datasets)
+  in one scan or rematch. Add local records for a site or the whole fleet.
+
 - [Fleet coverage](../reference/cli/fleet.md#coverage) counts sites per
   plugin or theme. Use `--by=site` to see which sites lack a record.
   Grouped reports give each source notice once at the end.

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -33,6 +35,7 @@ import (
 // and the named files at the core root. Without it the site could look safer.
 //
 // The client ID, activation states, list metadata, coverage and branch reviews stay local.
+// Cloud gets one WordPress summary and no extra WordPress reports in also_reported.
 // Nothing else changes, and nothing unknown is sent: the report is decoded
 // strictly, every field of the format is known, and the bytes that are sent
 // must decode to the original with exactly the removed values changed.
@@ -55,8 +58,9 @@ type Removal struct {
 // names. It also counts advisory records to check by hand. Removing Composer
 // removes these records with the rest of composer_advisories. Format 1.3
 // adds a client ID and activation. Format 1.4 adds coverage, activation
-// list details, branches checked by hand and component scans. None of
-// these additions go to Cloud. Oldest first.
+// list details, branches checked by hand, component scans and additional
+// WordPress datasets. Only the combined summary goes to Cloud in place
+// of the separate WordPress datasets. Oldest first.
 var knownSchemas = []string{"1.0", "1.1", "1.2", "1.3", "1.4"}
 
 // Errors of Redact, besides those of report.Decode.
@@ -109,7 +113,19 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 			e.clearActivation(top["themes"], len(inv.Themes), func(i int) **bool { return &want.Themes[i].Active })
 		}
 	}
-	if inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil {
+	if len(inv.AdditionalAdvisories) > 0 {
+		a, err := combinedAdvisories(inv)
+		if err != nil {
+			return nil, nil, err
+		}
+		want.Advisories, want.AdditionalAdvisories = a, nil
+		b, err := json.Marshal(a)
+		if err != nil {
+			return nil, nil, errRedact
+		}
+		e.set(top["advisories"], string(b))
+	}
+	if inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil || len(inv.AdditionalAdvisories) > 0 {
 		want.Client, want.WPCLI, want.PluginCoverage = "", nil, nil
 		e.removeLocal(0, top)
 	}
@@ -144,6 +160,52 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	return out, got, nil
 }
 
+// Cloud has one WordPress data object. Use the oldest dates, keep every
+// warning and notice, and join the records to check for each installation.
+// Never cut a licence or drop an unchecked component to fit the old limits.
+func combinedAdvisories(inv *model.Inventory) (*model.AdvisoryMeta, error) {
+	a := &model.AdvisoryMeta{Source: "combined", Undetermined: []model.ComponentRef{}}
+	older := func(x, y string) bool {
+		tx, _ := report.ParseTime(x)
+		ty, _ := report.ParseTime(y)
+		return y == "" || tx.Before(ty)
+	}
+	var notices []string
+	type key struct{ typ, slug, entry string }
+	positions := map[key]int{}
+	for _, d := range report.Datasets(inv) {
+		if d.Composer {
+			continue
+		}
+		a.Records += d.Records
+		a.Stale = a.Stale || d.Stale
+		if older(d.FetchedAt, a.FetchedAt) {
+			a.FetchedAt = d.FetchedAt
+		}
+		if d.FeedUpdatedAt != nil && older(*d.FeedUpdatedAt, deref(a.FeedUpdatedAt)) {
+			a.FeedUpdatedAt = d.FeedUpdatedAt
+		}
+		if d.Attribution != "" && !slices.Contains(notices, d.Attribution) {
+			notices = append(notices, d.Attribution)
+		}
+		for _, u := range d.Undetermined {
+			k := key{u.ComponentType, u.Slug, deref(u.EntryID)}
+			if i, ok := positions[k]; ok {
+				r := &a.Undetermined[i]
+				r.Details = append(r.Details, u.Details...)
+			} else {
+				positions[k] = len(a.Undetermined)
+				a.Undetermined = append(a.Undetermined, u)
+			}
+		}
+	}
+	a.Attribution = strings.Join(notices, " ")
+	if a.Records > policy.MaxAdvisoryRecords || utf8.RuneCountInString(a.Attribution) > policy.MaxAttributionLen {
+		return nil, errors.New("the combined WordPress data exceeds the limits of inventory 1.2")
+	}
+	return a, nil
+}
+
 // removeLocal cuts each run of adjacent local fields in one edit, with
 // the preceding comma or, at the beginning, the following comma. Keys
 // have already been decoded, including escaped spellings.
@@ -156,7 +218,7 @@ func (e *editor) removeLocal(startObject int, top map[string]span) {
 	previous, end := 0, 0
 	for _, key := range keys {
 		switch key {
-		case "client", "plugin_coverage", "wp_cli", "checked_by_hand", "until":
+		case "client", "additional_advisories", "plugin_coverage", "wp_cli", "checked_by_hand", "until":
 			end = top[key].end
 			continue
 		}
@@ -384,7 +446,9 @@ func advisoriesWithoutComposer(inv *model.Inventory, c model.Check) model.Check 
 func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 	gone := func(f *model.Finding) bool { return r.Composer && f.ComponentType == model.ComponentComposer }
 	touched := func(f *model.Finding) bool {
-		return gone(f) || r.Composer && len(f.AlsoReported) > 0 || r.Reasons && hasReason(f)
+		return gone(f) || r.Reasons && hasReason(f) || slices.ContainsFunc(f.AlsoReported, func(other model.OtherReport) bool {
+			return r.Composer || other.ComponentType != model.ComponentComposer
+		})
 	}
 	if !slices.ContainsFunc(want.Findings, func(f model.Finding) bool { return touched(&f) }) {
 		return
@@ -410,9 +474,27 @@ func (e *editor) editFindings(want *model.Inventory, at span, r Removal) {
 		last = i
 		if touched(&f) {
 			finding := e.object(places[i])
-			if r.Composer && len(f.AlsoReported) > 0 {
-				f.AlsoReported = []model.OtherReport{}
-				e.set(finding["also_reported"], "[]")
+			if len(f.AlsoReported) > 0 {
+				// In 1.2 only a package can be in also_reported. Keep the
+				// higher rating even when its source cannot be represented.
+				kept := slices.DeleteFunc(slices.Clone(f.AlsoReported), func(other model.OtherReport) bool {
+					return r.Composer || other.ComponentType != model.ComponentComposer
+				})
+				if len(kept) != len(f.AlsoReported) {
+					f.AlsoReported = kept
+					b, err := json.Marshal(kept)
+					if err != nil {
+						e.failed = true
+						return
+					}
+					e.set(finding["also_reported"], string(b))
+					if f.SeveritySource != nil && (f.ComponentType == model.ComponentCore || len(kept) > 0 && !slices.ContainsFunc(kept, func(other model.OtherReport) bool {
+						return other.Source == *f.SeveritySource && other.Severity == f.Severity
+					})) {
+						f.SeveritySource = nil
+						e.set(finding["severity_source"], "null")
+					}
+				}
 			}
 			if r.Reasons {
 				for _, a := range []struct {

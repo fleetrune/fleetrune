@@ -36,11 +36,11 @@ critical	contact-form-7	5.3.1	5.3.2	CVE-2020-35489
 high	woocommerce	8.2.0	8.2.1	CVE-2023-52222
 ```
 
-Components that could not be checked against the dataset (check them by
+Components that could not be checked against a WordPress dataset (check them by
 hand):
 
 ```console
-$ jq -r '.advisories.undetermined[]? | "\(.component_type) \(.slug) \(.entry_id // "")"' testdata/inventories/clinic.json
+$ jq -r '(.advisories, .additional_advisories[]?) | .undetermined[]? | "\(.component_type) \(.slug) \(.entry_id // "")"' testdata/inventories/clinic.json
 plugin legacy-booking legacy-booking/legacy-booking.php
 ```
 
@@ -52,10 +52,10 @@ $ jq -r '.plugins[]? | select(.origin_hint == "custom_update_source") | .entry_i
 gravityforms/gravityforms.php
 ```
 
-Which dataset a scan used:
+Which WordPress datasets a scan used:
 
 ```console
-$ jq -r '.advisories | if . == null then "no dataset" else "\(.source), fetched \(.fetched_at)" end' testdata/inventories/florist.json testdata/inventories/dental.json
+$ jq -r '(.advisories, .additional_advisories[]?) | if . == null then "no dataset" else "\(.source), fetched \(.fetched_at)" end' testdata/inventories/florist.json testdata/inventories/dental.json
 wordfence, fetched 2026-11-30T08:00:00Z
 no dataset
 ```

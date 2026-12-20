@@ -245,8 +245,9 @@ type Inventory struct {
 	// MissingSoftware): they were not compared with the dataset for plugins and
 	// themes. Null when one of the three lists was not read. It stays when
 	// Composer is left out of a copy.
-	MissingSoftware *int          `json:"missing_software" since:"1.1"`
-	Advisories      *AdvisoryMeta `json:"advisories"` // the dataset for core, plugins and themes
+	MissingSoftware      *int           `json:"missing_software" since:"1.1"`
+	Advisories           *AdvisoryMeta  `json:"advisories"` // first dataset for core, plugins and themes
+	AdditionalAdvisories []AdvisoryMeta `json:"additional_advisories,omitempty" since:"1.4" optional:"true"`
 	// ComposerAdvisories is the dataset for Composer packages; null when none
 	// was given, which means that Composer packages were not checked.
 	ComposerAdvisories *AdvisoryMeta `json:"composer_advisories" since:"1.1"`
@@ -401,7 +402,7 @@ type ComponentRef struct {
 	// JSON does not have them.
 	InstalledVersion *string             `json:"installed_version,omitempty" since:"1.1" within:"composer_advisories"`
 	ComposerGroup    *string             `json:"composer_group,omitempty" since:"1.1" within:"composer_advisories"`
-	Details          []UncheckedAdvisory `json:"details,omitempty" since:"1.2" optional:"true" within:"advisories,composer_advisories"`
+	Details          []UncheckedAdvisory `json:"details,omitempty" since:"1.2" optional:"true" within:"advisories,additional_advisories,composer_advisories"`
 }
 
 // UncheckedAdvisory lists the versions to check by hand. Without an
@@ -465,7 +466,7 @@ type Finding struct {
 	// by its folder (entry_id is null), when the inventory lists one.
 	InstalledAs *ComponentRef `json:"installed_as" since:"1.1"`
 	// AlsoReported are reports of the same vulnerability in the same software
-	// that another dataset makes about the Composer package it came from.
+	// from other WordPress datasets or the package it came from.
 	// They are part of this finding and not findings of their own.
 	AlsoReported []OtherReport `json:"also_reported" since:"1.1"`
 	// KnownExploited is the entry of the list in Inventory.KnownExploited that
@@ -482,6 +483,11 @@ type Finding struct {
 	Accepted            *Acceptance `json:"accepted" since:"1.1"`
 	ExpiredAcceptance   *Acceptance `json:"expired_acceptance" since:"1.1"`
 	SuspendedAcceptance *Acceptance `json:"suspended_acceptance" since:"1.1"`
+}
+
+// ReportedByComposer says whether a package also has this vulnerability.
+func (f Finding) ReportedByComposer() bool {
+	return slices.ContainsFunc(f.AlsoReported, func(r OtherReport) bool { return r.ComponentType == ComponentComposer })
 }
 
 // UpdateAdvice is the version to update a component to, as the text report of
@@ -639,7 +645,7 @@ func (inv *Inventory) Extend13() {
 	}
 }
 
-// Extend14 adds the fields for coverage, activation lists, components and branch reviews.
+// Extend14 adds the fields for multiple WordPress datasets, coverage, activation lists, components and branch reviews.
 func (inv *Inventory) Extend14() {
 	inv.Extend13()
 	inv.SchemaVersion = SchemaVersionCoverage

@@ -36,6 +36,7 @@ const (
 	ReleasePageSize       = 250       // plugins or themes per request
 	MaxReleasePages       = 1000      // per directory
 	MaxReleaseEntries     = 150000    // plugins and themes together
+	MaxWordPressDatasets  = 8         // plus one for Composer
 	MaxAdvisoryBytes      = 256 << 20 // normalized advisory dataset file
 	MaxAdvisoryRecords    = 500000    // records in an advisory dataset
 	MaxFindings           = 20000     // findings in one inventory

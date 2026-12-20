@@ -8,6 +8,51 @@ import (
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
+// mergeWordPress joins only reports from different datasets. Index the
+// earlier findings by exact installation and CVE. A later report goes to
+// the first match, once, even when several CVEs agree. Keep it separate
+// when the list is full.
+func mergeWordPress(earlier, next []model.Finding) []model.Finding {
+	type key struct {
+		component updateKey
+		cve       string
+	}
+	byCVE := map[key]*model.Finding{}
+	for i := range earlier {
+		f := &earlier[i]
+		if f.ComponentType == model.ComponentComposer || f.Malicious {
+			continue
+		}
+		for _, c := range cvesOf(f) {
+			k := key{findingKey(f), c}
+			if byCVE[k] == nil {
+				byCVE[k] = f
+			}
+		}
+	}
+	out := next[:0]
+	for i := range next {
+		g := &next[i]
+		if g.Malicious {
+			out = append(out, *g)
+			continue
+		}
+		var into *model.Finding
+		for _, c := range cvesOf(g) {
+			if f := byCVE[key{findingKey(g), c}]; f != nil && len(f.AlsoReported) < maxOtherReports {
+				into = f
+				break
+			}
+		}
+		if into == nil {
+			out = append(out, *g)
+		} else {
+			absorb(into, g)
+		}
+	}
+	return out
+}
+
 // Composer can install WordPress plugins and themes, so the two datasets can
 // each have a report about the same software: one about the plugin folder,
 // one about the package. mergeReports makes them one finding, so that nobody
@@ -102,8 +147,7 @@ func cvesOf(f *model.Finding) []string {
 // of records for one CVE number. Further reports stay findings of their own.
 const maxOtherReports = policy.MaxOtherReports
 
-// absorb adds the report g about a package to the finding f about the plugin
-// or theme it provides.
+// absorb adds another report of the same vulnerability.
 func absorb(f, g *model.Finding) {
 	f.AlsoReported = append(f.AlsoReported, model.OtherReport{
 		ComponentType: g.ComponentType, Slug: g.Slug, ComposerGroup: g.ComposerGroup, InstalledVersion: g.InstalledVersion,
@@ -111,6 +155,7 @@ func absorb(f, g *model.Finding) {
 	})
 	if model.SeverityRank(g.Severity) > model.SeverityRank(f.Severity) {
 		f.Severity, f.CVSS = g.Severity, g.CVSS
+		f.SeveritySource = nil
 		if g.Source != f.Source {
 			f.SeveritySource = model.Str(g.Source)
 		}

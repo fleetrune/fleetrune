@@ -122,9 +122,10 @@ partial inventory is a valid, usable document: the observations in it are
 real, the lists may just be missing items.
 
 When the advisories check is both stale and partial, the status is
-`partial` and the reason `multiple`. Staleness is not lost: the report, and
-the stderr warning, still say the data is stale, and the JSON has
-`advisories.stale: true` whatever the check status.
+`partial` and the reason `multiple`. The report and stderr still warn.
+Check `stale` in `advisories`, each entry in `additional_advisories` and
+`composer_advisories`. With [several WordPress files](matching.md#several-wordpress-datasets),
+the status line gives each source and download date.
 
 Each check also has a `skipped` array: how many entries it refused, by
 reason (`special_file`, `symlink_skipped`, `unreadable`, `unsafe_entry`), for example

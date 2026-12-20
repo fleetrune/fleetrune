@@ -54,12 +54,19 @@ func (a Activation) forFindings(inv *model.Inventory) (*model.Inventory, func(mo
 		k.version = ""
 		selected[k] = true
 	}
-	if inv.Advisories != nil {
-		d := *inv.Advisories
+	filter := func(d model.AdvisoryMeta) model.AdvisoryMeta {
 		d.Undetermined = slices.DeleteFunc(slices.Clone(d.Undetermined), func(r model.ComponentRef) bool {
 			return !selected[key{r.ComponentType, r.Slug, deref(r.EntryID), ""}]
 		})
+		return d
+	}
+	if inv.Advisories != nil {
+		d := filter(*inv.Advisories)
 		view.Advisories = &d
+		view.AdditionalAdvisories = slices.Clone(inv.AdditionalAdvisories)
+		for i, d := range view.AdditionalAdvisories {
+			view.AdditionalAdvisories[i] = filter(d)
+		}
 	}
 	if inv.ComposerAdvisories != nil {
 		d := *inv.ComposerAdvisories

@@ -356,6 +356,9 @@ func (r *clientReport) dates(when string, inv *model.Inventory) {
 		if a.Composer {
 			name = "Additional software"
 		}
+		if len(inv.AdditionalAdvisories) > 0 {
+			name += " (" + md(a.Source) + ")"
+		}
 		fmt.Fprintf(r, "- %s vulnerability list downloaded %s", name, report.FormatTime(a.FetchedAt))
 		if a.FeedUpdatedAt != nil {
 			r.WriteString(", updated " + report.FormatTime(*a.FeedUpdatedAt))
@@ -529,7 +532,15 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 	for _, g := range names.Groups(fs) {
 		row := clientRow{label: md(clientKinds.Replace(names.GroupLabel(g, fs[g.Entries[0]])))}
 		for _, i := range g.Entries {
-			row.add(clientFinding(fs[i])...)
+			cells := clientFinding(fs[i])
+			if len(inv.AdditionalAdvisories) > 0 {
+				sources := []string{fs[i].Source}
+				for _, other := range fs[i].AlsoReported {
+					sources = append(sources, other.Source)
+				}
+				cells[2] += " (" + md(strings.Join(sources, ", ")) + ")"
+			}
+			row.add(cells...)
 		}
 		t.Add(row.cells()...)
 	}

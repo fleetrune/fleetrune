@@ -182,6 +182,24 @@ func scanAge(collected string, now time.Time) string {
 	return report.ShortAge(t, now)
 }
 
+func datasetLines(s FleetSummary) []string {
+	var lines []string
+	for _, site := range s.Sites {
+		var dates []string
+		for _, d := range site.AdvisoryDates {
+			date := d.Source + " " + report.FormatDate(d.FetchedAt)
+			if d.Stale {
+				date += " (stale)"
+			}
+			dates = append(dates, date)
+		}
+		if len(dates) > 0 {
+			lines = append(lines, site.Name+": "+strings.Join(dates, ", "))
+		}
+	}
+	return lines
+}
+
 // datasetAge is the age of the site's advisory data at comparison: of
 // the older dataset when there are two.
 func datasetAge(s SiteSummary) string {
@@ -473,6 +491,9 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 	}
 	line += composerText(s)
 	o.para(line, "  ", "  ", tf.Plain)
+	for _, s := range datasetLines(s) {
+		o.para(s, "  ", "    ", plain)
+	}
 	if line := s.coverage.String(); line != "" {
 		o.para(line, "  ", "    ", plain)
 	}
@@ -1245,6 +1266,9 @@ func (o *textOut) findingBlocks(fs []FleetFinding, names map[string]report.Compo
 		if a := f.Accepted; a != nil {
 			details += "\x00" + a.Expires + "\x00" + a.Reason
 		}
+		if f.several {
+			details += "\x00" + f.Source
+		}
 		return groupKey{details: details, fix: advisory.Key(f.ComponentType, deref(f.FixedVersion))}
 	}
 	// A single file can occur in both plugin directories. Keep the two
@@ -1340,6 +1364,9 @@ func (o *textOut) findingBlocks(fs []FleetFinding, names map[string]report.Compo
 		}
 		if title := report.ShortTitle(tf.Sanitize(f.Title)); title != "" {
 			o.para(title, indent, indent, plain)
+		}
+		if f.several {
+			o.para("Source: "+f.Source, indent, indent, plain)
 		}
 		label, ref := tf.Sanitize(report.AdvisoryLabel(f.Finding)), tf.Sanitize(f.Reference)
 		switch {
@@ -1586,6 +1613,9 @@ func renderMarkdown(v any, opts report.Options, credits []string) ([]byte, error
 		}
 		if t.Repeated > 0 {
 			p(".%s", repeatedText(t.Repeated))
+		}
+		for _, s := range datasetLines(x) {
+			p("\n- %s", md(s))
 		}
 		if s := composerText(x); s != "" {
 			p("\n- **Composer packages:**%s", strings.TrimPrefix(strings.TrimPrefix(s, " Composer packages"), " were"))
@@ -1937,6 +1967,9 @@ func mdFindings(b *strings.Builder, names map[string]report.ComponentNames, fs [
 			conf = "low"
 		}
 		advisory := tf.MarkdownLink(report.AdvisoryLabel(f.Finding), f.Reference)
+		if f.several {
+			advisory += " (" + md(f.Source) + ")"
+		}
 		if id := report.AdvisoryIDNote(f.Finding); id != "" {
 			advisory += " (ID " + md(id) + ")"
 		}

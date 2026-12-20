@@ -177,7 +177,7 @@ func packageFindings(inv *model.Inventory) (about, name int) {
 	for _, f := range inv.Findings {
 		if f.ComponentType == model.ComponentComposer {
 			about++
-		} else if len(f.AlsoReported) > 0 {
+		} else if f.ReportedByComposer() {
 			name++
 		}
 	}
@@ -226,6 +226,9 @@ func whyExtended(inv *model.Inventory, more int) string {
 	}
 	if inv.SchemaVersion == model.SchemaVersionCoverage {
 		why := "Cloud reads through 1.2. The client ID, activation states, WP-CLI list details and plugin coverage are not sent"
+		if len(inv.AdditionalAdvisories) > 0 {
+			why += ". WordPress datasets share one summary with the oldest dates and all notices. Extra WordPress reports stay local. Findings keep their sources and highest ratings"
+		}
 		if inv.HasBranchReview() {
 			why += ". Marks for branches checked by hand stay local"
 		}

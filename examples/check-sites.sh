@@ -45,6 +45,9 @@
 # DIR/advisories.json and DIR/cisa-kev.json, where earlier versions of this
 # script had them, still work; a file in DIR/data is used first.
 # Set FLEETRUNE_WORDFENCE=/path/to/file.json to use that dataset instead.
+# FLEETRUNE_EXTRA_ADVISORIES adds WordPress files, one path per line.
+# Add --advisories=FILE to a site line for a file for that site alone.
+# In hosting.txt use absolute local paths before FROM.
 # A relative path starts in the working directory. A missing override stops the run.
 #
 # With data/osv-packagist.json the automatic Composer check needs at least
@@ -148,6 +151,9 @@ done
 if [ "$copy_only" -eq 1 ] && [ ! -f "$base/hosting.txt" ]; then die "--copy-only needs hosting.txt"; fi
 
 options=(--advisories="$wordfence")
+while IFS= read -r path; do
+  if [ -n "$path" ]; then options+=(--advisories="$path"); fi
+done <<< "${FLEETRUNE_EXTRA_ADVISORIES:-}"
 composer=()
 if [ -n "$packages" ]; then
   options+=(--include-composer=if-present --advisories="$packages")
@@ -203,6 +209,7 @@ if [ -f "$base/hosting.txt" ]; then
     given=""
     client=""
     wp_cli=""
+    advisories=""
     login=""
     identity=""
     port=""
@@ -234,6 +241,13 @@ if [ -f "$base/hosting.txt" ]; then
             die "$label: --client needs a client ID of 1 to 100 letters, digits, dots, underscores or hyphens, no dot or hyphen first"
           fi
           continue ;;
+        --advisories=*)
+          case "${word#*=}" in
+            *[!a-zA-Z0-9._/-]* | /) die "$label: --advisories needs an absolute local file name" ;;
+            /*) advisories="${advisories:+$advisories }$word" ;;
+            *) die "$label: --advisories needs an absolute local file name" ;;
+          esac
+          continue ;;
         --wp-cli=*)
           if [ -n "$wp_cli" ]; then die "$label: --wp-cli is there twice"; fi
           case "${word#*=}" in
@@ -243,7 +257,7 @@ if [ -f "$base/hosting.txt" ]; then
           esac
           continue ;;
         --core-dir=* | --content-dir=*) ;;
-        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --client=ID and --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
+        *) die "$label: only --core-dir=PATH and --content-dir=PATH can come before FROM for the layout, and --identity=KEY with optional --port=N and --ssh-config=FILE for the login, or --client=ID, --advisories=FILE and --wp-cli=FILE for the scan; see check-sites.sh --help" ;;
       esac
       if [ "$how" != rsync ]; then die "$label: --core-dir and --content-dir work only with rsync; snapshot-sftp.sh copies the standard layout only"; fi
       if ! valid_dir "${word#*=}"; then
@@ -265,6 +279,7 @@ if [ -f "$base/hosting.txt" ]; then
     # FROM last, as it may have a tab in it. The options get a '+' first, so
     # that the field is never empty: read takes two tabs for one.
     scan_only="${client:+--client=$client}"
+    if [ -n "$advisories" ]; then scan_only="${scan_only:+$scan_only }$advisories"; fi
     if [ -n "$wp_cli" ]; then scan_only="${scan_only:+$scan_only }$wp_cli"; fi
     printf '%s\t%s\t+%s\t+%s\t+%s\t%s\n' "$label" "$how" "$login" "$given" "$scan_only" "${src%/}" || cannot_write
   done < "$base/hosting.txt" > "$scan_list.new" || cannot_write

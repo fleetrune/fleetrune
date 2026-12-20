@@ -147,9 +147,11 @@ Vulnerability check:
                                 outside DIR. On Unix it may be a link, such as
                                 advisories.json -> advisories-2026-12-15.json; the
                                 file it leads to is checked. Without this flag no
-                                vulnerability check runs. Give it twice to check
-                                WordPress components with one dataset and Composer
-                                packages with another (--include-composer or --component)
+                                vulnerability check runs. Repeat for up to eight
+                                WordPress datasets with distinct sources and one
+                                Composer dataset (--include-composer or --component).
+                                Each file has its own age. Several WordPress
+                                datasets need inventory 1.4.
   --exploited=FILE              list of vulnerabilities known to be exploited, also
                                 written by fleetrune-advisories (needs --advisories;
                                 must be outside DIR). Findings on it are marked and
@@ -294,6 +296,7 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=ID (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
+                                --advisories=FILE (repeatable),
                                 --composer-unversioned=PACKAGE (repeatable),
                                 --wp-cli=FILE (only here, one list per site),
                                 --plugin-coverage (also available for all sites)
@@ -306,7 +309,8 @@ The status line names stale data even on a complete scan.
   --core-checksums=FILE|DIR     as for scan. A site can give its own file or directory.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
-  --advisories=FILE             as for scan, also twice; checked again for every site
+  --advisories=FILE             as for scan. Repeat for all sites. A site line adds
+                                its files after these. Keep files outside every site.
   --plugin-coverage             as for scan, for every site. Saves coverage in
                                 each inventory. Use fleet coverage DIR to read it.
   --max-wp-cli-age=AGE          age limit for all activation lists (default 7d).
@@ -742,7 +746,8 @@ A rematch keeps the component scope, client ID, activation states and WP-CLI
 list details. It recalculates saved plugin coverage and writes at least 1.2.
 Check Composer branches again against the new data.
 
-  --advisories=FILE           local dataset for core, plugins and themes
+  --advisories=FILE           local dataset for core, plugins and themes. Repeat
+                              for up to eight distinct WordPress sources.
   --composer-advisories=FILE  local dataset for the saved Composer packages
   --exploited=FILE            mark findings on this list
   --accepted=FILE             apply these rules as of the comparison date
@@ -1028,8 +1033,9 @@ Composer packages (Bedrock and other sites with a composer.lock)
 Staleness: the dataset is stale when it was fetched, or the feed itself was
 last updated, more than 7 days before the scan (either one is enough: a
 fresh download of a feed that stopped updating is still old data). A stale
-dataset is still used. The status line and stderr warn. The JSON says
-"advisories.stale": true. Change the threshold with --max-advisory-age=36h
+dataset is still used. The status line and stderr warn. In JSON, check
+stale in advisories, each entry of additional_advisories and
+composer_advisories. Change the threshold with --max-advisory-age=36h
 or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
@@ -1056,8 +1062,11 @@ Use --plugin-coverage with scan or scan-all and a WordPress dataset.
 A record for another version still counts. Read saved results with
 fleet coverage DIR. Add --releases to flag missing directory entries.
 For a local advisory file, use fleetrune schema advisories and check the
-file with fleetrune-advisories inspect FILE. Run a separate scan with it.
-Only one WordPress dataset can be used at a time. Local records also
+file with fleetrune-advisories inspect FILE. Add --advisories=local.json
+to the regular scan or rematch. Use a distinct source for each WordPress
+file. With a shared CVE on the same installed component, the first file
+supplies the finding and also_reported lists the other reports. The
+highest severity counts. Any of the IDs can be accepted. Local records
 match by slug and version. They cannot specify a publisher or override
 low confidence. Compare the installed files with the publisher's copy.
 An accepted file marks reviewed findings. It cannot supply an advisory.
@@ -1210,8 +1219,9 @@ directory it scans, because a site could then accept its own findings. The
 file is used only when you name it with --accepted; it is never searched for.
 
 Accepting changes no check, no exit code other than 5, and nothing about
-components that could not be checked. A finding that two datasets report can be
-accepted under the plugin or under the package.
+components that could not be checked. For a finding that several datasets
+report, use the finding's advisory ID or any ID in also_reported. Use the
+component type and slug that go with that ID.
 `,
 	"brief": helpBrief,
 
@@ -1671,7 +1681,7 @@ choice. Read composer.lock if present.
                                     whole, up to 16 MiB each (version.php 64 KiB)
                                     and 128 MiB in total. Skip vendor/.
    The --advisories files            outside DIR, streamed, up to ` + mibText(policy.MaxAdvisoryBytes) + `
-                                     each; at most one for WordPress and one for
+                                     each; up to eight for WordPress and one for
                                      Composer packages
    The --releases file               outside DIR, up to 32 MiB for core, plugins
                                      and themes. No site data leaves the scanner.
@@ -1886,6 +1896,9 @@ func (req scanAllRequest) planTable(exists bool, names []siteName) string {
 		options = add(options, "content-dir", s.contentDir)
 		options = add(options, "core-checksums", s.checksumsPath)
 		options = add(options, "wp-cli", s.wpCLIPath)
+		for _, path := range s.advisories {
+			options = add(options, "advisories", path)
+		}
 		if s.pluginCoverage {
 			options = append(options, "--plugin-coverage")
 		}

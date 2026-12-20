@@ -9,6 +9,12 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- Repeat `--advisories` to check [local plugin records](docs/guides/premium-and-custom-plugins.md)
+  alongside the public dataset in a scan, nightly job or rematch.
+  Reports show each source and date. Reports of the same CVE on the
+  same installation share one finding. Several WordPress datasets
+  need inventory 1.4.
+
 - Look up scanner, fetcher and uploader messages in
   [troubleshooting](docs/troubleshooting.md) and the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
   The [AI guide](docs/guides/ai-assistant.md#read-the-warnings-and-actions)

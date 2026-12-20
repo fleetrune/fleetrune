@@ -541,6 +541,9 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 		} else {
 			s += ", no vulnerability check (no --advisories)"
 		}
+		if len(inv.AdditionalAdvisories) > 0 {
+			s += report.StaleStatus(inv)
+		}
 		fmt.Fprintf(e.stderr, "%s; done in %s\n", s, elapsed.Round(time.Millisecond))
 	}
 	for _, c := range inv.Checks {
@@ -584,7 +587,7 @@ func scanNotes(e env, inv *model.Inventory, elapsed time.Duration, subject strin
 	staleWarnings(e, inv, subject, dirs)
 }
 
-// The two advisory files can come in either order. If their directories
+// The advisory files can come in either order. If their directories
 // differ, the inventory alone cannot tell which file supplied which data.
 func refreshDirs(opts scanner.Options) report.RefreshDirs {
 	dirs := report.RefreshDirs{}
@@ -595,7 +598,12 @@ func refreshDirs(opts scanner.Options) report.RefreshDirs {
 	}
 	set("releases", opts.ReleasesPath)
 	set("cisa-kev", opts.ExploitedPath)
-	if paths := opts.AdvisoryPaths; len(paths) == 1 || len(paths) == 2 && filepath.Dir(paths[0]) == filepath.Dir(paths[1]) {
+	if paths := opts.AdvisoryPaths; len(paths) > 0 {
+		for _, path := range paths[1:] {
+			if filepath.Dir(path) != filepath.Dir(paths[0]) {
+				return dirs
+			}
+		}
 		set("wordfence", paths[0])
 		set("osv-packagist", paths[0])
 	}
@@ -610,7 +618,7 @@ func staleWarnings(e env, inv *model.Inventory, subject string, dirs report.Refr
 		when = "this comparison"
 	}
 	for _, d := range report.StaleDatasets(inv) {
-		name := "the " + strings.TrimSuffix(d.Name(), "data") + "dataset"
+		name := "the " + strings.TrimSuffix(d.SourceName(inv), "data") + "dataset"
 		if report.DatasetAhead(inv, d) {
 			warn(e, subject, name+" is dated more than 24 hours after "+when+" (fetched "+
 				report.FormatTime(d.FetchedAt)+"), so it counts as stale; check the clock. To refresh: "+dirs.Fetch(d.Source))

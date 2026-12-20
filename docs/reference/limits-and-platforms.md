@@ -24,7 +24,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | Core paths in a report | up to 10,000 exception paths in natural order in the JSON inventory, first 20 per kind in text and Markdown, first 20 per change in fleet views |
 | Directory entries listed per scan | 10,000 |
 | Plugins + themes + Composer packages | 5,000 |
-| Advisory dataset | 256 MiB, 500,000 records each; at most one for WordPress and one for Composer packages |
+| Advisory dataset | 256 MiB, 500,000 records each; up to eight for WordPress and one for Composer packages |
 | [Release file](../guides/find-updates.md) | 32 MiB and 150,000 plugin and theme entries together |
 | List of known exploited vulnerabilities | 8 MiB, 50,000 entries |
 | Accepted file | 1 MiB, 5,000 entries; reason up to 500 characters; expiry date at most 12 months ahead |
