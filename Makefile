@@ -13,10 +13,10 @@ SHELL := bash
 GO ?= go
 # Version embedded with -X github.com/fleetrune/fleetrune/internal/buildinfo.Version. Release builds get it from GoReleaser
 # (the tag without the leading v); local builds use git describe when there is
-# a repository, else "0.4.0-dev" (internal/buildinfo's default).
+# a repository, else "0.5.0-dev" (internal/buildinfo's default).
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || true)
 ifeq ($(strip $(VERSION)),)
-VERSION := 0.4.0-dev
+VERSION := 0.5.0-dev
 endif
 REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 

@@ -41,7 +41,7 @@ make build
 ```
 
 builds the three binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
-with the version from `git describe`, or `0.4.0-dev` outside a Git clone. Without make:
+with the version from `git describe`, or `0.5.0-dev` outside a Git clone. Without make:
 
 ```sh
 CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
@@ -50,14 +50,14 @@ CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 The programs take their version from one variable,
 `internal/buildinfo.Version`. To embed a version:
 `-ldflags "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.1.0"`.
-Without it, `fleetrune --version` prints `fleetrune 0.4.0-dev (go1.27.5 darwin/arm64)`
-and `fleetrune-advisories --version` prints `fleetrune-advisories 0.4.0-dev`.
+Without it, `fleetrune --version` prints `fleetrune 0.5.0-dev (go1.27.5 darwin/arm64)`
+and `fleetrune-advisories --version` prints `fleetrune-advisories 0.5.0-dev`.
 
 `make help` lists every target:
 
 <!-- docs-check: skip (make help from an earlier checkout) -->
 ```text
-FleetRune make targets (VERSION=0.4.0-dev):
+FleetRune make targets (VERSION=0.5.0-dev):
   help              Show this list of targets
   build             Build the binaries into ./bin (static, -trimpath, stripped)
   test              Run all tests (unit and integration) once, without the race detector

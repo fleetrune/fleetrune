@@ -365,7 +365,7 @@ False negatives (vulnerable, not reported):
   listed. No check becomes `partial` and the report does not mention them.
 - **Not in the feed.** Wordfence can have records for commercial plugins.
   A publisher may disclose a problem only to customers, or use a
-  different slug for a paid edition. On `next`, `scan` and `scan-all` with
+  different slug for a paid edition. `scan` and `scan-all` with
   [`--plugin-coverage`](cli/scan.md) count plugin and theme slugs without a record in the supplied
   WordPress dataset. The check uses the same case and alias rules as matching,
   before comparing versions. It cannot detect a missing advisory for a

@@ -218,7 +218,7 @@ See 'fleetrune help exit-codes'.
   dataset and [Composer packages](../../guides/check-composer-packages.md) with another. The
   Composer dataset needs `--include-composer`. A scan with only that one is partial, because
   core, plugins and themes were not checked.
-- **`--plugin-coverage`** on `next` needs `--advisories` and text or Markdown.
+- **`--plugin-coverage`** needs `--advisories` and text or Markdown.
   It counts plugin and theme slugs without a record in the WordPress
   dataset, even for another version. Each list shows up to ten names.
   Without release data this includes free software. Add `--releases`

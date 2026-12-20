@@ -33,7 +33,7 @@ client name and known activation states. `schemas/inventory-v1.json` covers all 
 0.1 published it. [schemas/inventory-v1.1.json](../../schemas/inventory-v1.1.json)
 is the schema shipped with 0.3.1.
 [schemas/inventory-v1.2.json](../../schemas/inventory-v1.2.json) is the
-schema shipped with 0.4.0. [Upgrade readers first](../start/upgrade.md#from-04-to-the-next-release).
+schema shipped with 0.4.0. [Upgrade readers first](../start/upgrade.md#from-04-to-05).
 
 A custom [WordPress dataset](advisory-dataset.md) can also give a finding
 extra CVE numbers (`other_cves`) or mark it as `malicious`. Either needs
@@ -785,6 +785,8 @@ still `null` where it was.
 
 ## What 1.3 adds
 
+Reading inventory 1.3 needs FleetRune 0.5.0 or later.
+
 `client` is an optional top-level string. Only a site given
 [`--client=NAME`](../guides/scan-many-sites.md#group-sites-by-client)
 has it. Use 1 to 100 ASCII letters, digits, underscores, dots or hyphens.
@@ -1009,7 +1011,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   fields. FleetRune 0.1 reads only 1.0, and 0.2 and 0.3 read through 1.1.
   They name the first unknown field. Examples include `missing_software`
   in 1.1 and `matched_at`, `release_data` or `composer_development_left_out`
-  in 1.2. FleetRune 0.4 reads through 1.2. The next release reads through 1.3.
+  in 1.2. FleetRune 0.4 reads through 1.2. FleetRune 0.5 reads through 1.3.
   FleetRune 0.4.0 reports `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
   `fleetrune-upload` reads original scans through 1.3 and sends through 1.2.
 - **Your readers** should ignore unknown fields and unknown reason codes,
@@ -1027,7 +1029,7 @@ exit code 0. Only the attribution string is shortened:
 ```json
 {
   "schema_version": "1.0",
-  "scanner_version": "0.4.0",
+  "scanner_version": "0.5.0",
   "collected_at": "2026-12-15T05:28:19Z",
   "label": "Acme Ltd",
   "status": "complete",

@@ -1,6 +1,6 @@
 ---
 title: "Upgrade and uninstall"
-description: "Replace an older version, what to change when you come from 0.1, 0.2 or 0.3, what happens to saved files, and how to remove FleetRune."
+description: "Replace an older version, what to change when you come from 0.1, 0.2, 0.3 or 0.4, what happens to saved files, and how to remove FleetRune."
 weight: 40
 ---
 
@@ -28,7 +28,7 @@ unpack the new programs in a folder of their own and continue with step 2.
    [`make build`](../contributing/build.md#build) takes the version from
    `git describe` and drops the leading `v`. After a tag you can see a
    commit count and hash, as in `0.4.0-14-g98cf279`. Local changes can
-   add `-dirty`. Without Git information the default is `0.4.0-dev`,
+   add `-dirty`. Without Git information the default is `0.5.0-dev`,
    as for a plain `go build`.
 
 2. Replace each program where you use it. Upgrade the machines that read
@@ -59,7 +59,7 @@ unpack the new programs in a folder of their own and continue with step 2.
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
 
-## From 0.4 to the next release
+## From 0.4 to 0.5
 
 Upgrade readers before using [client groups](../guides/scan-many-sites.md#group-sites-by-client)
 or [saved WP-CLI lists](../guides/scan-a-snapshot.md#plugin-and-theme-activation).
@@ -68,7 +68,7 @@ A client name or a known plugin or theme state needs
 FleetRune 0.4.0 reports
 `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
 
-The next release reads through 1.3. Keep your saved inventories.
+Reading 1.3 needs FleetRune 0.5.0 or later. Keep your saved inventories.
 Plain scans still write 1.0. Without either addition a scan writes the
 same format as before. A rematch keeps the client and activation states.
 
@@ -86,6 +86,7 @@ separately. It can name a client.
   Set `REMATCH_FAILED=0` to skip the comparison. The script removes
   `rematch.XXXXXXXX` folders older than seven days by default.
   Set `REMATCH_KEEP_DAYS` to change that time or to `0` to keep them all.
+- **CI.** Set `FLEETRUNE_REF` to `v0.5.0` in the [templates](../guides/ci.md).
 
 ## From 0.3 to 0.4
 
@@ -264,11 +265,11 @@ fleetrune validate "$HOME/fleetrune-accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Read `schema_version`. The [next release](#from-04-to-the-next-release) reads through 1.3. FleetRune 0.4 reads [1.0, 1.1 and 1.2](../reference/inventory-schema.md). FleetRune 0.2 and 0.3 read through 1.1, and 0.1 reads only 1.0. Readers before 0.4 name the first unknown field, such as `missing_software` in 1.1 or `matched_at` or `release_data` in 1.2 ([mixed versions](#mixed-fleetrune-versions)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Read `schema_version`. [FleetRune 0.5](#from-04-to-05) reads through 1.3. FleetRune 0.4 reads [1.0, 1.1 and 1.2](../reference/inventory-schema.md). FleetRune 0.2 and 0.3 read through 1.1, and 0.1 reads only 1.0. Readers before 0.4 name the first unknown field, such as `missing_software` in 1.1 or `matched_at` or `release_data` in 1.2 ([mixed versions](#mixed-fleetrune-versions)). |
 | Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
-| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. FleetRune 0.4 reads 1.0 and 1.1. A brief with `spellings` or `totals.notices` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
+| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. FleetRune 0.4 and 0.5 read 1.0 and 1.1. A brief with `spellings` or `totals.notices` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
 | `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
@@ -286,7 +287,7 @@ your side. [Troubleshooting](../troubleshooting.md#mixed-fleetrune-versions) has
 
 With the Composer dataset, `check-sites.sh` and `nightly.sh` automatically
 need at least inventory 1.2 for sites without `composer.lock`.
-FleetRune 0.4 reads 1.2. It refuses [1.3](#from-04-to-the-next-release)
+FleetRune 0.4 reads 1.2. It refuses [1.3](#from-04-to-05)
 and names the version.
 
 A scan with a dataset from an earlier pre-release build stops with exit code

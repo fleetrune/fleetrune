@@ -8,7 +8,7 @@ weight: 90
 
 ## One directory for all clients
 
-On `next`, [give sites a client name](scan-many-sites.md#group-sites-by-client)
+[Give sites a client name](scan-many-sites.md#group-sites-by-client)
 in `sites.txt` or `hosting.txt`. For a single scan use `--client`.
 Keep the inventories together. Try it with two clients and three site labels.
 Use the long age limit only for these fixed sample dates.
@@ -73,7 +73,7 @@ unnamed sites. A directory of untagged sites still works as one group.
 
 ## One monthly report
 
-On `next`, compare two saved scans with `--audience=client`. You get one
+Compare two saved scans with `--audience=client`. You get one
 Markdown report with a section for each site. Try the sample files.
 
 ```sh

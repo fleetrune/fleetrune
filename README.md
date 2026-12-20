@@ -5,17 +5,17 @@ plugins, must-use plugins and themes in local site folders. It can also
 list Composer packages. With data you supply, it can check for known
 vulnerabilities, find updates and compare core files against checksums.
 It runs no site code and never writes to a site. Site files alone cannot tell which plugins are active.
-On `next`, you can supply a [saved WP-CLI list](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation).
+You can supply a [saved WP-CLI list](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation).
 FleetRune cannot detect malware or prove that a site is safe.
 
 ## Install
 
 On Linux or macOS, use Git and Go 1.26 or newer for the examples below.
-Start in a clone of `v0.4.0` for the sample sites, scripts and both programs.
+Start in a clone of `v0.5.0` for the sample sites, scripts and both programs.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.4.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.5.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -28,7 +28,7 @@ This builds the scanner `fleetrune` and the fetcher `fleetrune-advisories`.
 The [install guide](docs/start/install.md)
 also covers Homebrew, [signed downloads](docs/security/verify-a-release.md),
 containers and [Windows](docs/start/install.md#windows).
-See [what changed in 0.4](docs/start/upgrade.md#from-03-to-04).
+See [what changed in 0.5](docs/start/upgrade.md#from-04-to-05).
 
 <a id="try-it-with-sample-sites"></a>
 
@@ -90,7 +90,7 @@ then [schedule the fetch and scan](docs/guides/schedule.md).
 
 ## Documentation
 
-FleetRune is early software (0.4). It has had no external security audit.
+FleetRune is early software (0.5). It has had no external security audit.
 Before running it on a production server, read the [security overview](docs/security/_index.md)
 and [threat model](docs/security/threat-model.md).
 

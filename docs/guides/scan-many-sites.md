@@ -50,7 +50,7 @@ or writing.
 
 ## Group sites by client
 
-On `next`, put `--client=NAME` on each line that belongs to a client.
+Put `--client=NAME` on each line that belongs to a client.
 In `sites.txt`, use a tab after the site label and another after the directory. This is
 a [per-site option](#sites-with-an-unusual-layout). Move a line and
 the client goes with it. A line without the option still works.

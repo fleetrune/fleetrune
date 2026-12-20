@@ -24,8 +24,8 @@ Needs FleetRune 0.2 or newer. For 0.1 there is a
 
 ## Record a decision
 
-On Linux and macOS, use [`fleetrune accept`](../reference/cli/accept.md)
-on `next`. Start with a saved inventory. Here the sample scan exits 1
+On Linux and macOS, use [`fleetrune accept`](../reference/cli/accept.md).
+Start with a saved inventory. Here the sample scan exits 1
 because one plugin has no version. The sample data has fixed dates.
 Use the long age limit only for the sample.
 

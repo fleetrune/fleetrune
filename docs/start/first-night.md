@@ -42,7 +42,7 @@ no argument. It reads `$HOME/fleetrune/wordfence.env` and writes only to
 On `next`, the unreleased [upload job](../guides/upload-to-cloud.md#6-run-it-every-night)
 uses the same folder and also needs `DIR/upload-list.txt`.
 
-If a copy fails on `next`, the [nightly job](../guides/schedule.md#when-a-copy-fails)
+If a copy fails, the [nightly job](../guides/schedule.md#when-a-copy-fails)
 can still alert on new advisories for the last scan up to seven days old.
 It saves that report separately in `DIR/rematch.XXXXXXXX`. Set
 `REMATCH_FAILED=0` to skip this step.

@@ -8,7 +8,7 @@ weight: 40
 
 For the person who decides whether FleetRune may run on client servers.
 Every claim links to the code, test or document that backs it.
-FleetRune 0.4 is new and has had **no external security audit**;
+FleetRune 0.5 is new and has had **no external security audit**;
 what follows is the project's own analysis, so there is a
 [15-minute trial](#a-15-minute-trial) to check the main claims yourself.
 

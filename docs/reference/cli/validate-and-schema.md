@@ -23,10 +23,10 @@ when a dataset was given). A directory stands for the *.json files directly in i
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
 
-This build reads inventories through 1.3. In 1.2 and 1.3 a numbered writer
-must be from the 0.3.1 line or later. On a rematch that is matched_by. A scan
-in either format
-cannot have advisory data fetched more than 24 hours after collected_at.
+This build reads inventories through 1.3. Reading 1.3 needs FleetRune 0.5.0
+or later. In 1.2 and 1.3 a numbered writer must be from the 0.3.1 line or
+later. On a rematch that is matched_by. A scan in either format cannot have
+advisory data fetched more than 24 hours after collected_at.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are
@@ -130,7 +130,7 @@ Prints the FleetRune version, Go version and platform.
 <!-- END GENERATED -->
 
 `fleetrune --version`, `-v` and `version` are the same, and print the same
-version as `fleetrune-advisories --version` (`0.4.0-dev` for a source build).
+version as `fleetrune-advisories --version` (`0.5.0-dev` for a source build).
 
 ```sh
 fleetrune version

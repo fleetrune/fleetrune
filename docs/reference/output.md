@@ -83,7 +83,7 @@ Exit codes: [all commands](exit-codes.md).
 
 Text and Markdown show [coverage](../start/read-a-report.md#coverage)
 when there is a gap or a must-use plugin lacks a version header.
-On `next`, [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md)
+[`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md)
 also lists plugin and theme slugs without WordPress advisory records.
 `scan-all` prints the lists after each site. With `--releases` both
 commands narrow the lists to possible premium or custom software.

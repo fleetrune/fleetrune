@@ -39,7 +39,7 @@ script says when the site has one.
 
 ## Plugin and theme activation
 
-On `next`, save a list when you make the copy. The files alone cannot
+Save a list when you make the copy. The files alone cannot
 tell which plugins or themes WordPress uses. The scanner reads the saved
 list and never runs WP-CLI or reads the database.
 

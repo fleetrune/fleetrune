@@ -34,7 +34,7 @@ edition you bought or ask a publisher about your licence.
 
 ## Look for missing records
 
-On `next`, add `--plugin-coverage` to a text or Markdown scan. Try
+Add `--plugin-coverage` to a text or Markdown scan. Try
 the sample first. Its dates are fixed. Use the long age limit only here.
 
 <!-- docs-check: exit 1 (one sample version is unknown) -->

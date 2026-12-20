@@ -83,7 +83,7 @@ below the alert level can call for a later version.
 
 ## Client sections
 
-On `next`, [tag each site](scan-many-sites.md#group-sites-by-client)
+[Tag each site](scan-many-sites.md#group-sites-by-client)
 in `sites.txt` or `hosting.txt`. Set `BY_CLIENT=1` to add the current fleet summary
 by client to a mail. The default is `0`.
 
@@ -190,7 +190,7 @@ When a report includes findings, keep the advisory links and the full
 
 ### When a copy fails
 
-On `next`, `nightly.sh` checks the last inventory of that site against
+`nightly.sh` checks the last inventory of that site against
 tonight's advisory data. It never opens the old copy. The mail says
 which copy the findings concern.
 
@@ -305,7 +305,7 @@ timer below is for local sites.
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
 list and the [scripts](../start/install.md#get-the-example-scripts).
-Copy all the scripts from the same `v0.4.0` checkout as the programs.
+Copy all the scripts from the same `v0.5.0` checkout as the programs.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts" "$HOME/fleetrune/data"
@@ -392,7 +392,7 @@ after the scan.
 
 ### Without mail
 
-On `next`, use `nightly.sh --notify=SERVICE DIR`. It calls
+Use `nightly.sh --notify=SERVICE DIR`. It calls
 [notify.sh](../../examples/notify.sh) when it prints a report. A quiet
 night sends nothing. The scanner stays offline. The script needs Bash
 and curl on a machine that can reach the receiver. Use the scripts from
@@ -617,7 +617,7 @@ same two jobs, each with only the access it needs:
 
 Install the programs in `/usr/local/bin` first ([install](../start/install.md)). The unit
 files and scripts are not in the release archives: run this in a
-[clone of the repository](../start/install.md#build-from-source) on `v0.4.0`. On a client's server, see
+[clone of the repository](../start/install.md#build-from-source) on `v0.5.0`. On a client's server, see
 [below](#on-a-clients-server) what to leave out.
 
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->

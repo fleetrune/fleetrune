@@ -68,7 +68,7 @@ the job needs a trusted cache it can read or the check fails.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `FLEETRUNE_REF` | `v0.4.0` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
+| `FLEETRUNE_REF` | `v0.5.0` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
 | `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums`, `incomplete` or a combination with one severity |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |

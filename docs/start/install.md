@@ -46,7 +46,7 @@ Set the version and your platform: `linux_amd64`, `linux_arm64`,
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-VERSION=0.4.0
+VERSION=0.5.0
 PLATFORM=linux_amd64
 URL="https://github.com/fleetrune/fleetrune/releases/download/v$VERSION"
 curl -fL --remote-name-all "$URL/fleetrune_${VERSION}_$PLATFORM.tar.gz" "$URL/checksums.txt" "$URL/checksums.txt.sigstore.json"
@@ -72,8 +72,8 @@ Gatekeeper: [what to do](../security/verify-a-release.md#macos-gatekeeper).
 
 <!-- docs-check: skip (downloads modules) -->
 ```sh
-go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.4.0
-go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.4.0
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.5.0
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.5.0
 ```
 
 This builds the programs from source into `$(go env GOPATH)/bin`. Go checks
@@ -92,7 +92,7 @@ release are in its `digests.txt`; this prints them in the form Docker uses:
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.4.0/digests.txt |
+curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.5.0/digests.txt |
   sed -n 's/^\([0-9a-f]*\)  \(.*\):[^:]*$/\2@sha256:\1/p' | sort -u
 ```
 
@@ -107,7 +107,7 @@ compiler is needed.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.4.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.5.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -118,15 +118,15 @@ export PATH="$PWD/bin:$PATH"
 
 ```console
 $ fleetrune --version
-fleetrune 0.4.0-dev (go1.27.5 darwin/arm64)
+fleetrune 0.5.0-dev (go1.27.5 darwin/arm64)
 $ fleetrune-advisories --version
-fleetrune-advisories 0.4.0-dev
+fleetrune-advisories 0.5.0-dev
 ```
 
 The build puts both programs in `bin/`. Keep the trailing slash.
 Use the scripts from the same tag.
 See [what changed since 0.3](upgrade.md#from-03-to-04). A plain source build says
-`0.4.0-dev`. `make build` adds the version from Git.
+`0.5.0-dev`. `make build` adds the version from Git.
 See [building and testing](../contributing/build.md#build).
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
@@ -145,15 +145,14 @@ the scripts for [scheduled scans](../guides/schedule.md) and
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
 cd "$HOME/fleetrune/scripts"
-url="https://raw.githubusercontent.com/fleetrune/fleetrune/v0.4.0/examples"
-curl -fL --remote-name-all "$url"/{check-sites,nightly,snapshot-rsync,snapshot-sftp,fetch-data,setup-collector}.sh "$url/collector.inc"
+url="https://raw.githubusercontent.com/fleetrune/fleetrune/v0.5.0/examples"
+curl -fL --remote-name-all "$url"/{check-sites,nightly,notify,snapshot-rsync,snapshot-sftp,fetch-data,setup-collector}.sh "$url/collector.inc"
 chmod +x ./*.sh
 ```
 
 Read them before you run them. Keep `collector.inc` beside the scripts.
-For [notifications](../guides/schedule.md#without-mail) on `next`,
-use the scripts from that checkout and copy [notify.sh](../../examples/notify.sh)
-beside `nightly.sh`. The 0.4 scripts above do not include it.
+For [notifications](../guides/schedule.md#without-mail), keep
+[notify.sh](../../examples/notify.sh) beside `nightly.sh`.
 
 | Script | What it does |
 | --- | --- |
@@ -180,7 +179,7 @@ in it:
 | `accepted.json` | the findings you have [accepted](../guides/accept-findings.md), if any |
 | `inventories/DATE/` | the results of each day, one file for each site |
 | `reported/` | what [nightly.sh](../guides/schedule.md#what-it-compares-with) compares with the next time |
-| `rematch.XXXXXXXX/` | on `next`, a [comparison after a failed copy](../guides/schedule.md#when-a-copy-fails), kept for seven days by default |
+| `rematch.XXXXXXXX/` | a [comparison after a failed copy](../guides/schedule.md#when-a-copy-fails), kept for seven days by default |
 | `last-report.txt`, `last-run.log` | the last thing `nightly.sh` printed, and the complete output of its last run |
 | `snapshots/` | the copies of the sites in `hosting.txt` |
 | `scripts/` | the scripts above, if you downloaded them |
@@ -205,7 +204,7 @@ In PowerShell, clone the release tag and build the programs.
 The sample has fixed dates. Leave out the long age limit for real sites.
 
 ```powershell
-git clone --branch v0.4.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.5.0 https://github.com/fleetrune/fleetrune.git
 Set-Location fleetrune
 $env:CGO_ENABLED = "0"
 go build -trimpath -o bin/ ./cmd/...

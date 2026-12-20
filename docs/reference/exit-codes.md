@@ -448,7 +448,7 @@ A nonzero code makes the service fail, also for new findings.
 program, a list that cannot be read or has a wrong line, no [WordPress dataset](../start/first-night.md#if-the-data-has-another-name), a label used twice. A site whose
 copy failed is not scanned and gives 4, never a scan of an older copy. `nightly.sh` has its
 [own codes](../guides/schedule.md). When several apply the order is 5, 4, 6, 3, 2.
-On `next`, [a failed copy](../guides/schedule.md#when-a-copy-fails) still gives
+[A failed copy](../guides/schedule.md#when-a-copy-fails) still gives
 4 when the script rematches the last scan. A new finding at your level
 in that comparison gives 5. A rematch never counts as fresh release data
 for `ALERT_ON=updates`.

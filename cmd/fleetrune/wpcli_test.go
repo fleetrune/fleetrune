@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
@@ -178,13 +179,15 @@ func TestWPCLIOutside(t *testing.T) {
 func TestInventory12Unchanged(t *testing.T) {
 	scanSupported(t)
 	// Output of v0.4.0 with collected_at set to the test clock.
-	want, err := os.ReadFile("testdata/subdir-v1.2.json")
+	original, err := os.ReadFile("testdata/subdir-v1.2.json")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Only the scanner version changes between builds.
+	want := strings.Replace(string(original), `"scanner_version": "0.4.0-dev"`, `"scanner_version": "`+buildinfo.Version+`"`, 1)
 	args := []string{"scan", sites + "/subdir", "--core-dir=wp", "--content-dir=content", "--include-composer=if-present", "--format=json"}
 	for _, extra := range [][]string{nil, {"--wp-cli=" + tempFile(t, "empty", "[]")}} {
-		if r := runCmd(append(args, extra...)...); r.code != 0 || r.stdout != string(want) {
+		if r := runCmd(append(args, extra...)...); r.code != 0 || r.stdout != want {
 			t.Fatalf("1.2 changed: %+v", r)
 		}
 	}

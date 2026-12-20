@@ -456,7 +456,7 @@ to 64. The collector allows IPv4, IPv6 and Unix sockets for SSH and rsync.
 
 The scan service can read the snapshots and write only in its own `run` directory
 on persistent storage. That holds the inventories, comparison state, lock and logs.
-On `next`, the same account writes [rematches after failed copies](../guides/schedule.md#when-a-copy-fails)
+The same account writes [rematches after failed copies](../guides/schedule.md#when-a-copy-fails)
 to separate `rematch.XXXXXXXX` directories there. It removes them after
 seven days by default (`REMATCH_KEEP_DAYS`). It needs no further access
 to the snapshots or the network for this step.

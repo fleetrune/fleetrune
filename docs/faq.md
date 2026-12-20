@@ -83,7 +83,7 @@ nothing. See [Find updates](guides/find-updates.md).
 
 No. It reads a handful of files as bytes. It never runs PHP, never loads
 WordPress and never connects to the database. A snapshot on your laptop
-is enough. On `next`, you can pass a [saved WP-CLI list](guides/scan-a-snapshot.md#plugin-and-theme-activation)
+is enough. You can pass a [saved WP-CLI list](guides/scan-a-snapshot.md#plugin-and-theme-activation)
 with `--wp-cli=FILE` for plugin and theme activation. Run WP-CLI separately
 on a trusted site.
 
@@ -160,7 +160,7 @@ these with examples.
 ### Does it check paid plugins?
 
 Yes, when the dataset has a record for the installed slug and the
-version can be compared. On `next`, `scan --plugin-coverage` counts slugs
+version can be compared. `scan --plugin-coverage` counts slugs
 missing from the WordPress dataset. Check the publisher's notices too.
 [Premium and custom plugins](guides/premium-and-custom-plugins.md) shows
 how to check a local notice in a second scan.
@@ -309,7 +309,7 @@ site ([see what is new](guides/scan-many-sites.md#see-what-is-new)).
 Not by itself: FleetRune sends nothing. The script `nightly.sh` checks all sites, compares the
 result with the last one, and prints only what is new and high, critical or known to be
 exploited, and what could not be checked that was checked before. Cron or systemd sends that as a mail
-([schedule nightly scans](guides/schedule.md)). On `next` you can also
+([schedule nightly scans](guides/schedule.md)). You can also
 [post a short alert](guides/schedule.md#without-mail) with `nightly.sh --notify`
 and curl. Only the script contacts the receiver.
 
@@ -323,7 +323,7 @@ not a security boundary.
 
 ### Does it run on Windows?
 
-Yes. [Build from `v0.4.0`](start/install.md#windows) with
+Yes. [Build from `v0.5.0`](start/install.md#windows) with
 `go build -trimpath -o bin/ ./cmd/...`. Run `scan` once per site on local NTFS. Give
 the path without links or junctions. There is no Windows download
 or `scan-all`. Use WSL or a Linux container for the released
@@ -377,7 +377,7 @@ invents nothing. Do not give an assistant inventories or reports: they have name
 
 ### Can I send the report to my client?
 
-Yes. On `next`, use `fleetrune report NAME.json --audience=client`
+Yes. Use `fleetrune report NAME.json --audience=client`
 for a [maintenance report](guides/client-report.md) in Markdown.
 For several clients, check the sites in each file before sending it.
 Use `--format=markdown` for the full technical report. Keep the attribution

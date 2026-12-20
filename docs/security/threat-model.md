@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.4 is new and has had **no external
+is left over. FleetRune 0.5 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test
@@ -279,7 +279,7 @@ It must be new or empty. The command has no site roots to check against.
 Keep that directory outside all sites and [leave sites unmounted](isolation.md).
 Windows refuses `--out-dir`.
 
-On `next`, [nightly.sh](../guides/schedule.md#when-a-copy-fails) takes
+[`nightly.sh`](../guides/schedule.md#when-a-copy-fails) takes
 failed copies from the scan list. A server message in the log cannot
 select a site to rematch. Keep the job directory private and outside
 every site. Use each label for only one site. A reused label can match

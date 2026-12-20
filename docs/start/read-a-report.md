@@ -33,7 +33,7 @@ only with the sample. Words you do not know are in the [glossary](../reference/g
 ```console
 $ fleetrune scan testdata/sites/standard --label="Example client" --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 FleetRune report: Example client
-WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.4.0
+WordPress 6.7.1 · standard layout · scanned 2026-12-15 10:05 UTC · FleetRune 0.5.0
 
 ! PARTIAL SCAN: 1 check is partial. Results below may be missing items; do not treat them as
   complete.
@@ -142,8 +142,8 @@ counts the sites that would trip `--fail-on=incomplete`. A site can be in both.
   listed Composer package. Up to three unknown versions are named. A
   plugin can lack a version even when the data has no advisory for it.
   A branch name in a lockfile is known but may be impossible to compare.
-- **Plugin slugs with no advisory record** appears with `scan --plugin-coverage`
-  on `next`. Ask the publisher about these plugins. A record for another
+- **Plugin slugs with no advisory record** appears with `scan --plugin-coverage`.
+  Ask the publisher about these plugins. A record for another
   version keeps a slug off this list. Saved reports cannot show it.
   See [Premium and custom plugins](../guides/premium-and-custom-plugins.md).
 - **Vulnerability data** says which datasets were used, how old they were

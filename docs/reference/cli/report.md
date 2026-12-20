@@ -8,7 +8,7 @@ weight: 25
 
 Shows one saved inventory as a readable report, without scanning again. Use it to look
 at one site after a [`scan-all`](scan-all.md) run, or to make the Markdown for a ticket
-from a file you already have. On `next`, you can also turn a directory of
+from a file you already have. You can also turn a directory of
 inventories into [one report per client](#for-a-client).
 
 <!-- BEGIN GENERATED: help report -->

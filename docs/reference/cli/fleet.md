@@ -306,7 +306,7 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 ## Client groups
 
-On `next`, `summary`, `findings` and `updates` take `--client=NAME`
+`summary`, `findings` and `updates` take `--client=NAME`
 and `--by=client`. Use the [name saved by the scan](../../guides/scan-many-sites.md#group-sites-by-client).
 `components` also accepts `--client=NAME`. A name that matches nothing
 gives exit 4 and a list of up to ten names from the inventories.

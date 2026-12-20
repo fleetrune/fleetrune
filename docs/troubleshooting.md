@@ -437,7 +437,7 @@ copies and failed scans still give a warning each night.
 ### A paid plugin has no finding
 
 Check the installed folder name, edition and version against the
-publisher's notice. On `next`, try `scan --plugin-coverage` with
+publisher's notice. Try `scan --plugin-coverage` with
 `--advisories` in text or Markdown. Omitting `--advisories` or asking for JSON gives
 a usage error for this option. With only a Composer dataset there is
 no plugin count. See [Premium and custom plugins](guides/premium-and-custom-plugins.md)
@@ -546,7 +546,7 @@ NOT CHECKED:
     snapshot-sftp.sh: cannot connect; /home/you/fleetrune/snapshots/florist was not changed
 ```
 
-On `next`, [the nightly mail](guides/schedule.md#when-a-copy-fails) can
+[The nightly mail](guides/schedule.md#when-a-copy-fails) can
 also give findings for the last scan. Check the date beside the site
 under “Not checked tonight”. If the scan is older than seven days, fix
 the copy and scan again. If the comparison failed, check `last-run.log`
@@ -764,7 +764,8 @@ on a release comparison or `unknown field "composer_development_left_out"`
 on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
 A client name or a known state from `--wp-cli` needs 1.3.
-[Upgrade the reader](start/upgrade.md#from-04-to-the-next-release) before scanning again.
+Reading 1.3 needs FleetRune 0.5.0 or later.
+[Upgrade the reader](start/upgrade.md#from-04-to-05) before scanning again.
 
 The same options can give 1.1 one night and 1.2 the next
 ([why](reference/inventory-schema.md)), so a reader that worked yesterday can
@@ -939,7 +940,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   exits before FleetRune has written everything. That is the write-failure
   check working; use `sed -n 1,20p`, which reads to the end, or ignore exit
   4 in that pipeline.
-- **A plain Go build reports version `0.4.0-dev`**. `make
+- **A plain Go build reports version `0.5.0-dev`**. `make
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.

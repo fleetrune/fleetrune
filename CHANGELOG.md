@@ -9,49 +9,6 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
-- [`nightly.sh --notify`](docs/guides/schedule.md#without-mail) can send
-  short alerts to Slack, Microsoft Teams, Google Chat, Discord, a JSON
-  webhook or ntfy. The script uses curl. A failed post gives 2 and keeps
-  the previous comparison.
-- [Premium and custom plugins](docs/guides/premium-and-custom-plugins.md)
-  explains how to check a local advisory file. With `--plugin-coverage`,
-  `scan` and `scan-all` list plugins and themes without advisory records.
-  Add `--releases` to narrow the list to possible premium or custom software.
-  Inventory formats and scan exit codes stay the same.
-
-- [Named client groups](docs/guides/scan-many-sites.md#group-sites-by-client).
-  Use `--client=NAME` in `scan`, `sites.txt` or `hosting.txt`. Only tagged
-  inventories have `client` in format 1.3. Filter fleet summaries,
-  findings and updates or use `--by=client` for totals. Save one
-  [Markdown report per client](docs/guides/client-report.md) with
-  `--audience=client --out-dir=DIR`. Use `--client-names=FILE` for
-  display names. The command prints each file name on stdout.
-  `BY_CLIENT=1` adds sections to nightly mail. Briefs and uploads leave
-  out the client field.
-
-- [Plugin and theme activation](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation)
-  from a local file with `scan --wp-cli=FILE` or per site in a scan list.
-  Known states use inventory 1.3. Reports mark inactive plugins and
-  suggest deleting unused vulnerable ones. Severity stays the same.
-  Filter fleet findings, components, updates and searches with `--active`
-  or `--inactive`. The full upload preview counts the states. They stay local.
-
-- [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
-  scan up to seven days old against new advisory data when a copy fails.
-  The mail gives the copy date. A new finding at your level gives 5.
-  The failed copy alone gives 4. Rematches stay out of uploads and the
-  next comparison. Set `REMATCH_FAILED=0` to skip them.
-  The script removes rematch folders older than seven days on each run.
-  Set `REMATCH_KEEP_DAYS` to change this. Use `0` to keep them all.
-- [`fleetrune accept`](docs/guides/accept-findings.md) adds, lists and removes
-  decisions in an accepted file. Take the component and label from a saved
-  inventory or give them yourself. Edits need Linux or macOS.
-- [Client Markdown](docs/guides/client-report.md) for `report`, `fleet updates`
-  and `fleet diff` with `--audience=client`. Compare two scans or two
-  directories for one monthly report. Site and monthly reports list items
-  to check by hand apart from open findings. The optional names appear only in
-  the report. The inventory and accepted file formats stay the same.
-
 - **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
@@ -90,6 +47,56 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   can describe"), not as an invalid report because of its first unknown field.
 - The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.
+
+## [0.5.0] - 2026-12-20
+
+Group sites by client, write monthly reports and record accepted findings
+from the command line. Nightly scans can send chat alerts and check the
+last scan after a failed copy. Upgrade readers before using client names
+or saved WP-CLI lists. Both can give [inventory 1.3](docs/start/upgrade.md#from-04-to-05).
+Plain scans still write 1.0.
+
+### Added
+
+- [`nightly.sh --notify`](docs/guides/schedule.md#without-mail) can send
+  short alerts to Slack, Microsoft Teams, Google Chat, Discord, a JSON
+  webhook or ntfy. The script uses curl. A failed post gives 2 and keeps
+  the previous comparison.
+- [Premium and custom plugins](docs/guides/premium-and-custom-plugins.md)
+  explains how to check a local advisory file. With `--plugin-coverage`,
+  `scan` and `scan-all` list plugins and themes without advisory records.
+  Add `--releases` to narrow the list to possible premium or custom software.
+  Inventory formats and scan exit codes stay the same.
+- [Named client groups](docs/guides/scan-many-sites.md#group-sites-by-client).
+  Use `--client=NAME` in `scan`, `sites.txt` or `hosting.txt`. Only tagged
+  inventories have `client` in format 1.3. Filter fleet summaries,
+  findings and updates or use `--by=client` for totals. Save one
+  [Markdown report per client](docs/guides/client-report.md) with
+  `--audience=client --out-dir=DIR`. Use `--client-names=FILE` for
+  display names. The command prints each file name on stdout.
+  `BY_CLIENT=1` adds sections to nightly mail. Briefs and uploads leave
+  out the client field.
+- [Plugin and theme activation](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation)
+  from a local file with `scan --wp-cli=FILE` or per site in a scan list.
+  Known states use inventory 1.3. Reports mark inactive plugins and
+  suggest deleting unused vulnerable ones. Severity stays the same.
+  Filter fleet findings, components, updates and searches with `--active`
+  or `--inactive`. The full upload preview counts the states. They stay local.
+- [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
+  scan up to seven days old against new advisory data when a copy fails.
+  The mail gives the copy date. A new finding at your level gives 5.
+  The failed copy alone gives 4. Rematches stay out of uploads and the
+  next comparison. Set `REMATCH_FAILED=0` to skip them.
+  The script removes rematch folders older than seven days on each run.
+  Set `REMATCH_KEEP_DAYS` to change this. Use `0` to keep them all.
+- [`fleetrune accept`](docs/guides/accept-findings.md) adds, lists and removes
+  decisions in an accepted file. Take the component and label from a saved
+  inventory or give them yourself. Edits need Linux or macOS.
+- [Client Markdown](docs/guides/client-report.md) for `report`, `fleet updates`
+  and `fleet diff` with `--audience=client`. Compare two scans or two
+  directories for one monthly report. Site and monthly reports list items
+  to check by hand apart from open findings. The optional names appear only in
+  the report. The inventory and accepted file formats stay the same.
 
 ### Fixed
 
@@ -996,7 +1003,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.4.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.5.0...main
+[0.5.0]: https://github.com/fleetrune/fleetrune/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/fleetrune/fleetrune/compare/v0.2.1...v0.3.0
