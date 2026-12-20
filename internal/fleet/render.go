@@ -64,10 +64,8 @@ func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	case FormatText, FormatMarkdown:
 		if groups, ok := v.(ClientViews); ok {
 			out, err = groups.render(f, opts)
-		} else if f == FormatText {
-			out, err = renderText(displayOrder(v), opts)
 		} else {
-			out, err = renderMarkdown(displayOrder(v), opts)
+			out, err = renderSection(v, f, opts, nil)
 		}
 	default:
 		return fmt.Errorf("unknown format")
@@ -77,6 +75,21 @@ func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	}
 	_, err = w.Write(out)
 	return err
+}
+
+// A grouped report collects the notices after displayOrder has included
+// the sources of advisories to check by hand. A single view prints its own.
+func renderSection(v any, f Format, opts report.Options, groupCredits *[]string) ([]byte, error) {
+	v = displayOrder(v)
+	credits := AttributionOf(v)
+	if groupCredits != nil {
+		*groupCredits = addTexts(*groupCredits, credits)
+		credits = nil
+	}
+	if f == FormatText {
+		return renderText(v, opts, credits)
+	}
+	return renderMarkdown(v, opts, credits)
 }
 
 // ---------------------------------------------------------------- helpers
@@ -305,6 +318,30 @@ func (o *textOut) heading(s string) {
 	o.b.WriteString(tf.Paint(tf.Truncate(tf.Sanitize(s), max(o.width, 20)), tf.Bold, o.color) + "\n")
 }
 
+// AttributionOf returns a view's attribution texts.
+func AttributionOf(v any) []string {
+	switch x := v.(type) {
+	case ClientViews:
+		var texts []string
+		for _, c := range x.ByClient {
+			texts = append(texts, AttributionOf(c.View)...)
+		}
+		slices.Sort(texts)
+		return slices.Compact(texts)
+	case FleetSummary:
+		return x.Attribution
+	case FindResult:
+		return x.Attribution
+	case FindingList:
+		return x.Attribution
+	case DiffResult:
+		return x.Attribution
+	case FleetDiff:
+		return x.Attribution
+	}
+	return nil
+}
+
 // attribution prints the data attribution texts at the end of a view.
 func (o *textOut) attribution(texts []string) {
 	for _, a := range texts {
@@ -348,16 +385,20 @@ func (o *textOut) para(s, first, rest string, st tf.Style) {
 	}
 }
 
-func renderText(v any, opts report.Options) ([]byte, error) {
+func renderText(v any, opts report.Options, credits []string) ([]byte, error) {
 	o := &textOut{width: opts.EffectiveWidth(), color: opts.Color}
 	switch x := v.(type) {
 	case CoverageList:
 		o.heading("PLUGIN AND THEME COVERAGE")
 		o.para(x.overview(), "  ", "  ", plain)
-		if len(x.Components) > 0 {
-			t := tfTable(2, colK("COMPONENT", 40, 14), col("SITE", 32, 10, true), col("PUBLIC DIRECTORY", 0, 16, true))
-			for _, r := range x.Components {
-				t.Add(tf2(report.ComponentLabel(r.ComponentType, r.Slug)), tf2(r.Site), tf2(r.directoryText()))
+		if headers, rows := x.rows(); len(rows) > 0 {
+			middle := colR("SITES")
+			if x.BySite {
+				middle = col("SITE", 32, 10, true)
+			}
+			t := tfTable(2, colK("COMPONENT", 40, 14), middle, col(strings.ToUpper(headers[2]), 0, 16, true))
+			for _, r := range rows {
+				t.Add(tf2(r[0]), tf2(r[1]), tf2(r[2]))
 			}
 			t.Render(&o.b, o.width, o.color)
 		}
@@ -404,6 +445,7 @@ func renderText(v any, opts report.Options) ([]byte, error) {
 	for _, line := range listNotes(v) {
 		o.para(line, "  ", "  ", plain)
 	}
+	o.attribution(credits)
 	return []byte(o.b.String()), nil
 }
 
@@ -542,7 +584,6 @@ func (o *textOut) summary(s FleetSummary, now time.Time) {
 		vt.Add(c, tf2(report.FormatInt(v.Count)))
 	}
 	vt.Render(&o.b, o.width, o.color)
-	o.attribution(s.Attribution)
 }
 
 // siteWidth is the width that shows nine of ten site names in one piece, at
@@ -773,7 +814,6 @@ func (o *textOut) find(r FindResult) {
 		o.b.WriteString("\n")
 		o.para(displayOrderNote, "  ", "  ", dim)
 	}
-	o.attribution(r.Attribution)
 }
 
 // gapLines are the sentences below a list of components: which results miss
@@ -955,7 +995,6 @@ func (o *textOut) findings(l FindingList) {
 		o.b.WriteString("\n")
 		o.para(s, "  ", "  ", tf.Yellow)
 	}
-	o.attribution(l.Attribution)
 }
 
 func (o *textOut) findingsHeadline(l FindingList, names map[string]report.ComponentNames) {
@@ -1505,24 +1544,23 @@ func (o *textOut) diff(d DiffResult) {
 		}
 		o.para(fmt.Sprintf("%s, %s: %s%s: %s", label, c.f.AdvisoryID, until, expires, reason), "  - ", "    ", plain)
 	}
-	o.attribution(d.Attribution)
 }
 
 // ---------------------------------------------------------------- markdown
 
 func md(s string) string { return tf.EscapeMarkdown(s) }
 
-func renderMarkdown(v any, opts report.Options) ([]byte, error) {
+func renderMarkdown(v any, opts report.Options, credits []string) ([]byte, error) {
 	var b strings.Builder
 	p := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
 	case CoverageList:
 		p("## Plugin and theme coverage\n\n%s\n\n", md(x.overview()))
-		if len(x.Components) > 0 {
-			t := tf.MarkdownTable{Headers: []string{"Component", "Site", "Public directory"}}
-			for _, r := range x.Components {
-				t.Add(md(report.ComponentLabel(r.ComponentType, r.Slug)), md(r.Site), r.directoryText())
+		if headers, rows := x.rows(); len(rows) > 0 {
+			t := tf.MarkdownTable{Headers: headers[:], Right: []bool{false, !x.BySite}}
+			for _, r := range rows {
+				t.Add(md(r[0]), md(r[1]), md(r[2]))
 			}
 			t.Render(&b)
 		}
@@ -1654,7 +1692,6 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 			vt.Add(md(v.text()), report.FormatInt(v.Count))
 		}
 		vt.Render(&b)
-		mdAttribution(&b, x.Attribution)
 	case FindResult:
 		p("## Sites running %s\n\n", md(queryText(x.Query)))
 		p("%s\n\n", md(matchText(x)))
@@ -1676,7 +1713,6 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		if !x.Query.Constraint.IsZero() {
 			p("%s\n", md(displayOrderNote))
 		}
-		mdAttribution(&b, x.Attribution)
 	case ReleaseList:
 		p("## Updates\n\n%s\n\n%s\n\n", md(x.overview()), md(x.rest()))
 		table := func(rows []ComponentRelease) {
@@ -1798,7 +1834,6 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		for i, s := range append(gaps, other...) {
 			p("%s%s\n", map[bool]string{true: "\n"}[i > 0], md(s))
 		}
-		mdAttribution(&b, x.Attribution)
 	case DiffResult:
 		shared := sharedSlugs(x.before, x.after)
 		p("## Maintenance changes: %s\n\n", md(x.Site))
@@ -1873,7 +1908,6 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 				t.Render(&b)
 			}
 		}
-		mdAttribution(&b, x.Attribution)
 	case FleetDiff:
 		mdFleetDiff(&b, x)
 	default:
@@ -1882,6 +1916,7 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	for _, line := range listNotes(v) {
 		p("\n%s\n", md(line))
 	}
+	mdAttribution(&b, credits)
 	return []byte(strings.TrimRight(b.String(), "\n") + "\n"), nil
 }
 
@@ -1974,7 +2009,7 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 		}
 		_ = w.Write(cells)
 	}
-	if err := csvRows(v, opts, row); err != nil {
+	if err := csvRows(v, opts, map[string]bool{}, row); err != nil {
 		return nil, err
 	}
 	w.Flush()
@@ -1984,11 +2019,10 @@ func renderCSV(v any, opts report.Options) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func csvRows(v any, opts report.Options, row func(...string)) error {
+func csvRows(v any, opts report.Options, placed map[string]bool, row func(...string)) error {
 	// once returns an attribution text the first time it is asked for, and ""
 	// after that. The data licence wants the notice in every copy, so the
 	// views that show advisory content carry it in their last column.
-	placed := map[string]bool{}
 	once := func(texts []string) string {
 		var out []string
 		for _, t := range texts {
@@ -2002,7 +2036,7 @@ func csvRows(v any, opts report.Options, row func(...string)) error {
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
 	case ClientViews:
-		return x.csv(row, opts)
+		return x.csv(row, opts, placed)
 	case FleetSummary:
 		row("site", "file", "wordpress", "plugins", "themes", "critical", "high", "medium", "low", "informational", "status", "incomplete_checks",
 			"collected_at", "scan_age_days", "dataset_fetched_at", "dataset_stale", "undetermined", "findings_without_fix",

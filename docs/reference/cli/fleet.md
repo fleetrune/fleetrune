@@ -53,9 +53,10 @@ Commands:
                                       a fresh update is new. An empty DIR starts
                                       the first run.
                                       Later, * marks each site with a new update.
-  coverage   FILES...                 plugin and theme slugs without advisory
-                                      records, by site. Needs saved --plugin-coverage.
-                                      Names sites without a saved comparison.
+  coverage   FILES...                 sites and coverage counts per plugin or
+                                      theme. Scan with --plugin-coverage.
+               --by=site              list names with no advisory record by site.
+                                      CSV and JSON always use these rows.
   components FILES...                 every component and the versions in use.
                                       Counts sites with a matching component.
                --client=ID            select by exact client ID
@@ -134,6 +135,8 @@ For summary, coverage, findings and updates:
   --by=client              one section and totals per client. Sites without a
                            client ID come last. JSON has by_client, CSV starts with
                            the client ID and the counts for that group.
+                           Text and Markdown give the full source notices
+                           once at the end, after all clients.
 
 For a client (updates and diff only):
   --audience=client        write Markdown without command hints. With updates,
@@ -337,19 +340,37 @@ last group, “No client ID”, with an empty ID in JSON and CSV.
 
 ## coverage
 
-`fleetrune fleet coverage DIR` lists each plugin or theme slug with no
-record in that site's WordPress dataset. It uses
-[saved coverage](../../guides/premium-and-custom-plugins.md). A slug can
-appear for one site even if another site's dataset has a record for it.
-Rows are ordered by type, slug and site. Add `--client=ID` or
-`--by=client`. All four output formats work.
+`fleetrune fleet coverage DIR` shows one row per plugin or theme in
+text and Markdown. Each row counts sites by type and slug. Several
+plugin files with that slug on one site count once. Use
+[`--plugin-coverage`](../../guides/premium-and-custom-plugins.md) at scan time.
 
-With release data, “not on WordPress.org” (`not_listed`) means the slug was missing from the
-public directory snapshot. `not_confirmed` covers the rest, including
-custom update sources. Without release data the value is `not_checked`.
-A site without saved coverage has no rows. Text and Markdown name it.
-JSON lists it in `without_coverage`. CSV and JSON also give a warning
-on stderr. No matches or missing coverage alone leave the exit code at 0.
+| Count | What it means |
+| --- | --- |
+| Checked | The dataset had a record and the scan compared the installed versions. This includes versions with findings |
+| To check by hand | There was a record but at least one version was unknown or could not be compared |
+| With no advisory record | The site's WordPress dataset had no record for the slug |
+| Without saved coverage | The scan listed the software but did not save the comparison |
+
+The last two counts say nothing about whether an update is needed.
+A [review already done by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand)
+applies only to Composer packages. This view covers plugins and themes.
+
+Use `--by=site` to list only names with no advisory record, one row per
+type, slug and site. CSV and JSON always use these rows. Use
+`--by=client` for the default view of each client in the chosen format.
+For one client's site rows use `--client=ID --by=site`.
+
+“Not found in the release data” (`not_listed`) means the slug was
+missing from the public directory snapshot. It may be premium or
+removed. The snapshot can miss entries too. `not_confirmed` covers the
+rest, including custom update sources. Without release data the value
+is `not_checked`.
+
+A site without saved coverage has no per-site rows. Text and Markdown
+name it in a warning. JSON lists it in `without_coverage`. CSV and JSON
+also give a warning on stderr. No matches or missing coverage alone
+leave the exit code at 0.
 With [`--sites`](#sites-without-a-scan), a site without a scan appears
 separately and gives exit 1.
 
@@ -375,8 +396,9 @@ and output directory. That check can also explain a file kept as `.json.old`.
 
 For a saved list in 1.4, the views show its date, age at the scan and
 number of unmatched names, even with a filter. The scan marks stale lists.
-JSON includes `activation_lists`. CSV keeps the same columns and gives
-the notes on stderr. A comparison uses the later scan.
+JSON keeps the original wording in `activation_lists`, including
+`(stale)`. CSV keeps the same columns and gives the notes on stderr.
+A comparison uses the later scan. Client reports omit these notes.
 
 Give `--active` or `--inactive` to `find`, `components`, `findings` or
 `updates`. Both require a known state in the [saved inventory](../inventory-schema.md#what-13-adds).
@@ -962,12 +984,17 @@ Every view that shows or counts findings carries the attribution that the data
 licence requires; keep it in copies you pass on. Where it is in each format:
 [licence and attribution](../../guides/vulnerability-data.md#licence-and-attribution).
 
+Text and Markdown print each distinct notice once at the end, after
+all client sections. Each JSON view keeps its own attribution array.
+A grouped findings CSV carries each notice on the first row it covers
+across all clients. Include the notices if you split the file.
+
 With CSV it is also printed on stderr, as `fleetrune: note: attribution
 required by the advisory data source ...`.
 
 ## JSON for scripts
 
-`--format=json` of `summary`, `updates`, `find`, `components`, `findings` and `diff` writes one JSON object to
+`--format=json` of `summary`, `coverage`, `updates`, `find`, `components`, `findings` and `diff` writes one JSON object to
 stdout and nothing else; notes and warnings go to stderr. What a script can rely on:
 
 - A field keeps its name and its meaning. New fields can be added in any release: read fields by

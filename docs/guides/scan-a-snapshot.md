@@ -70,10 +70,11 @@ separate. Refresh it with the copy. If the export fails, stop the job or
 leave the option out. FleetRune cannot check which site it came from.
 
 The inventory keeps the file name without its directories. Use a name
-you can share. The scan takes the file modification time as the export
-date. Copying can change it. Keep the time when you copy the file.
-A report can say “activation list from 2026-12-07 (8 days old); 2 names did not match”.
-Check the site and slug spelling. Only stderr lists the unmatched names,
+you can share. The scan measures age from the file's modification time.
+Copy with `cp -p` or `rsync -t` to keep it. A report can say
+“activation list from 2026-12-07 (8 days old, over the age limit).
+All names matched.” If it says “2 names did not match a plugin or theme”,
+check the site and slug spelling. Only stderr lists the unmatched names,
 up to five. A list older than seven days at the scan is marked stale.
 Use `--max-wp-cli-age=2d` on `scan` or `scan-all` for a two-day limit.
 A rematch keeps the age at the scan.

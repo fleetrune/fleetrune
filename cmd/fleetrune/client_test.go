@@ -17,7 +17,7 @@ func checkClient(t *testing.T, r result, want ...string) {
 			t.Errorf("missing %q in %s", s, r.stdout)
 		}
 	}
-	for _, s := range []string{"fleetrune ", "--all", "--accepted", "not listed", "unchecked", "used different advisory data", "osv-packagist", "(composer", "must-use plugin", "check with the publisher", "<script>", "[link](", "@team"} {
+	for _, s := range []string{"activation list", "did not match", "share a name", "feed", "slug", "cvss", "rematch", "partial", "inventory", "schema", "[cve-", "[wf-", "fleetrune ", "--all", "--accepted", "not listed", "unchecked", "used different advisory data", "osv-packagist", "(composer", "must-use plugin", "check with the publisher", "<script>", "[link](", "@team"} {
 		if strings.Contains(strings.ToLower(r.stdout), s) {
 			t.Errorf("found %q in %s", s, r.stdout)
 		}
@@ -27,7 +27,7 @@ func checkClient(t *testing.T, r result, want ...string) {
 func TestClientMonthly(t *testing.T) {
 	before, after := fleetDir+"/gallery-before.json", fleetDir+"/gallery-after.json"
 	args := []string{"fleet", "diff", before, after, "--format=markdown", "--audience=client", "--client-name=Gallery *north*", "--agency-name=<script> @team"}
-	checkClient(t, runCmd(args...), `Gallery \*north\*`, `\<script\>`, "2026-11-15", "2026-12-15", "2026-12-14", "1 fixed", "3 open", "3 updates made", "Data date", "Updates made", "6.6.2", "6.7.1", "downgrade", "Fixed findings", "CVE-2020-35489", "Open findings", "wf-redir-0001", "wf-woo-0001", "Updates available", "What was checked", "synthetic test attribution")
+	checkClient(t, runCmd(args...), `Gallery \*north\*`, `\<script\>`, "2026-11-15", "2026-12-15", "2026-12-14", "1 fixed", "3 open", "3 updates made", "Data date", "Updates made", "6.6.2", "6.7.1", "downgrade", "Fixed findings", "Unrestricted File Upload](<", "wf-cf7-0001", "Open findings", "wf-redir-0001", "wf-woo-0001", "Updates available", "What was checked", "synthetic test attribution")
 	if r := runCmd(args[:5]...); !strings.Contains(r.stdout, "used different advisory data") {
 		t.Fatal(r)
 	}

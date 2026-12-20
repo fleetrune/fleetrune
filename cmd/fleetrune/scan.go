@@ -358,20 +358,14 @@ const (
 )
 
 func warnWPCLI(e env, subject string, list *wpcli.File, inv *model.Inventory) {
-	if list == nil {
+	if list == nil || inv.WPCLI == nil || !inv.WPCLI.Stale && inv.WPCLI.Unmatched == 0 {
 		return
 	}
-	if inv.WPCLI != nil && inv.WPCLI.Stale {
-		warn(e, subject, "--wp-cli: "+report.ActivationList(inv))
+	msg := "--wp-cli: " + report.ActivationList(inv)
+	if names, _ := list.Unmatched(inv); len(names) > 0 {
+		msg += " Check that the list is for this site. Unmatched names: " + strings.Join(names[:min(len(names), 5)], ", ") + "."
 	}
-	names, dropPHP := list.Unmatched(inv)
-	if n := len(names); n > 0 {
-		msg := "--wp-cli: " + plural(n, "name", "names") + " with no match in the inventory: " + strings.Join(names[:min(n, 5)], ", ") + ". Check that the list is for this site."
-		if dropPHP {
-			msg += " For a single-file plugin, drop .php from the name."
-		}
-		warn(e, subject, msg)
-	}
+	warn(e, subject, msg)
 }
 
 func wpCLIFailure(e env, err error, where string) int {

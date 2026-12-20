@@ -94,7 +94,7 @@ $ examples/nightly.sh "$dir"
 FleetRune: 2026-12-19 18:35 local, compared with the run of 2026-12-19 18:34 local
 [...]
 FLEET CHANGES: 2026-12-19 -> 2026-12-19 (UTC)
-  2 sites compared. 1 new finding (1 critical)
+  2 sites compared. 1 new finding on 1 site (1 critical)
 [...]
 NEW FINDINGS (1)
 

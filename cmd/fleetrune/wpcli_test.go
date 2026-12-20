@@ -289,7 +289,7 @@ func TestWPCLIPHPHint(t *testing.T) {
 		{sites + "/standard", `{"themes":[{"name":"hello.php","status":"active"}]}`, false},
 	} {
 		r := runCmd("scan", tc.site, "--wp-cli="+tempFile(t, "list", tc.input), "--format=json")
-		if r.code != 0 || !strings.Contains(r.stderr, "1 name with no match") || strings.Contains(r.stderr, "drop .php") != tc.hint {
+		if r.code != 0 || !strings.Contains(r.stderr, "1 name did not match a plugin or theme") || strings.Contains(r.stderr, "drop .php") != tc.hint {
 			t.Errorf("%s %s: %d %s", tc.site, tc.input, r.code, r.stderr)
 		}
 		var inv model.Inventory

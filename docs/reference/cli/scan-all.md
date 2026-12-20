@@ -68,7 +68,9 @@ The status line names stale data even on a complete scan.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --plugin-coverage             as for scan, for every site. Saves coverage in
                                 each inventory. Use fleet coverage DIR to read it.
-  --max-wp-cli-age=AGE          age limit for all activation lists (default 7d)
+  --max-wp-cli-age=AGE          age limit for all activation lists (default 7d).
+                                Age comes from the file modification time.
+                                Copy with cp -p or rsync -t to keep it.
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused

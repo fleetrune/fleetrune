@@ -57,7 +57,7 @@ func TestSavedPluginCoverage(t *testing.T) {
 		checkClient(t, runCmd("report", file, "--audience=client"), "The vulnerability list had no records for 1 plugin and 1 theme.")
 		if release {
 			got := runCmd("fleet", "coverage", file, "--format=md")
-			if got.code != 0 || !strings.Contains(got.stdout, "not on WordPress.org") {
+			if got.code != 0 || !strings.Contains(got.stdout, "not found in the release data") {
 				t.Error(got)
 			}
 		}
@@ -96,13 +96,42 @@ func TestFleetCoverage(t *testing.T) {
 			t.Fatal(r)
 		}
 		for _, format := range []string{"text", "md", "json", "csv"} {
+			machine := format == "csv" || format == "json"
 			r := runCmd("fleet", "coverage", dir, "--format="+format, "--by=client")
-			if r.code != 0 || !strings.Contains(r.stdout, "north") || !strings.Contains(r.stdout, "south") || !strings.Contains(r.stdout, "shop") || strings.Contains(r.stdout, "foo") || strings.Count(r.stdout, "bar") != map[bool]int{true: 2, false: 1}[global] {
+			if r.code != 0 || !strings.Contains(r.stdout, "north") || !strings.Contains(r.stdout, "south") {
+				t.Errorf("%s: %+v", format, r)
+			}
+			// Only the per-site rows omit foo, which has an advisory record.
+			wantBar := 2
+			if machine && !global {
+				wantBar = 1
+			}
+			if strings.Contains(r.stdout, "shop") != machine || strings.Contains(r.stdout, "foo") == machine || strings.Count(r.stdout, "bar") != wantBar {
 				t.Errorf("%s: %+v", format, r)
 			}
 			r = runCmd("fleet", "coverage", dir, "--format="+format, "--client=north")
 			if r.code != 0 || strings.Contains(r.stdout, "blog") || !strings.Contains(r.stdout, "bar") {
 				t.Errorf("%s: %+v", format, r)
+			}
+		}
+		if global {
+			for _, format := range []string{"text", "md", "json", "csv"} {
+				args := []string{"fleet", "coverage", dir, "--format=" + format}
+				totals := runCmd(args...)
+				detail := runCmd(append(args, "--by=site")...)
+				if detail.code != 0 || !strings.Contains(detail.stdout, "shop") || !strings.Contains(detail.stdout, "blog") || strings.Count(detail.stdout, "bar") != 2 || strings.Contains(detail.stdout, "foo") {
+					t.Errorf("%s by site: %+v", format, detail)
+				}
+				if format == "csv" || format == "json" {
+					if totals.stdout != detail.stdout || totals.code != 0 {
+						t.Errorf("%s changed: %+v", format, totals)
+					}
+				} else if totals.code != 0 || strings.Count(totals.stdout, "bar") != 1 || strings.Contains(totals.stdout, "shop") || !strings.Contains(totals.stdout, "2 checked") || !strings.Contains(totals.stdout, "2 with no advisory record") {
+					t.Errorf("%s totals: %+v", format, totals)
+				}
+			}
+			if r := runCmd("fleet", "coverage", dir, "--by=other"); r.code != exitUsage || !strings.Contains(r.stderr, "--by must be site or client") {
+				t.Error(r)
 			}
 		}
 		if !global {
@@ -132,19 +161,25 @@ func TestSavedActivationList(t *testing.T) {
 		}
 	}
 	file := tempFile(t, "site.json", r.stdout)
+	// The JSON view already carries a formatted note. Keep that value
+	// stable for readers of earlier views.
+	machine := runCmd("fleet", "summary", file, "--format=json")
+	if machine.code != 0 || !strings.Contains(machine.stdout, "activation list from 2026-12-07 (8 days old); 2 names did not match (stale)") {
+		t.Error(machine)
+	}
 	for _, cmd := range [][]string{{"report", file}, {"fleet", "summary", file}, {"fleet", "findings", file}, {"fleet", "components", file}, {"fleet", "coverage", file}, {"fleet", "updates", file}, {"fleet", "find", "hello", file}} {
 		for _, format := range []string{"text", "markdown"} {
 			got := runCmd(append(cmd, "--format="+format)...)
 			out := strings.Join(strings.Fields(got.stdout), " ")
-			if got.code != 0 || !strings.Contains(out, "activation list from 2026-12-07 (8 days old); 2 names did not match") || !strings.Contains(out, "stale") {
+			if got.code != 0 || !strings.Contains(out, "activation list from 2026-12-07 (8 days old, over the age limit). 2 names did not match a plugin or theme") || !strings.Contains(out, "drop .php") {
 				t.Errorf("%v %s: %s %s", cmd, format, out, got.stderr)
 			}
 		}
 	}
 	for _, cmd := range [][]string{{"report", file}, {"fleet", "updates", file}, {"fleet", "diff", file, file}} {
 		got := runCmd(append(cmd, "--audience=client")...)
-		checkClient(t, got, "2026-12-07", "8 days old", "2 names did not match", "out of date")
-		if strings.Contains(got.stdout, ".php") || strings.Contains(got.stdout, "private-list") {
+		checkClient(t, got, "2026-12-15")
+		if strings.Contains(got.stdout, "2026-12-07") || strings.Contains(got.stdout, ".php") || strings.Contains(got.stdout, "private-list") {
 			t.Error(got)
 		}
 	}
@@ -202,5 +237,24 @@ func TestScanAllActivationAge(t *testing.T) {
 				t.Errorf("%s: missing %s", age, field)
 			}
 		}
+	}
+}
+
+func TestActivationListMatched(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	path := tempFile(t, "list", "foo\n")
+	exported := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	s.must(os.Chtimes(path, exported, exported))
+	for _, age := range []string{"23h", "7d"} {
+		r := runCmd("scan", s.dir, "--wp-cli="+path, "--max-wp-cli-age="+age)
+		out := strings.Join(strings.Fields(r.stdout), " ")
+		if r.code != 0 || !strings.Contains(out, "All names matched") || strings.Contains(out, "did not match") || strings.Contains(out, "over the age limit") != (age == "23h") {
+			t.Error(r)
+		}
+	}
+	for _, cmd := range []string{"scan", "scan-all"} {
+		r := runCmd(cmd, "--help")
+		has(t, cmd, r.stdout, "modification time", "cp -p", "rsync -t")
 	}
 }

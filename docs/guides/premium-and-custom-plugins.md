@@ -72,12 +72,18 @@ tab on selected lines of `--sites-file`.
 out=$(mktemp -d)
 fleetrune scan-all --out="$out" testdata/sites/bedrock --plugin-coverage \
   --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
+fleetrune fleet coverage "$out"
+fleetrune fleet coverage "$out" --by=site
 fleetrune fleet coverage "$out" --by=client
 fleetrune fleet coverage "$out" --format=csv
 ```
 
-Use `--client=north` for sites tagged `north`. A site without saved
-coverage is listed separately. Its findings alone cannot tell you which
+Read the [counts](../reference/cli/fleet.md#coverage) first. Each plugin
+or theme has one row. Use `--by=site` to see where a name has no record.
+CSV and JSON always list those sites. Use `--by=client` for separate
+groups or `--client=north` for sites tagged `north`.
+
+A site without saved coverage gets a separate warning. Its findings alone cannot tell you which
 slugs had no record. A rematch checks saved coverage against the new
 dataset. A Composer advisory checks a package name and version from
 the lockfile separately. An exploited list only marks existing findings.

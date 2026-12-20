@@ -830,10 +830,12 @@ func TestNightlyClientSections(t *testing.T) {
 	}
 	writeFile(t, path, strings.ReplaceAll(string(raw), "000000000009", "000000000099"))
 	n.list("shop\t"+site("bedrock")+"\t--copy-failed", "gallery\t"+site("standard")+"\t--copy-failed")
-	out, code := n.run(env, n.base)
-	if code != 5 || strings.Count(out, "Saved in ") != 2 || strings.Count(out, "Attribution required by the advisory data source:") != 1 ||
-		strings.Index(out, "Attribution required") < strings.LastIndex(out, "Saved in ") {
-		t.Errorf("want one notice per dataset after both rematches, exit %d\n%s", code, out)
+	for _, settings := range [][]string{env, nil} {
+		out, code := n.run(settings, n.base)
+		if code != 5 || strings.Count(out, "Saved in ") != 2 || strings.Count(out, "Attribution required by the advisory data source:") != 1 ||
+			strings.Index(out, "Attribution required") < strings.LastIndex(out, "Saved in ") {
+			t.Errorf("want one notice per dataset after both rematches, exit %d\n%s", code, out)
+		}
 	}
 }
 

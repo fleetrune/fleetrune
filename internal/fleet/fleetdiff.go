@@ -1002,16 +1002,20 @@ func (d FleetDiff) headline() string {
 	var parts []string
 	var c report.SeverityCounts
 	n := map[string]int{}
+	affected := map[string]bool{}
 	for _, x := range d.changes() {
 		n[x.what]++
 		if x.what == "new" {
 			c.Add(x.Severity)
+			if !report.IsInformational(x.Finding) {
+				affected[x.Site] = true
+			}
 		}
 	}
 	rated := n["new"] - c.Unknown
 	s := plural(rated, "new finding", "new findings")
 	if rated > 0 {
-		s += " (" + c.Breakdown() + ")"
+		s += " on " + plural(len(affected), "site", "sites") + " (" + c.Breakdown() + ")"
 	}
 	if c.Unknown > 0 {
 		s += ", plus " + plural(c.Unknown, "informational notice", "informational notices")
@@ -1299,7 +1303,6 @@ func (o *textOut) fleetDiff(d FleetDiff) {
 		o.b.WriteString("\n")
 		o.para(d.newMeans(), "  ", "  ", dim)
 	}
-	o.attribution(d.Attribution)
 }
 
 func mdFleetDiff(b *strings.Builder, d FleetDiff) {
@@ -1372,7 +1375,6 @@ func mdFleetDiff(b *strings.Builder, d FleetDiff) {
 	if d.Totals.New > 0 {
 		p("%s\n", d.newMeans())
 	}
-	mdAttribution(b, d.Attribution)
 }
 
 // fleetDiffCSV writes one row per change. A site without an answer has rows

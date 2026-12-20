@@ -1170,7 +1170,9 @@ bytes, use `--print-body`
    its findings and `undetermined` entries are removed too. A scan without
    `--include-composer` is the clean way to leave Composer data out.
 4. Read the reasons of accepted findings as the recipient will.
-5. Keep the attribution paragraph when findings are included.
+5. Keep the [source notices](../guides/vulnerability-data.md#licence-and-attribution)
+   and links with the findings. In grouped reports the notices are visible
+   once at the end of the same output. Include them in each separate copy.
 6. Never attach snapshots: they contain whole plugin files.
 
 ## Before you give results to an AI assistant

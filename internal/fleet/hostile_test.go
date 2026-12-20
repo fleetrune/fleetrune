@@ -71,17 +71,20 @@ func TestHostileNamesEveryView(t *testing.T) {
 		s.Inv.WPCLI = &model.WPCLIMeta{File: "list.json", ExportedAt: s.Inv.CollectedAt}
 		s.Inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"private"}, Themes: []string{}}
 	}
+	detail := Coverage(sites)
+	detail.BySite = true
 	views := map[string]any{
-		"coverage":   Coverage(sites),
-		"summary":    Summary(sites, testNow),
-		"find":       Search(sites, q),
-		"components": Components(sites, false),
-		"findings":   Findings(sites, ""),
-		"diff":       Diff(sites[1], sites[0]),
-		"diff2":      Diff(sites[0], sites[1]),
-		"fleetdiff":  DiffFleets(sites[1:2], sites[:1], false, []string{"x.json"}),
-		"fleetdiff2": DiffSites(sites[0], sites[1], true),
-		"fleetdiff3": DiffFleets(sites, sites[1:], false, nil).Filter(model.SeverityHigh, true),
+		"coverage":      Coverage(sites),
+		"coverage-site": detail,
+		"summary":       Summary(sites, testNow),
+		"find":          Search(sites, q),
+		"components":    Components(sites, false),
+		"findings":      Findings(sites, ""),
+		"diff":          Diff(sites[1], sites[0]),
+		"diff2":         Diff(sites[0], sites[1]),
+		"fleetdiff":     DiffFleets(sites[1:2], sites[:1], false, []string{"x.json"}),
+		"fleetdiff2":    DiffSites(sites[0], sites[1], true),
+		"fleetdiff3":    DiffFleets(sites, sites[1:], false, nil).Filter(model.SeverityHigh, true),
 	}
 	for name, v := range views {
 		for _, f := range []Format{FormatText, FormatMarkdown, FormatCSV} {
@@ -338,5 +341,37 @@ func TestInformationalNotCounted(t *testing.T) {
 	}
 	if s.Totals.Findings.Unknown != 1 {
 		t.Errorf("informational lost from totals: %+v", s.Totals.Findings)
+	}
+}
+
+func TestGroupedAttribution(t *testing.T) {
+	a, b, c := siteWithAll("one", newScan), siteWithAll("two", newScan), siteWithAll("three", newScan)
+	a.Client, b.Client, c.Client = "north", "south", "west"
+	for _, v := range []*model.Inventory{a, b, c} {
+		v.Advisories.Attribution = "First notice"
+		v.ComposerAdvisories.Attribution = "Second notice"
+	}
+	c.Advisories.Attribution = "Other notice"
+	for _, sub := range []string{"findings", "summary"} {
+		view := ByClient(sites(a, b, c), nil, func(_ string, group []Site) any {
+			if sub == "summary" {
+				return Summary(group, testNow)
+			}
+			return Findings(group, "")
+		})
+		for _, f := range []Format{FormatMarkdown, FormatText, FormatCSV} {
+			if sub == "summary" && f == FormatCSV {
+				continue
+			}
+			out := rendered(t, view, f)
+			for _, notice := range []string{"First notice", "Second notice", "Other notice"} {
+				if strings.Count(out, notice) != 1 || f != FormatCSV && strings.Index(out, notice) < strings.LastIndex(out, "Client ID: west") {
+					t.Errorf("%s %s: want one %q after the groups", sub, f, notice)
+				}
+			}
+		}
+		if out := rendered(t, view, FormatJSON); strings.Count(out, "First notice") != 2 || strings.Count(out, "Second notice") != 3 {
+			t.Error("each JSON view needs its own notices")
+		}
 	}
 }

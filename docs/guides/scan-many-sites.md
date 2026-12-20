@@ -255,8 +255,9 @@ or locale has a partial scan (exit 1). A site without that option uses the file 
 `scan-all`, if any.
 
 Use [`--plugin-coverage`](premium-and-custom-plugins.md) with a WordPress
-dataset for one site or the whole run. Read the lists with
-`fleet coverage DIR --by=client`.
+dataset for one site or the whole run. Read the counts per plugin or
+theme with `fleet coverage DIR`. Add `--by=client` for client totals.
+Use `fleet coverage DIR --by=site` for names without an advisory record.
 
 ### Add a saved WP-CLI list
 
@@ -432,7 +433,7 @@ fleetrune scan-all --out="$demo/inventories/2026-12-16" \
 ```console
 $ fleetrune fleet diff "$demo/inventories/2026-12-15" "$demo/inventories/2026-12-16" --new-only --min-severity=high,exploited --fail-on=high,exploited
 FLEET CHANGES: 2026-12-19 -> 2026-12-19 (UTC)
-  2 sites compared. 1 new finding (1 medium), 4 now known to be exploited; shown is only what is at
+  2 sites compared. 1 new finding on 1 site (1 medium), 4 now known to be exploited; shown is only what is at
   high or above, or known to be exploited.
   ! Not scanned now: hostile, subdir.
   ! Scanned before without --exploited, so what is shown as now exploited may have been so then:

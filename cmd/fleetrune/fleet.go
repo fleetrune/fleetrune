@@ -111,8 +111,8 @@ func cmdFleet(args []string, e env) int {
 		return usageErr(e, "--format must be text, markdown, csv or json", "fleet")
 	}
 
-	if flagSet(fs, "by") && by != "client" && !(sub == "findings" && by == "site") {
-		if sub == "findings" {
+	if flagSet(fs, "by") && by != "client" && !((sub == "findings" || sub == "coverage") && by == "site") {
+		if sub == "findings" || sub == "coverage" {
 			return usageErr(e, "--by must be site or client", "fleet")
 		}
 		return usageErr(e, "--by must be client", "fleet")
@@ -277,7 +277,9 @@ func cmdFleet(args []string, e env) int {
 			hasStale = hasStale || l.HasStale()
 			return l
 		case "coverage":
-			return fleet.Coverage(sites)
+			l := fleet.Coverage(sites)
+			l.BySite = by == "site"
+			return l
 		case "summary":
 			return fleet.Summary(sites, e.now())
 		case "find":
@@ -422,30 +424,6 @@ func warnNotChecked(e env, sites []fleet.Site, limit threshold) bool {
 		}
 	}
 	return found
-}
-
-// attributionOf returns a view's attribution texts.
-func attributionOf(v any) []string {
-	switch x := v.(type) {
-	case fleet.ClientViews:
-		var texts []string
-		for _, c := range x.ByClient {
-			texts = append(texts, attributionOf(c.View)...)
-		}
-		slices.Sort(texts)
-		return slices.Compact(texts)
-	case fleet.FleetSummary:
-		return x.Attribution
-	case fleet.FindResult:
-		return x.Attribution
-	case fleet.FindingList:
-		return x.Attribution
-	case fleet.DiffResult:
-		return x.Attribution
-	case fleet.FleetDiff:
-		return x.Attribution
-	}
-	return nil
 }
 
 func flagSet(fs *flag.FlagSet, name string) bool {

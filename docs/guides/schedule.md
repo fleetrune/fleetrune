@@ -452,8 +452,13 @@ example keeps it in a private file and leaves errors for cron.
 30 6 * * * umask 077; FLEETRUNE_NOTIFY_URL_FILE="$HOME/fleetrune/hook" "$HOME/fleetrune/scripts/nightly.sh" --notify=slack > "$HOME/fleetrune/nightly-out.txt"
 ```
 
-The message gives the reason, headline counts where available and up to
-five component rows in report order. It reads the first 64 KiB for
+The headline counts sites with new findings. A site with a failed copy
+still counts as unchecked when the job checks an earlier copy again.
+For example, “FleetRune: 1 new finding on 1 site and 1 site not checked
+(copy failed, last good copy checked again).” Check the date of the
+earlier copy in the full report.
+
+The message includes up to five component rows in report order. It reads the first 64 KiB for
 those lines. Long reports can omit items. A name with a dot or other
 unsupported character is left out. A name can still identify a client.
 Read `last-report.txt` for sites, advisory details, links and attribution.
@@ -549,7 +554,7 @@ cannot post. Keep its network off. Use a separate sender for its output.
 1. Create an HTTPS POST endpoint in your receiver. Require a secret in
    the path or query. Exclude it from access logs.
 2. Accept `application/json` and read the plain string `text`, for
-   example `{"text":"FleetRune - check failed"}`. Return 2xx after
+   example `{"text":"FleetRune: check failed."}`. Return 2xx after
    accepting the message.
 3. Save the endpoint URL in the file. Use `--notify=webhook`.
 

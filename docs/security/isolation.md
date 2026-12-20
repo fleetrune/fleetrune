@@ -500,7 +500,8 @@ Give the sender its own URL file with mode 0600. Run
 Run `notify.sh SERVICE CODE` there with that report on standard input.
 Give the sender no site mount, inventories or collection key.
 Leave `NOTIFY_SITES` off. Only the combined nightly job supplies
-the separate list of site names for chat. Use a private
+the separate list of site names and counts of failed copies for chat.
+A separate sender can still report findings and warn of missing scans. Use a private
 transfer. The report can contain names, paths and untrusted copy errors.
 A separate sender needs its own retry queue. The scan has already saved
 its comparison. Never poll `last-report.txt` for changes on quiet nights.
