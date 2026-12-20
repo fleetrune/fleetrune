@@ -9,7 +9,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
-- **`fleetrune-upload`**, a program of its own, sends results to FleetRune Cloud, a hosted
+- **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
   `upload-nightly.sh` runs `nightly.sh` and sends what it found.
@@ -27,13 +27,16 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Changed
 
+- The token file for `fleetrune-upload` must belong to the job user or root
+  with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and
   `fleetrune-upload` together on `next`.
 - When FleetRune Cloud opens, the release archives and the Homebrew cask
   will hold three programs instead of two.
 - `fleetrune-upload` reads original scans through 1.3. FleetRune Cloud
   accepts through 1.2. The uploader sends a 1.3 scan as 1.2 after
-  removing `client` and setting each `active` to `null`.
+  removing `client` and setting each `active` to `null`. The full preview
+  counts plugin and theme activation states. They stay local.
   Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
   compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
@@ -74,19 +77,18 @@ Plain scans still write 1.0.
   [Markdown report per client](docs/guides/client-report.md) with
   `--audience=client --out-dir=DIR`. Use `--client-names=FILE` for
   display names. The command prints each file name on stdout.
-  `BY_CLIENT=1` adds sections to nightly mail. Briefs and uploads leave
-  out the client field.
+  `BY_CLIENT=1` adds sections to nightly mail. Briefs leave out the client field.
 - [Plugin and theme activation](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation)
   from a local file with `scan --wp-cli=FILE` or per site in a scan list.
   Known states use inventory 1.3. Reports mark inactive plugins and
   suggest deleting unused vulnerable ones. Severity stays the same.
   Filter fleet findings, components, updates and searches with `--active`
-  or `--inactive`. The full upload preview counts the states. They stay local.
+  or `--inactive`.
 - [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
   scan up to seven days old against new advisory data when a copy fails.
   The mail gives the copy date. A new finding at your level gives 5.
-  The failed copy alone gives 4. Rematches stay out of uploads and the
-  next comparison. Set `REMATCH_FAILED=0` to skip them.
+  The failed copy alone gives 4. Rematches stay out of the next
+  comparison. Set `REMATCH_FAILED=0` to skip them.
   The script removes rematch folders older than seven days on each run.
   Set `REMATCH_KEEP_DAYS` to change this. Use `0` to keep them all.
 - [`fleetrune accept`](docs/guides/accept-findings.md) adds, lists and removes
@@ -110,7 +112,7 @@ Plain scans still write 1.0.
   set headings with `--client-names` and correct a bad line.
 
 - `nightly.sh --notify` checks settings before copying or scanning.
-  Bad settings give 2. Like the uploader's token file, the URL file
+  Bad settings give 2. The URL file
   must belong to the job user or root with no group or other permissions.
 - With `BY_CLIENT=1`, nightly mail gives the table key and each full
   attribution once at the end.

@@ -11,7 +11,7 @@ its version in place of `0.1.0`.
 - [Homebrew and macOS quarantine](#homebrew-and-macos-quarantine)
 
 The rehearsal on `next` includes `fleetrune-upload`. No release includes
-it yet. FleetRune Cloud is not publicly available yet. For 0.4.0, check
+it yet. FleetRune Cloud is not publicly available yet. For 0.5.0, check
 only the scanner and fetcher in the archives and Homebrew cask.
 
 ## Rehearsal

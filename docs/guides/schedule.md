@@ -218,7 +218,8 @@ Fix the copy and check the site again. It may have changed since that scan.
 
 Each report goes to a new `DIR/rematch.XXXXXXXX/LABEL.json`. The mail
 gives the path. Only scans go into the daily inventories, the next
-comparison and the [upload](upload-to-cloud.md#6-run-it-every-night).
+comparison. The unreleased [upload job](upload-to-cloud.md#6-run-it-every-night)
+on `next` also skips rematches.
 Until a new scan, the same advisory can therefore appear again.
 Set `REMATCH_FAILED=0` to report the failed copy alone. The default is
 `1`. With `ALERT_ON=updates`, the script saves the rematch but leaves it

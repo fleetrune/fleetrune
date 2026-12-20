@@ -808,7 +808,7 @@ is known, this option alone does not change the format. A rematch keeps
 the states. There is no new check. Findings and severity are unchanged.
 
 [Briefs](brief-and-answer.md) leave out both the client and activation.
-The [uploader](../guides/upload-to-cloud.md#report-formats) removes
+The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next` removes
 `client` and sets every `active` to `null` before sending 1.2.
 
 ## Findings about Composer packages
