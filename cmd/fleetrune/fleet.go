@@ -634,7 +634,7 @@ func validateOne(e env, path string) (valid, wrote bool) {
 		displayPath(path), inv.SchemaVersion, inv.Status, when))) == exitOK
 }
 
-// validateAccepted is validateOne for an accepted vulnerabilities file. It
+// validateAccepted is validateOne for an accepted file. It
 // checks what a scan checks, except that the file is outside the site.
 func validateAccepted(e env, path string) (valid, wrote bool) {
 	f, err := accepted.Load(path, nil, e.now())
@@ -658,7 +658,7 @@ func validateAccepted(e env, path string) (valid, wrote bool) {
 			what += "; " + report.FormatInt(expired) + " expired"
 		}
 	}
-	return true, e.write([]byte(displayPath(path)+": valid accepted vulnerabilities file ("+what+")\n")) == exitOK
+	return true, e.write([]byte(displayPath(path)+": valid accepted file ("+what+")\n")) == exitOK
 }
 
 func cmdSchema(args []string, e env) int {

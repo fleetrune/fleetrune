@@ -10,7 +10,7 @@ Coverage: 5 of 6 scans complete, 33 of 34 versions known, vulnerability data use
 - **Not checked for vulnerabilities:** 1
 - **Possible known vulnerabilities:** 7 (1 critical, 2 high, 3 medium, 1 low; 1 without a fix)
 - **Composer packages:** listed but not checked for vulnerabilities: events.
-- **Accepted vulnerabilities, not counted above:** 3 (1 critical, 1 high, 1 informational)
+- **Accepted findings, not counted above:** 3 (1 critical, 1 high, 1 informational)
 
 2 findings count again, as their acceptance has expired: clinic, acme-shop.
 

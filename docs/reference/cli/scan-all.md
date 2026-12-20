@@ -51,7 +51,7 @@ The status line names stale data even on a complete scan.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --client=NAME (as for scan), --core-dir=PATH,
+                                --client=ID (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
                                 --wp-cli=FILE (only here, one list per site)
                                 and --copy-failed, from a script that copies the
@@ -180,9 +180,9 @@ The summary shows coverage for both directories.
   `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
   the options become part of the directory, and the error then says that they must follow a tab
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
-  A site takes `--client=NAME`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE` and
+  A site takes `--client=ID`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
-  `--client=NAME` follows the [scan rules](scan.md#details).
+  `--client=ID` follows the [scan rules](scan.md#details).
   It groups sites without changing labels or file names.
   See [group sites by client](../../guides/scan-many-sites.md#group-sites-by-client).
   A checksum file or directory on the line replaces the default given to `scan-all`.
@@ -203,7 +203,7 @@ The summary shows coverage for both directories.
   or malformed file still counts.
   With the Composer dataset, `check-sites.sh` passes this option automatically.
   Sites without `composer.lock` then need at least inventory 1.2.
-  A client name or a known activation state needs
+  A client ID or a known activation state needs
   [1.3](../inventory-schema.md#what-13-adds).
 
 ## Labels and file names

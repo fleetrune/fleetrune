@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fleetrune.com/schemas/accepted-v1.json",
-  "title": "FleetRune accepted vulnerabilities file",
+  "title": "FleetRune accepted file",
   "description": "Findings somebody has reviewed and accepted, for fleetrune scan and scan-all --accepted. Edit the file with fleetrune accept or by hand.",
   "$comment": "Kept in sync with internal/accepted by internal/accepted/schema_test.go. Rules the schema cannot express are enforced in code: at most 1 MiB; expires is at most 12 months ahead; no duplicate keys; the reason has at least one visible character; the core slug is wordpress, a plugin slug contains no '/' and a Composer package name is vendor/package; two entries for the same advisory and component must be limited to different labels.",
   "type": "object",

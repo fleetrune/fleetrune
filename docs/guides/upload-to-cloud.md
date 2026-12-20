@@ -395,7 +395,7 @@ FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
 The uploader reads original scans through [1.3](../reference/inventory-schema.md#what-13-adds).
 Use the same scan for local reports and upload.
 
-A client name or a known state from [a saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
+A client ID or a known state from [a saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
 gives 1.3. The uploader removes `client` and sets every plugin and theme's
 `active` to `null`. It sends 1.2, the oldest format that holds the six
 checks and update advice. The full preview counts active, inactive and

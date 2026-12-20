@@ -122,7 +122,7 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 		if client.enabled() {
 			if sites[0].Inv.Client != sites[1].Inv.Client {
-				return fail(e, exitFatal, "the two inventories have different clients")
+				return fail(e, exitFatal, "the two inventories have different client IDs")
 			}
 			return client.write(e, sites[:1], sites[1:], func(h fleet.ClientHeader, before, after []fleet.Site) ([]byte, error) {
 				return h.Monthly(fleet.DiffSites(before[0], after[0], false))

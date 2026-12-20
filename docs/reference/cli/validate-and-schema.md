@@ -28,7 +28,7 @@ or later. In 1.2 and 1.3 a numbered writer must be from the 0.3.1 line or
 later. On a rematch that is matched_by. A scan in either format cannot have
 advisory data fetched more than 24 hours after collected_at.
 
-An accepted vulnerabilities file (for --accepted) is recognised by its format
+An accepted file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are
 current, expire within 30 days or have expired; an expired entry is no error.
 Only a scan can check that the file is outside the site.
@@ -67,7 +67,7 @@ version`).
 
 Absolute paths are shown by base name only.
 
-An [accepted vulnerabilities file](../accepted-file.md) is checked too, with the rules
+An [accepted file](../accepted-file.md) is checked too, with the rules
 of a scan. Give the sample entries 90 days from today in a temporary copy.
 
 ```sh
@@ -77,7 +77,7 @@ jq '.accepted[].expires = (now + 90 * 86400 | strftime("%Y-%m-%d"))' examples/ac
 
 ```console
 $ fleetrune validate "$accepted"
-accepted.json: valid accepted vulnerabilities file (2 entries: 2 current)
+accepted.json: valid accepted file (2 entries: 2 current)
 ```
 
 The line also says how many entries expire within 30 days and how many have expired,
@@ -105,7 +105,7 @@ Prints the JSON Schema (draft 2020-12) built into this binary:
 
 The output is identical to the files in `schemas/`. The fields are described in
 [inventory schema](../inventory-schema.md), [advisory dataset](../advisory-dataset.md),
-[known exploited vulnerabilities list](../exploited-list.md), [accepted vulnerabilities file](../accepted-file.md)
+[known exploited vulnerabilities list](../exploited-list.md), [accepted file](../accepted-file.md)
 and [brief and answer](../brief-and-answer.md).
 
 ```sh

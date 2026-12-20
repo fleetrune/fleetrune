@@ -8,7 +8,7 @@ Scanned 2026-12-15 10:00 UTC with FleetRune 0.2.1. The scan reads files only; it
 - **Plugins:** 7 (1 must-use)
 - **Themes:** 3
 - **Possible known vulnerabilities:** 2 in 2 components (1 high, 1 medium), plus 1 informational notice
-- **Accepted vulnerabilities:** 2 (1 critical, 1 low)
+- **Accepted findings:** 2 (1 critical, 1 low)
 - **Scan status:** complete
 
 ### Coverage
@@ -54,7 +54,7 @@ Advisory data: wordfence, 31,842 records, fetched 2026-12-14 09:30 UTC (1 day be
 
 For data converted without --fetched-at, the fetch time is the modification time (file date).
 
-### Accepted vulnerabilities
+### Accepted findings
 
 These findings were reviewed and accepted for the reasons given. They are not counted above, but the affected code is still installed.
 

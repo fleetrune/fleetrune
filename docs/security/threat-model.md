@@ -143,7 +143,7 @@ What the code must hold to. Comments in the code and tests use these IDs.
 | S-13 | The fetcher sends only the feed request, and the API key to Wordfence alone: no inventory, site name or component list | `TestFetchSuccessAndRequestShape`, `TestFetcherTakesNoSitePath` |
 | S-14 | The accepted file is untrusted input: bounded, strictly decoded, outside every scanned directory, never printed unescaped. It can mark a finding, never remove one or change a check. A file that cannot be used stops the scan | `TestAcceptedPath`, `TestHostileAcceptedFiles`, `TestHostileReasonOutput`, `TestAcceptedChangesNothingElse`, `FuzzParse` (internal/accepted) |
 | S-15 | The list for `--exploited` is untrusted input held to the rules of S-14: bounded, read strictly and as a whole, outside every scanned directory. It can mark a finding, never remove one or change a check. A list that cannot be used stops the scan | `TestExploitedRefused` (cmd/fleetrune), `TestParseRejects`, `TestLoadLocation`, `FuzzParse` (internal/exploited) |
-| S-16 | A brief has no client name, label, file name, path, reason or other free text of an inventory, and names only components with a finding. The coverage line gives counts only, even for components with unknown versions. The one free text is the attribution, which the data licence requires. A new inventory field stays out until somebody has decided about it | `TestBriefCoverageLine`, `TestNoTextReachesTheBrief`, `TestOnlyDecidedFieldsReachTheBrief`, `TestEveryInventoryFieldIsDecided`, `FuzzBrief` (internal/brief), `TestFleetBriefNamesNothing` (cmd/fleetrune) |
+| S-16 | A brief has no client ID, label, file name, path, reason or other free text of an inventory, and names only components with a finding. The coverage line gives counts only, even for components with unknown versions. The one free text is the attribution, which the data licence requires. A new inventory field stays out until somebody has decided about it | `TestBriefCoverageLine`, `TestNoTextReachesTheBrief`, `TestOnlyDecidedFieldsReachTheBrief`, `TestEveryInventoryFieldIsDecided`, `FuzzBrief` (internal/brief), `TestFleetBriefNamesNothing` (cmd/fleetrune) |
 | S-17 | The answer of an assistant is untrusted input: bounded, strictly decoded, compared with the brief, never printed unescaped. One that does not match is not shown as a work list | `TestCheckFindsWhatIsWrong`, `TestDecodeAnswerRefuses`, `TestWorkList`, `TestWorkListIsTheOpenPairs`, `FuzzAnswer` (internal/brief), `TestCheckAnswerCommand` (cmd/fleetrune) |
 | S-18 | The uploader is a separate program: it reads no site, sends nothing without `--send`, and then only reports mapped to a site id by you, exactly as the preview describes them | `TestUploaderSeparation`, `TestPreviewIsTheDefaultAndSendsNothing`, `TestMappingIsNeverGuessed`, `TestPrintBodyIsWhatIsSent` |
 | S-19 | The upload token never appears in output and goes only to the address you gave; the service's answers are untrusted input | `TestToken`, `TestTokenNeverPrints`, `TestRedirectsAreRefused`, `TestHostileDetails`, `TestSlowReplies` |
@@ -246,18 +246,25 @@ The output limit applies before each write. See `TestRematchRefusals`,
 `TestRematchOutput`, `TestRematchClockSkew` and `TestRematchOutputLimit`
 in `cmd/fleetrune`.
 
-Client Markdown escapes names and reasons. `--client-name` is a heading.
-`--client` selects the exact group before comparing labels in two months.
+Client Markdown escapes names and reasons. `--client-name` gives a
+display name. The file for `--client-names` can put the wrong display
+name on a report. Neither changes which sites it contains. `--client`
+selects the exact client ID before comparing labels in two months.
 An unsigned inventory can name the wrong client. Check the sites in
 each report before sharing. Keep untagged sites in separate directories.
 
 Client reports with `--out-dir` use the same private, held directory
 and atomic writes as `rematch`. They also refuse symbolic links in the
-destination and check for site directories as `accept` does. Client names
-have a bounded ASCII grammar. Each file has a number before the name so
-two names that differ only in case cannot replace one another. Keep the
+destination and check for site directories as `accept` does. Client IDs
+have a bounded ASCII grammar. Each file has a number before the ID so
+two IDs that differ only in case cannot replace one another. Keep the
 whole directory private. See `TestNamedClientReports`,
 `TestClientReportRefusals` and `TestClientReportParentLink`.
+
+Protect the earlier directory for `fleet updates --since`. A changed
+inventory can hide a new update or make an old one look new. The
+dataset for `rematch --composer-advisories` has the same risks as the
+[scan datasets](#a2-and-a3-malicious-dataset-or-compromised-feed).
 
 Inventories are unsigned. Someone able to edit one can change a version,
 a label or the collection date. Protect the originals and the input data.
@@ -485,7 +492,7 @@ reasons that would be sent. Both previews stay offline.
 A preview accepts the exact `SITE-ID` placeholder from a template and
 opens no connection. Before sending, the uploader requires a destination
 and refuses the whole list if any placeholder remains. Removing Composer
-also removes its advisory records for manual checks.
+also removes its advisory records to check by hand.
 
 A7, and your own mistakes. `fleetrune-upload` only.
 

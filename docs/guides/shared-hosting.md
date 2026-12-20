@@ -247,7 +247,7 @@ jq -n '{format: "fleetrune-accepted", version: "1.0", accepted: ([inputs.finding
 
 ```console
 $ fleetrune validate "$dir/accepted.json"
-accepted.json: valid accepted vulnerabilities file (1 entry: 1 current)
+accepted.json: valid accepted file (1 entry: 1 current)
 ```
 
 The reason is true for every site; change it if you have a

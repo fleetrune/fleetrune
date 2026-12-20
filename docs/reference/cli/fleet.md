@@ -53,7 +53,7 @@ Commands:
                                       Later, * marks each site with a new update.
   components FILES...                 every component and the versions in use.
                                       Counts sites with a matching component.
-               --client=NAME          select one client by exact name
+               --client=ID            select by exact client ID
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
@@ -112,35 +112,36 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-If --client matches nothing, the error lists up to ten known names.
+--format=md is short for --format=markdown.
+If --client matches nothing, the error lists up to ten known client IDs.
 
 For summary, findings and updates:
-  --client=NAME            select sites by the exact client name in the inventory.
+  --client=ID              select sites by the exact client ID in the inventory.
                            This also selects which sites --fail-on checks.
   --by=client              one section and totals per client. Sites without a
-                           client come last. JSON has by_client, CSV starts with
-                           the client and the counts for that group.
+                           client ID come last. JSON has by_client, CSV starts with
+                           the client ID and the counts for that group.
 
 For a client (updates and diff only):
   --audience=client        write Markdown without command hints. With updates,
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
-                           risks, items to check by hand and updates. Give two
+                           findings, items to check by hand and updates. Give two
                            files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
-  --client=NAME            one client, also with diff. Selects both months.
-  --out-dir=DIR            one Markdown file per named client on Linux and macOS.
+  --client=ID              select by client ID. With diff, select both months.
+  --out-dir=DIR            one Markdown file per client ID on Linux and macOS.
                            Give a new or empty directory outside all sites.
                            Leave out --client and --client-name. Sites without
-                           a client are skipped with a warning.
+                           a client ID are skipped with a warning.
                            Prints each file name on stdout after writing it.
-  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
-                           Up to 1 MiB and 5,000 lines. A missing ID uses
-                           its own name. Only the heading changes.
+  --client-names=FILE      with --out-dir, one client ID, a tab and a display name
+                           per line. Up to 1 MiB and 5,000 lines. An ID missing
+                           from the file stays in the heading.
                            A bad line stops the command before writing (exit 2).
-  --client-name=TEXT       name in the heading, up to 100 printable characters
+  --client-name=TEXT       display name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).
 
@@ -306,19 +307,19 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 ## Client groups
 
-`summary`, `findings` and `updates` take `--client=NAME`
-and `--by=client`. Use the [name saved by the scan](../../guides/scan-many-sites.md#group-sites-by-client).
-`components` also accepts `--client=NAME`. A name that matches nothing
-gives exit 4 and a list of up to ten names from the inventories.
+`summary`, `findings` and `updates` take `--client=ID`
+and `--by=client`. Use the [client ID saved by the scan](../../guides/scan-many-sites.md#group-sites-by-client).
+`components` also accepts `--client=ID`. An ID that matches nothing
+gives exit 4 and a list of up to ten client IDs from the inventories.
 Case matters. A filter selects the sites before counting or checking
 `--fail-on`. Files that cannot be read still count as failures.
-With `--since` and either option, both the site and client must match
+With `--since` and either option, both the site and client ID must match
 the earlier scan. A site in another group with the same label does
 not change that match.
 
 `--by=client` groups the selected sites. Text and Markdown use natural
-order. JSON and CSV use byte order. Sites without a client form one
-last group, “No client”, with an empty name in JSON and CSV.
+order. JSON and CSV use byte order. Sites without a client ID form one
+last group, “No client ID”, with an empty ID in JSON and CSV.
 
 ## Activation
 
@@ -453,7 +454,7 @@ fix remain. The Markdown table has a column for it: "6.7.1 (1 unfixed)".
   includes `2.0` because [an advisory can cover that tag](../matching.md#two-spellings-of-one-release).
   `>2.0` does not make `2.0.0` newer. A Composer branch or a plugin version
   with a build name such as `1.0+abc` has no order in fleet views.
-  `find --version` lists it for a manual check (`version_unknown` is true).
+  `find --version` lists it to check by hand (`version_unknown` is true).
   For WordPress, plugins and themes, [advisory matching](../matching.md#version-comparison)
   still reads `+` as a separator, as PHP does.
 - A site whose list for the asked type is not available is reported, for
@@ -541,22 +542,22 @@ checked for vulnerabilities. Inventories made by an earlier version with
 ## Client Markdown
 
 Use `--audience=client` with `updates` or `diff`. This selects Markdown.
-A different format is an error. The optional names `--client-name` and
-`--agency-name` take one line each. Markdown characters are escaped.
-The names do not filter sites. Use `--client=NAME` for one group.
+A different format is an error. The display name (`--client-name`) and
+credit (`--agency-name`) take one line each. Markdown characters are escaped.
+Neither selects sites. Use `--client=ID` for one group.
 With mixed groups, select one or use `--out-dir=DIR` to save each
 named group separately. Leave out `--by`. Use `--agency-name` for a
 shared credit. Leave out `--client-name` when writing several files.
 
 For separate headings with `--out-dir`, add `--client-names=FILE`.
 Give one client ID, a tab and a display name on each line. For example,
-use `north`, a tab and `North Gallery`. IDs match exactly. A missing
-name leaves the ID in the heading. The names are plain text, escaped
-for Markdown. They never select sites or supply file names.
+use `north`, a tab and `North Gallery`. IDs match exactly. An ID left out of the
+file stays in the heading. Display names are plain text, escaped for
+Markdown. They never select sites or supply file names.
 
 Use a regular UTF-8 file outside the sites, up to 1 MiB and 5,000 lines.
 The reader refuses a final symbolic link. A repeated ID, a missing field
-or a name outside 1 to 100 printable characters stops the command before
+or a display name outside 1 to 100 printable characters stops the command before
 it writes any reports (exit 2). Keep the file private and check the
 headings before sharing reports.
 
@@ -566,8 +567,8 @@ Findings keep distinct warnings and acceptance decisions.
 
 On Linux and macOS, `--out-dir` needs a new or empty directory under
 the [same permission rules as scan-all](scan-all.md#the-output-directory).
-No symbolic links. Files are private (0600), one per client in byte
-order, for example `0001-north.md`. Sites without a client are skipped
+No symbolic links. Files are private (0600), one per client ID in
+byte order, for example `0001-north.md`. Sites without a client ID are skipped
 with a warning. A bad inventory stops the command before writing.
 Each successful write prints the file name on stdout. A later error
 can leave earlier reports in the directory.

@@ -11,7 +11,7 @@ import (
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
-// Clients partitions loaded inventories by the exact name in the scan.
+// Clients partitions loaded inventories by the exact client ID in the scan.
 // The empty key holds all sites without a client, including older scans.
 func Clients(sites []Site) map[string][]Site {
 	groups := map[string][]Site{}
@@ -89,9 +89,9 @@ func anyChecked(group []Site) bool {
 
 func (c ClientView) heading() string {
 	if c.Client == "" {
-		return "No client"
+		return "No client ID"
 	}
-	return "Client: " + c.Client
+	return "Client ID: " + c.Client
 }
 
 func (v ClientViews) render(f Format, opts report.Options) ([]byte, error) {

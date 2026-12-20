@@ -13,7 +13,7 @@ The [uploader](install.md#the-program-for-fleetrune-cloud) is only on `next`.
 No release includes it yet. FleetRune Cloud is not publicly available yet.
 FleetRune Cloud accepts original scans through 1.2. The
 [uploader](../guides/upload-to-cloud.md#report-formats) sends a 1.3 scan
-as 1.2 without the client name or activation states. Check the label
+as 1.2 without the client ID or activation states. Check the label
 separately. It can name a client.
 
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
@@ -68,14 +68,14 @@ version may be refused by the older one (below).
 
 Upgrade readers before using [client groups](../guides/scan-many-sites.md#group-sites-by-client)
 or [saved WP-CLI lists](../guides/scan-a-snapshot.md#plugin-and-theme-activation).
-A client name or a known plugin or theme state needs
+A client ID or a known plugin or theme state needs
 [inventory 1.3](../reference/inventory-schema.md#what-13-adds).
 FleetRune 0.4.0 reports
 `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
 
 Reading 1.3 needs FleetRune 0.5.0 or later. Keep your saved inventories.
 Plain scans still write 1.0. Without either addition a scan writes the
-same format as before. A rematch keeps the client and activation states.
+same format as before. A rematch keeps the client ID and activation states.
 
 - **Scheduled scans.** Copy `notify.sh` beside `nightly.sh` for
   [notifications](../guides/schedule.md#without-mail). Check the URL

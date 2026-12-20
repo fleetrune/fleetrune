@@ -81,9 +81,15 @@ the source against its public checksum database, so a version always gives the
 same code.
 
 Neither `go install` nor the binary release archive includes `testdata/`
-or `examples/`. For the README and [tutorial](tutorial.md), [clone the
-repository](#build-from-source) and run the commands from its top folder.
-You can use the programs you already installed.
+or `examples/`. Get the samples for the same release with Git.
+
+<!-- docs-check: skip (clones from the network) -->
+```sh
+git clone --depth 1 --branch v0.5.0 https://github.com/fleetrune/fleetrune.git
+```
+
+Run the README and [tutorial](tutorial.md) commands from the `fleetrune`
+folder. You can use the programs you already installed.
 
 ## Container image
 

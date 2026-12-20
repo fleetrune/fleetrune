@@ -18,7 +18,7 @@
 
 4 other open findings are not shown because of --min-severity=high.
 
-### Accepted vulnerabilities
+### Accepted findings
 
 Accepted when the sites were scanned, and not counted above. The affected code is still installed.
 

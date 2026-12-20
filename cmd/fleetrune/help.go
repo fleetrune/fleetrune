@@ -62,7 +62,8 @@ Check the plugin's origin first when its own Update URI makes a match doubtful.
 Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
-                                for tickets and maintenance reports
+                                for tickets and maintenance reports. --format=md
+                                is short for --format=markdown.
   --plugin-coverage             with --advisories, list plugin and theme slugs
                                 without WordPress advisory records. Add --releases
                                 to see only those missing from the public directory
@@ -73,7 +74,7 @@ Output:
                                 counts the rest by severity. json and markdown
                                 always hold them all.
   --label=TEXT                  site name stored in the inventory (fleet views use it)
-  --client=NAME                 group this site with others for one client (format 1.3).
+  --client=ID                   store the client ID for this site (format 1.3).
                                 Use 1 to 100 letters A-Z or a-z, digits, dots,
                                 underscores or hyphens. No leading dot or hyphen.
                                 Case matters. The site label stays separate.
@@ -259,7 +260,7 @@ The status line names stale data even on a complete scan.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --client=NAME (as for scan), --core-dir=PATH,
+                                --client=ID (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
                                 --wp-cli=FILE (only here, one list per site)
                                 and --copy-failed, from a script that copies the
@@ -391,7 +392,7 @@ Commands:
                                       Later, * marks each site with a new update.
   components FILES...                 every component and the versions in use.
                                       Counts sites with a matching component.
-               --client=NAME          select one client by exact name
+               --client=ID            select by exact client ID
                --drift                only components with more than one release
   findings   FILES...                 every possible known vulnerability: those
                                       known to be exploited first, then the worst
@@ -450,35 +451,36 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
-If --client matches nothing, the error lists up to ten known names.
+--format=md is short for --format=markdown.
+If --client matches nothing, the error lists up to ten known client IDs.
 
 For summary, findings and updates:
-  --client=NAME            select sites by the exact client name in the inventory.
+  --client=ID              select sites by the exact client ID in the inventory.
                            This also selects which sites --fail-on checks.
   --by=client              one section and totals per client. Sites without a
-                           client come last. JSON has by_client, CSV starts with
-                           the client and the counts for that group.
+                           client ID come last. JSON has by_client, CSV starts with
+                           the client ID and the counts for that group.
 
 For a client (updates and diff only):
   --audience=client        write Markdown without command hints. With updates,
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
-                           risks, items to check by hand and updates. Give two
+                           findings, items to check by hand and updates. Give two
                            files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
-  --client=NAME            one client, also with diff. Selects both months.
-  --out-dir=DIR            one Markdown file per named client on Linux and macOS.
+  --client=ID              select by client ID. With diff, select both months.
+  --out-dir=DIR            one Markdown file per client ID on Linux and macOS.
                            Give a new or empty directory outside all sites.
                            Leave out --client and --client-name. Sites without
-                           a client are skipped with a warning.
+                           a client ID are skipped with a warning.
                            Prints each file name on stdout after writing it.
-  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
-                           Up to 1 MiB and 5,000 lines. A missing ID uses
-                           its own name. Only the heading changes.
+  --client-names=FILE      with --out-dir, one client ID, a tab and a display name
+                           per line. Up to 1 MiB and 5,000 lines. An ID missing
+                           from the file stays in the heading.
                            A bad line stops the command before writing (exit 2).
-  --client-name=TEXT       name in the heading, up to 100 printable characters
+  --client-name=TEXT       display name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).
 
@@ -598,7 +600,7 @@ nothing anywhere: you decide who gets the brief.
 
 fleet brief prints the findings of saved inventories in a small document:
   - Sites are site-01, site-02 and so on, in an order that says nothing about
-    their names. No client name, label, file name, path or reason of an
+    their names. No client ID, label, file name, path or reason of an
     accepted finding.
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
@@ -617,6 +619,8 @@ fleet brief prints the findings of saved inventories in a small document:
     WordPress itself. It cannot know about a site without an inventory, such as
     one whose scan failed: fleetrune scan-all --missing compares with your list.
   --format=json|markdown   json (default) is what check-answer reads
+                           --format=md is short for --format=markdown
+  --no-color               has no effect. A brief never uses colour.
   --min-severity=LEVEL     a smaller brief; the levels are those of fleet
                            findings. What is left out is counted in the brief
   --names-for=BRIEF        prints which site is which in a brief you made, from
@@ -638,7 +642,8 @@ standard input.
   --names-from=FILE-OR-DIR the same with the real names of the sites, from the
                            inventories the brief was made from. May be repeated.
                            Keep this output to yourself
-  --format=text|markdown   for the work list
+  --format=text|markdown   for the work list. --format=md also gives Markdown.
+  --no-color               no ANSI colour in the text work list
   --for-client             prints the answer as the draft of a report for a client,
                            in Markdown. The brief has to be about one site, without
                            --min-severity, and something must have been checked.
@@ -671,7 +676,7 @@ const helpRematch = `Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FI
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
-A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2.
+A rematch keeps the client ID and activation states in 1.3. Otherwise it writes 1.2.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -687,6 +692,7 @@ A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2
                               Markdown still print full reports.
   --format=text|json|markdown report on stdout (default text). JSON is one
                               inventory for a file, an array for a directory.
+                              --format=md is short for --format=markdown.
 
 Give the files for every check you want. Earlier findings, marks and advisory
 data are replaced. Without stored packages Composer is not checked. File
@@ -751,11 +757,11 @@ output error.
 `
 
 const helpReport = `Usage: fleetrune report FILE [flags]
-       fleetrune report DIR --audience=client [--client=NAME | --out-dir=DIR]
+       fleetrune report DIR --audience=client [--client=ID | --out-dir=DIR]
 
 Shows saved inventories from scan, scan-all or rematch. A directory needs
 --audience=client. Select a client or give an output directory if the
-inventories have different client names. Nothing is checked again.
+inventories have different client IDs. Nothing is checked again.
 For a rematch it gives both dates and names the builds that collected
 and compared the versions. As in scan, each list
 of core paths shows up to 20 names and the number left out. The JSON
@@ -770,22 +776,22 @@ An acceptance that has run out since the scan counts as expired.
 
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
-                           maintenance reports
-  --audience=client        Markdown with findings, accepted risks, items to
+                           maintenance reports. --format=md also gives Markdown.
+  --audience=client        Markdown with open and accepted findings, items to
                            check by hand, available updates and dates. For
                            changes too, use fleet diff OLD NEW --audience=client
-  --client=NAME            with --audience=client, select this exact client
+  --client=ID              with --audience=client, select this exact client ID
   --out-dir=DIR            with --audience=client, save one Markdown file per
-                           named client. Linux and macOS only. Give a new or
+                           client ID. Linux and macOS only. Give a new or
                            empty directory outside every site. Leave out
-                           --client and --client-name. Sites without a client
+                           --client and --client-name. Sites without a client ID
                            are skipped with a warning.
                            Prints each file name on stdout after writing it.
-  --client-names=FILE      with --out-dir, one ID<TAB>Display Name per line.
-                           Up to 1 MiB and 5,000 lines. A missing ID uses
-                           its own name. Only the heading changes.
+  --client-names=FILE      with --out-dir, one client ID, a tab and a display name
+                           per line. Up to 1 MiB and 5,000 lines. An ID missing
+                           from the file stays in the heading.
                            A bad line stops the command before writing (exit 2).
-  --client-name=TEXT       client heading only, with --audience=client
+  --client-name=TEXT       display name in the heading, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line
   --all-findings           text: detail every finding, as for scan
@@ -829,7 +835,7 @@ or later. In 1.2 and 1.3 a numbered writer must be from the 0.3.1 line or
 later. On a rematch that is matched_by. A scan in either format cannot have
 advisory data fetched more than 24 hours after collected_at.
 
-An accepted vulnerabilities file (for --accepted) is recognised by its format
+An accepted file (for --accepted) is recognised by its format
 field and checked with the rules of a scan. The line says how many entries are
 current, expire within 30 days or have expired; an expired entry is no error.
 Only a scan can check that the file is outside the site.
@@ -1042,7 +1048,7 @@ endorses FleetRune.
 	"accepted": `Accepted findings
 
 Some findings cannot be fixed: no fixed version exists, or the vulnerable
-feature is not used. Record that decision in an accepted vulnerabilities file:
+feature is not used. Record that decision in an accepted file:
 
   fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json" \
     --accepted="$HOME/fleetrune/accepted.json" --fail-on=high
@@ -1194,7 +1200,7 @@ fleetrune fleet ...
   2  Invalid usage, no subcommand or an invalid --client-names file.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded, none matched --client or --since failed.
-     Also 4 if no client was named for --out-dir or a report could not be saved.
+     Also 4 if --out-dir found no client ID or a report could not be saved.
      For a client report, an input failed or the comparison was ambiguous.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
@@ -1224,9 +1230,9 @@ fleetrune accept
 
 fleetrune report FILE or DIR
   0  The reports were printed or saved, whatever they say.
-  2  Invalid usage, including mixed clients without --client or --out-dir,
+  2  Invalid usage, including mixed client IDs without --client or --out-dir,
      or an invalid --client-names file.
-  4  Missing or invalid inventory, no matching client or output failure.
+  4  Missing or invalid inventory, no matching client ID or output failure.
 
 fleetrune validate FILE
   0  Valid.
@@ -1252,7 +1258,7 @@ The boundary
     directory, which must be outside every site. rematch reads saved inventories
     and local data. Give it a new or empty --out-dir outside every site.
     Client reports with --out-dir save Markdown under the same rules on
-    Linux and macOS. Check each site's client name before sharing a report.
+    Linux and macOS. Check each site's client ID before sharing a report.
     accept edits only --file on Linux and macOS. Leave sites unmounted.
     Give it a private directory outside the sites. It cannot know custom
     site roots. Reasons and reviewer names can appear in reports.
@@ -1840,11 +1846,11 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 	}
 	switch {
 	case p.Accepted == "":
-		para("Accepted vulnerabilities file: none (add --accepted=FILE).", "", "  ")
+		para("Accepted file: none (add --accepted=FILE).", "", "  ")
 	case p.AcceptedInsideRoot:
-		para("Accepted vulnerabilities file: "+displayPath(p.Accepted)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
+		para("Accepted file: "+displayPath(p.Accepted)+" is inside the scan directory; the scan would refuse it (exit code 2).", "", "  ")
 	default:
-		para("Accepted vulnerabilities file: "+displayPath(p.Accepted)+", whole file, refused above "+mibText(policy.MaxAcceptedBytes)+". It is read and checked before the scan; one mistake in it stops the scan (exit code 2).", "", "  ")
+		para("Accepted file: "+displayPath(p.Accepted)+", whole file, refused above "+mibText(policy.MaxAcceptedBytes)+". It is read and checked before the scan; one mistake in it stops the scan (exit code 2).", "", "  ")
 	}
 }
 

@@ -50,10 +50,10 @@ or writing.
 
 ## Group sites by client
 
-Put `--client=NAME` on each line that belongs to a client.
+Put `--client=ID` on each line that belongs to a client.
 In `sites.txt`, use a tab after the site label and another after the directory. This is
 a [per-site option](#sites-with-an-unusual-layout). Move a line and
-the client goes with it. A line without the option still works.
+the client ID goes with it. A line without the option still works.
 In [hosting.txt](#sites-on-many-servers), put it before the source.
 
 Try two sites for one client and one for another. `printf` writes each
@@ -79,7 +79,7 @@ still use the site label.
 
 All three views take either option or both. `--client=north` selects
 those sites, also for `--fail-on`. `--by=client` gives totals and details
-for each group. Sites without a client come last under “No client”.
+for each group. Sites without a client ID come last under “No client ID”.
 [Make a report per client](client-report.md#one-directory-for-all-clients)
 or [add the groups to nightly mail](schedule.md#client-sections).
 
@@ -279,7 +279,7 @@ give just `--content-dir=app` for a folder called `app`. For [a restricted key](
 You can add `--port=N` and `--ssh-config=FILE`. Write out absolute paths without spaces.
 These login options go to the copy only. All five options work only with `rsync`.
 
-With either `rsync` or `sftp`, put `--client=NAME` before `FROM` to
+With either `rsync` or `sftp`, put `--client=ID` before `FROM` to
 [group the sites](#group-sites-by-client). You can add `--wp-cli=FILE`
 with an absolute path on the scanning machine. Both options go only to
 the scan after a successful copy.

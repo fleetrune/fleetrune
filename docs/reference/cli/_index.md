@@ -151,7 +151,7 @@ default. Set `ALERT_ON=high,exploited,checksums` explicitly for
 
 `fleetrune help TOPIC` prints background that belongs to no single command.
 The topic `exit-codes` is on the page [exit codes](../exit-codes.md), and
-`accepted` on the page [accepted vulnerabilities file](../accepted-file.md) and `exploited` on
+`accepted` on the page [accepted file](../accepted-file.md) and `exploited` on
 [known exploited vulnerabilities list](../exploited-list.md). `brief` is on the page
 [brief and answer](../brief-and-answer.md).
 
@@ -410,7 +410,7 @@ The boundary
     directory, which must be outside every site. rematch reads saved inventories
     and local data. Give it a new or empty --out-dir outside every site.
     Client reports with --out-dir save Markdown under the same rules on
-    Linux and macOS. Check each site's client name before sharing a report.
+    Linux and macOS. Check each site's client ID before sharing a report.
     accept edits only --file on Linux and macOS. Leave sites unmounted.
     Give it a private directory outside the sites. It cannot know custom
     site roots. Reasons and reviewer names can appear in reports.
@@ -428,7 +428,7 @@ The boundary
       - directory entries listed per scan: 10,000
       - plugins, themes and Composer packages together: 5,000
       - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
-      - accepted vulnerabilities file: 1 MiB, 5,000 entries, expiry at most 12 months ahead
+      - accepted file: 1 MiB, 5,000 entries, expiry at most 12 months ahead
       - WP-CLI list: 2 MiB, 5,000 entries
       - list of known exploited vulnerabilities: 8 MiB, 50,000 entries
       - JSON output: 8 MiB

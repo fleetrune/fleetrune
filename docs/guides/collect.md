@@ -420,7 +420,7 @@ Try one copy of each kind. The `./` means the root in the forced command. With
 ## List all the sites
 
 To [group sites by client](scan-many-sites.md#group-sites-by-client),
-put `--client=NAME` before the source in `hosting.txt`. It works with
+put `--client=ID` before the source in `hosting.txt`. It works with
 rsync and SFTP. A successful copy passes the name to the scan, also
 when `--copy-only` writes the list for a separate scan service.
 

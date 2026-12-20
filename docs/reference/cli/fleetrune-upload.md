@@ -133,7 +133,7 @@ or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or
 `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
 when it lists advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
-With a client name or a known activation state the scan writes
+With a client ID or a known activation state the scan writes
 [1.3](../inventory-schema.md#what-13-adds).
 
 Preview works without `--url`. It warns for each `SITE-ID` left in

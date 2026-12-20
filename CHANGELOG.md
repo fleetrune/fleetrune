@@ -25,8 +25,19 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   of the release data and whether it was stale at scan time. It shows a
   missing optional `composer.lock` even with `--remove-composer`.
 
+### Docs
+
+- Document inventory 1.3 in the output guide, the `--format=md` shorthand,
+  text width and colour, and `--offline`. Show how to get the samples
+  after `go install` and compare exit code 3 across tools.
+- Add [troubleshooting](docs/troubleshooting.md) entries and list what the
+  [example scripts](docs/security/data-collection.md#example-scripts) read, write and send.
+
 ### Changed
 
+- Help, messages and reports distinguish a client ID from a display name.
+  They use “accepted findings” and “accepted file”. Inventory fields and
+  exit codes stay the same.
 - The token file for `fleetrune-upload` must belong to the job user or root
   with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and

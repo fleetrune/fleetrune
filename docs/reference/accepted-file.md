@@ -1,10 +1,10 @@
 ---
-title: "Accepted vulnerabilities file"
+title: "Accepted file"
 description: "The format of the file for --accepted: fields, limits, how entries match findings, and what each mistake leads to."
 weight: 85
 ---
 
-# Accepted vulnerabilities file
+# Accepted file
 
 The file you edit with [`fleetrune accept`](cli/accept.md) or by hand for `fleetrune scan --accepted` and `scan-all --accepted`. How
 to use it is in [accept findings you cannot fix](../guides/accept-findings.md); this
@@ -143,7 +143,7 @@ checked, the facts about the dataset, or any exit code except 5.
 Accepted findings
 
 Some findings cannot be fixed: no fixed version exists, or the vulnerable
-feature is not used. Record that decision in an accepted vulnerabilities file:
+feature is not used. Record that decision in an accepted file:
 
   fleetrune scan ./example.com --advisories="$HOME/fleetrune/data/wordfence.json" \
     --accepted="$HOME/fleetrune/accepted.json" --fail-on=high

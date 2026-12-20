@@ -104,7 +104,7 @@ func (r *clientReport) site(s SiteDiff) {
 		r.manualChecks(inv)
 		open, accepted := report.SplitAccepted(inv.Findings)
 		r.findings("Open findings", inv, open, "No open findings in the software checked.")
-		r.findings("Accepted risks", inv, accepted, "No accepted risks were recorded in this scan.")
+		r.findings("Accepted findings", inv, accepted, "No accepted findings were recorded in this scan.")
 	} else {
 		r.WriteString("\nThe scan could not establish which vulnerabilities are open or accepted.\n")
 	}

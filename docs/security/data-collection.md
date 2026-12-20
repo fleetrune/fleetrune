@@ -14,7 +14,7 @@ fixtures. To see the exact paths for one directory, without opening anything in
 it, run `fleetrune scan DIR --dry-run`.
 
 The path patterns and limits are compiled in; no flag, environment variable
-or file changes them. Eight flags decide what they are applied to:
+or file changes them. Nine flags decide what they are applied to:
 
 - `--core-dir` and `--content-dir` choose the core and content directories.
   They must be inside the scan directory. Point `--content-dir` only at the
@@ -50,7 +50,8 @@ its `--sites-file` (outside the sites, at most 1 MiB) and writes one inventory
 per site into `--out` outside every site ([scan-all](../reference/cli/scan-all.md)).
 
 [`fleetrune rematch`](../reference/cli/rematch.md) reads the saved inventories
-and the data files you name. It opens no site files. Only `--out-dir` saves
+and the data files you name. `rematch --composer-advisories=FILE` reads
+a second local dataset for Composer packages. It opens no site files. Only `--out-dir` saves
 files, one per site in a new or empty directory outside every site.
 
 [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md) needs
@@ -58,18 +59,21 @@ no additional files. It compares plugin slugs during the normal pass
 through the WordPress dataset. Only the text or Markdown report gets
 the count and up to ten names. The inventory is unchanged.
 
-With [`nightly.sh --notify=SERVICE`](../guides/schedule.md#without-mail),
-a separate script reads the webhook URL. It posts the reason, counts,
-up to five component rows and an optional report link. Keep the receiver
-private. The scanner has no part in delivery.
-
 [Client reports](../guides/client-report.md) read saved inventories.
 With `--out-dir` they check for site directories as `accept` does
-and save one Markdown file per named client.
+and save one Markdown file per client ID. `report --client-names`,
+`fleet updates --client-names` and `fleet diff --client-names` read a
+local file of client IDs and display names. The file must be regular,
+at most 1 MiB and 5,000 lines. A final symbolic link is refused.
+Only the heading uses the display name.
 
-The [copying scripts](../guides/scan-a-snapshot.md#what-is-copied) run separately.
-They list remote directories and copy whole files. The [collection key](../guides/collect.md)
-can read more than they copy. Neither the key nor the SSH login goes into an inventory.
+`fleet updates --since=DIR` lists the directory and reads its earlier
+JSON inventories, up to 5,000 files of 8 MiB each. With `--client` the
+command still reads the directory before selecting the earlier group.
+An empty directory works for the first comparison.
+
+See [Privacy](../privacy.md) for what the programs send and what this
+documentation site records.
 
 ## What is opened
 
@@ -320,7 +324,7 @@ collection_stale  (boolean)
     Coverage is partial.
 
 client  (string)
-    (1.3) Client name from --client. Absent when not given. A rematch keeps the name.
+    (1.3) Client ID from --client. Absent when not given. A rematch keeps the ID.
 
 label  (string|null)
     Your --label text (for example a site name); null when not given. For a site without a label,
@@ -995,7 +999,7 @@ information about a client's site:
 - **Composer package names** (`--include-composer`) can name private
   repositories and internal packages (`acme/private-toolkit` in the
   fixture). That is why it is opt-in.
-- **`--client`** names a group in the inventory, reports, output file names
+- **`--client`** gives the client ID in the inventory, reports, output file names
   and optional nightly sections. Use a short code if the name is private.
 - **`--label`** is whatever you type; if it is a domain, the inventory now
   contains a domain.
@@ -1013,6 +1017,23 @@ information about a client's site:
   this; it cannot rule it out.
 - **Advisory titles and links** in findings come from the dataset and are
   covered by its licence; see [licence and attribution](../guides/vulnerability-data.md#licence-and-attribution).
+
+## Example scripts
+
+These scripts run outside the scanner. Keep their inputs and the job
+directory private. A [collection key](../guides/collect.md) can read
+more than the scripts copy. Never put the key in a snapshot.
+
+| Script | Reads and writes | What leaves the machine |
+| --- | --- | --- |
+| [`snapshot-rsync.sh`](../../examples/snapshot-rsync.sh) | Lists folders and copies [whole files](../guides/scan-a-snapshot.md#what-is-copied) into a replacement local snapshot. `--composer` adds `composer.lock`. | For a remote source, rsync sends paths and copy requests over SSH. `--identity` selects the site key and disables the agent. A jump login uses its own key. A local copy needs no SSH. |
+| [`snapshot-sftp.sh`](../../examples/snapshot-sftp.sh) | Lists the standard layout and replaces the local snapshot with the version file, plugin files and theme stylesheets. `--composer` adds `composer.lock`. | Sends list and read requests over SFTP. SSH uses your usual settings, keys or agent. A local source uses a local SFTP server. Neither copy script writes to the remote site. |
+| [`setup-collector.sh`](../../examples/setup-collector.sh) | `keygen` writes a local key pair without a passphrase. `authorize` reads the public key and prints a restricted login line. `verify` reads the remote version file into a temporary directory. | Only `verify` connects. It uses the specified SSH key without an agent. It tests a read and asks the server to refuse a dry-run upload, a parent listing, a command, forwarding and a terminal. The private key stays local. |
+| [`check-sites.sh`](../../examples/check-sites.sh) | Reads `hosting.txt` and writes snapshots. `--copy-only` writes `snapshots/.sites.txt` and stops. A normal run also takes local sites from `sites.txt`, writes `scan-list.txt` and scans with local data and optional lists. It replaces the day's JSON inventories. | Remote copies use the SSH settings of the selected copy script. `--identity` goes only to rsync. No report or API key goes to the site. |
+| [`fetch-data.sh`](../../examples/fetch-data.sh) | Runs `wordfence.env` as shell code. Trust that file and keep it at mode 0600. The fetcher writes advisory, exploitation and release files in `data/`. | The script exports `WORDFENCE_API_KEY`. The fetcher sends it only to Wordfence as a bearer token in the `Authorization` header over HTTPS. The other feeds get no key. The script unsets it before fetching releases. No site data or SSH. |
+| [`notify.sh`](../../examples/notify.sh) | Reads an alert on stdin and a secret URL from the environment or a private file. Discards the response and saves no report. | Posts the reason, counts, up to five component rows and an optional link to that URL. HTTPS is required except on loopback. No SSH or API key. `--check` sends nothing. |
+| [`nightly.sh`](../../examples/nightly.sh) | Runs `check-sites.sh` and compares inventories with `reported/`. Writes a lock, comparison state, `last-run.log` and `last-report.txt`. It can write and retire separate rematches after failed copies. | Remote copies use the same SSH keys as `check-sites.sh`. The job prints alerts for cron to mail. Only `--notify` calls `notify.sh`. No feed key is needed. |
+| [`upload-nightly.sh`](../../examples/upload-nightly.sh) | Marks earlier results with `.before`, runs `nightly.sh` and reads `upload-list.txt` and the current original scans. Saves the preview or result in `last-upload.txt`. | Copies can use SSH through the nightly job. Only `--send` sends [selected inventories](#what-fleetrune-upload-sends) and a bearer token to `--url`. The uploader takes the token from `--token-file` or `FLEETRUNE_CLOUD_TOKEN`. It needs no SSH key. |
 
 ## What fleetrune-upload sends
 

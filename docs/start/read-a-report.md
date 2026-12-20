@@ -309,9 +309,11 @@ those packages, and with the right data also their vulnerabilities.
   it. Remove it, and find out what it had access to.
 - **Not checked** next to the packages means that the scan had no data about them.
 
-## Accepted vulnerabilities
+<a id="accepted-vulnerabilities"></a>
 
-A report can have a section "Accepted vulnerabilities". Somebody has looked at
+## Accepted findings
+
+A report can have a section "Accepted findings". Somebody has looked at
 these findings and decided to leave them for now, for example because no fix
 exists. Each has the reason and the last day the decision counts.
 
@@ -400,6 +402,24 @@ report does not name (drop-ins):
 
 "0 possible known vulnerabilities" therefore means "nothing on the known
 list matched the installed versions on this date", not "secure".
+
+## Read a saved report in a terminal
+
+If you have the JSON inventory, use `report --width=N` to fit the text
+to your window. Give 40 to 300 columns. Without it FleetRune uses
+`COLUMNS` in that range, otherwise 100.
+
+```sh
+fleetrune report testdata/inventories/gallery-after.json --width=80
+```
+
+`report --color` keeps colour when you pipe the text to a pager such as
+`less -R`. Use `--no-color` to turn colour off. Give only one of the two.
+Neither changes Markdown.
+
+Some scripts use `scan --offline` or `scan-all --offline` to make clear
+that the scan runs offline. The flag has no effect. The scanner has no
+network code.
 
 ## Passing it on
 

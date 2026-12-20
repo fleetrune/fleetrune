@@ -189,6 +189,10 @@ version 1.1.
 
 ## In development
 
+- [Command help](../reference/cli/_index.md) and [troubleshooting](../troubleshooting.md)
+  cover more options and errors. The [security guide](../security/data-collection.md#example-scripts)
+  lists what each example script reads, writes and sends.
+
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted
   service is not publicly available yet. The scanner gains no network access.

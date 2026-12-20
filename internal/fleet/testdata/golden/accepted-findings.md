@@ -26,7 +26,7 @@ To check by hand: 1 component without advisory details.
 | Medium | events | astra (theme) | 4.1.0 | 4.1.1 | at least 4.1.1 | [wf-astra-0001](<https://example.test/advisories/wf-astra-0001>) |  |  | Astra \<= 4.1.0 - Reflected Cross-Site Scripting |
 | Low | acme-shop | woocommerce (plugin) | 8.2.0 | no fix listed |  | [wf-woo-0002](<https://example.test/advisories/wf-woo-0002>) |  |  | WooCommerce \<= 8.2.0 - Information Exposure |
 
-### Accepted vulnerabilities
+### Accepted findings
 
 Accepted when the sites were scanned, and not counted above. The affected code is still installed.
 

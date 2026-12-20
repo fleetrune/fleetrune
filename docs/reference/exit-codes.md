@@ -11,6 +11,15 @@ For a scan, 0 and 1 mean you have a result. With 1 it may be partial.
 [complete coverage](#incomplete-coverage) and the scan has gaps.
 Keep the report in both cases. Read the exit code with `echo $?`.
 
+## Same number, different tool
+
+| Exit | Command | What it means |
+| --- | --- | --- |
+| 3 | `fleetrune scan` | No WordPress layout found, or more than one and none chosen |
+| 3 | `fleetrune-advisories fetch` | API key missing, malformed or rejected |
+| 3 | `fleetrune fleet updates --since` | Stale release data |
+| 3 | `nightly.sh` | Old or wrongly dated data |
+
 ## Which code wins
 
 When several results apply, read each row from left to right.
@@ -133,7 +142,7 @@ fleetrune fleet ...
   2  Invalid usage, no subcommand or an invalid --client-names file.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
   4  No inventory could be loaded, none matched --client or --since failed.
-     Also 4 if no client was named for --out-dir or a report could not be saved.
+     Also 4 if --out-dir found no client ID or a report could not be saved.
      For a client report, an input failed or the comparison was ambiguous.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
      fleet diff by one that is new, counts again or became known to be exploited.
@@ -163,9 +172,9 @@ fleetrune accept
 
 fleetrune report FILE or DIR
   0  The reports were printed or saved, whatever they say.
-  2  Invalid usage, including mixed clients without --client or --out-dir,
+  2  Invalid usage, including mixed client IDs without --client or --out-dir,
      or an invalid --client-names file.
-  4  Missing or invalid inventory, no matching client or output failure.
+  4  Missing or invalid inventory, no matching client ID or output failure.
 
 fleetrune validate FILE
   0  Valid.
@@ -297,11 +306,11 @@ Giving both `--active` and `--inactive` gives 2. Either filter alone
 changes what you see. `fleet findings --fail-on` still counts all states
 on the selected sites.
 
-An invalid client name, grouping or `--client-names` file gives 2. `--client` selects the sites
+An invalid client ID, grouping or `--client-names` file gives 2. `--client` selects the sites
 for `--fail-on` and `--since`. No matching inventory gives 4. A client
 report with mixed groups needs `--client` or `--out-dir` (exit 2).
-With `--out-dir`, untagged sites give a warning. No named group or a
-failure to save gives 4. Earlier files can remain.
+With `--out-dir`, untagged sites give a warning. If no site has a client ID
+or a file could not be saved, the command exits 4. Earlier files can remain.
 
 With `--audience=client`, a file that fails to load stops the report with
 exit 4. So does a pair of different labels, a duplicate label that prevents
@@ -324,7 +333,7 @@ gives 4. Without `--since` an update alone gives 0.
 [update target](brief-and-answer.md#what-check-answer-checks).
 
 Version drift and a change of spelling alone do not change the exit code.
-A version that `find` cannot compare stays in the results for a manual check.
+If `find` cannot compare a version, it stays in the results to check by hand.
 
 For `--fail-on=checksums`, `fleet findings` counts any different or missing
 core file. `fleet diff` counts only new differences or missing files. Both

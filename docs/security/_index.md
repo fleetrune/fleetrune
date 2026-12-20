@@ -49,7 +49,8 @@ fleetrune scan testdata/sites/standard --dry-run
 
 The output is a list of versions and component names. It contains no
 secrets or personal data by design, but it says what is vulnerable where, so
-treat it as confidential.
+treat it as confidential. See [Privacy](../privacy.md) for what the
+programs send and what this site records.
 
 ## Trust boundary
 
@@ -74,10 +75,18 @@ what it would send, and sends nothing without `--send`
 
 [Collecting snapshots](../guides/collect.md) uses separate scripts and SSH. Only the
 server can restrict the key. It may read files the scan never opens.
+See [what each script reads, writes and sends](data-collection.md#example-scripts).
 
 Copy the dataset file to the machines that scan. The API key never goes on a
 client's server; Wordfence's terms forbid sharing it
 ([licence and attribution](../guides/vulnerability-data.md#licence-and-attribution)).
+
+## Saved inventories
+
+These commands need no access to the sites. `rematch --composer-advisories`
+reads a local Composer dataset. `fleet updates --since` reads a directory
+of earlier inventories. For client Markdown, `report`, `fleet updates` and
+`fleet diff` can read a file of display names with `--client-names`.
 
 ## What it writes
 
