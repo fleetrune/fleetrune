@@ -430,3 +430,12 @@ func TestDiffNoticeLeftOut(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestNewFindingSites(t *testing.T) {
+	old := sites(scanOf("one", oldScan), scanOf("two", oldScan))
+	now := sites(scanOf("one", newScan, cf7Crit("5.3"), wooHigh("8.1")), scanOf("two", newScan))
+	d := DiffFleets(old, now, true, nil)
+	if got := d.headline(); !strings.Contains(got, "2 sites compared. 2 new findings on 1 site") {
+		t.Error(got)
+	}
+}

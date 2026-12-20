@@ -325,9 +325,6 @@ func clientCoverage(inv *model.Inventory) string {
 
 func (r *clientReport) dates(when string, inv *model.Inventory) {
 	fmt.Fprintf(r, "%s scan on %s.\n\n", when, report.FormatTime(inv.CollectedAt))
-	if note := report.ClientActivationList(inv); note != "" {
-		fmt.Fprintf(r, "%s\n\n", md(note))
-	}
 	if inv.Rematched {
 		fmt.Fprintf(r, "The same list of software was checked again on %s.\n\n", report.FormatTime(inv.MatchedAt))
 	}
@@ -502,8 +499,8 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 		return
 	}
 	t := tf.MarkdownTable{
-		Headers:   []string{"Software", "Version", "Severity", "Finding", "Reference", "Accepted through (UTC)", "Reason"},
-		OmitEmpty: []bool{false, false, false, false, false, true, true},
+		Headers:   []string{"Software", "Version", "Severity", "Finding", "Accepted through (UTC)", "Reason"},
+		OmitEmpty: []bool{false, false, false, false, true, true},
 	}
 	names := report.NamesIn(inv)
 	fs = report.SortFindingsDisplay(fs)
@@ -518,16 +515,16 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 }
 
 func clientFinding(f model.Finding) []string {
-	ref := tf.MarkdownLink(report.AdvisoryLabel(f), f.Reference)
-	if id := report.AdvisoryIDNote(f); id != "" {
-		ref += " (" + md(id) + ")"
+	label := strings.TrimSpace(f.Title)
+	if label == "" || label == f.AdvisoryID || label == deref(f.CVE) {
+		label = "advisory"
 	}
-	title := md(f.Title)
+	title := tf.MarkdownLink(label, f.Reference)
 	if f.KnownExploited != nil {
 		title += " (known to be used in attacks)"
 	}
 	if f.Confidence == model.ConfidenceLow {
-		title += " (the software may only share a name)"
+		title += " (The match is uncertain. Your agency will check whether it applies.)"
 	}
 	if f.Malicious {
 		title += " (malicious package)"
@@ -542,7 +539,7 @@ func clientFinding(f model.Finding) []string {
 	if f.Accepted != nil {
 		until, reason = md(f.Accepted.Expires), md(report.ReasonOf(f.Accepted))
 	}
-	return []string{md(f.InstalledVersion), md(report.SeverityLabel(f.Severity)), title, ref, until, reason}
+	return []string{md(f.InstalledVersion), md(report.SeverityLabel(f.Severity)), title, until, reason}
 }
 
 // Updates lists releases site by site so a private copy and a public
@@ -552,9 +549,6 @@ func (h ClientHeader) Updates(sites []Site, all bool) []byte {
 	h.summary(r, sites, nil)
 	for _, s := range clientSites(sites) {
 		r.WriteString("\n## " + md(s.Name) + "\n\nScanned on " + report.FormatTime(s.Inv.CollectedAt) + ".\n")
-		if note := report.ClientActivationList(s.Inv); note != "" {
-			fmt.Fprintf(r, "\n%s\n", md(note))
-		}
 		r.updates(s.Inv, all)
 	}
 	return r.finish()

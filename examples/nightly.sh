@@ -386,12 +386,30 @@ notice() {
   if [ -n "$warnings" ]; then echo "COPY WARNINGS:"; fi
   if [ "$1" -eq 2 ]; then return; fi
   if [ -n "${coverage_error:-}" ]; then echo "COVERAGE CHECK FAILED"; fi
-  if [ -n "$rematches" ]; then echo "REMATCHED COPIES"; fi
   if [ -n "${added:-}" ]; then echo "INCOMPLETE COVERAGE:"; fi
   if [ -n "${gone:-}" ]; then echo "COVERAGE: No longer listed as gaps"; fi
   if [ -n "${old:-}${future:-}" ]; then echo "OLD DATA."; fi
-  if [ "$scan" -eq 4 ]; then echo "NOT CHECKED:"; fi
-  printf '%s\n' "${news:-}${rematches:-}"
+  if [ "$scan" -eq 4 ]; then
+    # Count missing results from the scan list and this run's files.
+    # A server message in the log can look like a failed scan.
+    local expected saved failed file
+    expected="$(awk '!/^[[:space:]]*(#|$)/ { n++ } END { print n+0 }' "$base/scan-list.txt")"
+    saved=0
+    for file in "$new"/*.json; do
+      if [ -f "$file" ]; then saved=$((saved + 1)); fi
+    done
+    failed="$(failed_copies notify | awk 'END { print NR }')"
+    if [ "$expected" -gt "$saved" ]; then
+      echo "NOT CHECKED: $((expected - saved)) $failed $rematched"
+    else
+      echo "NOT CHECKED:"
+    fi
+  fi
+  printf '%s\n' "${news:-}"
+  if [ -n "$rematches" ]; then
+    echo "REMATCHED COPIES"
+    printf '%s\n' "$rematches"
+  fi
 }
 # Only fixed phrases and a hosting.txt label go into a warning. A server
 # can put anything in the log, including a line that looks like a message.
@@ -466,7 +484,7 @@ client_summary() {
   fi
 }
 mail_details() {
-  if [ "${BY_CLIENT:-0}" = 1 ]; then
+  if [ "${BY_CLIENT:-0}" = 1 ] || [ -n "$rematches" ]; then
     details "$@" | client_mail
   else
     details "$@"
@@ -659,6 +677,7 @@ rematch_copies() {
       continue
     fi
     copies="$copies, rematched copy of $date"
+    rematched=$((rematched + 1))
     days=$((age / 86400))
     unit=days
     if [ "$days" -eq 1 ]; then unit=day; fi
@@ -690,6 +709,7 @@ copies=""
 failed_labels=""
 unchecked=""
 rematches=""
+rematched=0
 copy_status=4
 if [ "$scan" -eq 4 ]; then
   if [ "${REMATCH_FAILED:-1}" = 1 ]; then

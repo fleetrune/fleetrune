@@ -167,7 +167,7 @@ func TestNamedClientReports(t *testing.T) {
 			}
 			data, err := os.ReadFile(filepath.Join(out, f.Name()))
 			s := string(data)
-			if err != nil || strings.Contains(s, "untagged") || strings.Contains(s, "## news") != strings.Contains(s, "for north") || strings.Contains(s, "## garden") != strings.Contains(s, "for North") {
+			if err != nil || strings.Count(s, "## Sources and licences") != 1 || strings.Count(s, "Vulnerability data:") != 1 || strings.Contains(s, "untagged") || strings.Contains(s, "## news") != strings.Contains(s, "for north") || strings.Contains(s, "## garden") != strings.Contains(s, "for North") {
 				t.Fatal(s, err)
 			}
 		}

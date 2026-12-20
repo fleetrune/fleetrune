@@ -191,3 +191,30 @@ func TestClientSummaryWithoutReleases(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestClientAdvisoryLinks(t *testing.T) {
+	f := fd("plugin", "forms", "1.0", "local-1", "high", "", "CVE-2026-90001", "Forms [notice]")
+	f.Confidence = model.ConfidenceLow
+	f.Reference = "https://example.org/notice"
+	v := scanOf("shop", newScan, f)
+	out := string((ClientHeader{}).Report(sites(v)[0]))
+	for _, want := range []string{"[Forms \\[notice\\]](<https://example.org/notice>)", "match is uncertain", "agency will check"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s: %s", want, out)
+		}
+	}
+	for _, bad := range []string{"local-1", "CVE-", "share a name"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("found %s: %s", bad, out)
+		}
+	}
+	f.Reference = ""
+	if out := strings.Join(clientFinding(f), " "); strings.Contains(out, "local-1") || !strings.Contains(out, "Forms") {
+		t.Error(out)
+	}
+	f.Title = f.AdvisoryID
+	f.Reference = "https://example.com/notice"
+	if out := strings.Join(clientFinding(f), " "); !strings.Contains(out, "[advisory](<https://example.com/notice>)") {
+		t.Error(out)
+	}
+}

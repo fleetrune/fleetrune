@@ -93,6 +93,8 @@ Plugin and theme activation:
                                 and warning code. Severity and --fail-on stay the same.
   --max-wp-cli-age=AGE          mark older lists stale at scan time (default 7d).
                                 Use a positive duration such as 36h or 14d.
+                                Age comes from the file modification time.
+                                Copy with cp -p or rsync -t to keep it.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.

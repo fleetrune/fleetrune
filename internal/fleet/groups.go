@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
@@ -131,6 +132,7 @@ func (v ClientViews) render(f Format, opts report.Options) ([]byte, error) {
 		}
 		return tf.NaturalCompare(a.Client, b.Client)
 	})
+	var credits []string
 	for i, c := range groups {
 		if i > 0 {
 			b.WriteByte('\n')
@@ -150,16 +152,27 @@ func (v ClientViews) render(f Format, opts report.Options) ([]byte, error) {
 				continue
 			}
 		}
-		if err := Render(&b, c.View, f, opts); err != nil {
+		section, err := renderSection(c.View, f, opts, &credits)
+		if err != nil {
 			return nil, err
 		}
+		b.Write(section)
+	}
+	if f == FormatMarkdown {
+		var tail strings.Builder
+		mdAttribution(&tail, credits)
+		b.WriteString(tail.String())
+	} else {
+		o := textOut{width: opts.EffectiveWidth(), color: opts.Color}
+		o.attribution(credits)
+		b.WriteString(o.b.String())
 	}
 	return b.Bytes(), nil
 }
 
 // csv prefixes every row with the client and the totals for that group.
 // Keep a row for a client with no matches and write the header only once.
-func (v ClientViews) csv(row func(...string), opts report.Options) error {
+func (v ClientViews) csv(row func(...string), opts report.Options, placed map[string]bool) error {
 	header := []string{"client", "client_sites", "client_open", "client_accepted", "client_updates"}
 	if v.withSites {
 		header = append(header, "not_scanned")
@@ -170,7 +183,7 @@ func (v ClientViews) csv(row func(...string), opts report.Options) error {
 			prefix = append(prefix, "")
 		}
 		columns, rows := 0, 0
-		err := csvRows(c.View, opts, func(cells ...string) {
+		err := csvRows(c.View, opts, placed, func(cells ...string) {
 			if columns == 0 {
 				columns = len(cells)
 				if i == 0 {

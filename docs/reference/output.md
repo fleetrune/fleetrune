@@ -91,7 +91,10 @@ also lists plugin and theme slugs without WordPress advisory records.
 `scan-all` prints the lists after each site. With `--releases` both
 commands flag slugs missing from the public directories too.
 Read the saved results with `report` or [`fleet coverage`](cli/fleet.md#coverage).
-With `--wp-cli`, reports show the list date and unmatched count.
+Text and Markdown count sites per plugin or theme. Add `--by=site` to
+list sites missing an advisory record, as in CSV and JSON.
+With `--wp-cli`, agency reports show the list date, age and whether
+all names matched. Client reports omit those details.
 They show a [work list](../start/read-a-report.md#the-work-list)
 when there are open vulnerabilities. The JSON inventory keeps the individual
 checks and findings. The flag `--fail-on=incomplete` changes the exit code

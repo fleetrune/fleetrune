@@ -119,6 +119,8 @@ Plugin and theme activation:
                                 and warning code. Severity and --fail-on stay the same.
   --max-wp-cli-age=AGE          mark older lists stale at scan time (default 7d).
                                 Use a positive duration such as 36h or 14d.
+                                Age comes from the file modification time.
+                                Copy with cp -p or rsync -t to keep it.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -295,7 +297,9 @@ The status line names stale data even on a complete scan.
   --advisories=FILE             as for scan, also twice; checked again for every site
   --plugin-coverage             as for scan, for every site. Saves coverage in
                                 each inventory. Use fleet coverage DIR to read it.
-  --max-wp-cli-age=AGE          age limit for all activation lists (default 7d)
+  --max-wp-cli-age=AGE          age limit for all activation lists (default 7d).
+                                Age comes from the file modification time.
+                                Copy with cp -p or rsync -t to keep it.
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
@@ -415,9 +419,10 @@ Commands:
                                       a fresh update is new. An empty DIR starts
                                       the first run.
                                       Later, * marks each site with a new update.
-  coverage   FILES...                 plugin and theme slugs without advisory
-                                      records, by site. Needs saved --plugin-coverage.
-                                      Names sites without a saved comparison.
+  coverage   FILES...                 sites and coverage counts per plugin or
+                                      theme. Scan with --plugin-coverage.
+               --by=site              list names with no advisory record by site.
+                                      CSV and JSON always use these rows.
   components FILES...                 every component and the versions in use.
                                       Counts sites with a matching component.
                --client=ID            select by exact client ID
@@ -496,6 +501,8 @@ For summary, coverage, findings and updates:
   --by=client              one section and totals per client. Sites without a
                            client ID come last. JSON has by_client, CSV starts with
                            the client ID and the counts for that group.
+                           Text and Markdown give the full source notices
+                           once at the end, after all clients.
 
 For a client (updates and diff only):
   --audience=client        write Markdown without command hints. With updates,
@@ -847,7 +854,9 @@ Flags:
   --no-color               no ANSI colour
 
 Format 1.4 can show saved plugin coverage and the age of an activation list
-at scan time, with the number of names that did not match.
+at scan time, with the number of names that did not match a plugin or theme.
+Client reports omit the activation list and link each finding by title
+when the source gives a link.
 
 "Update to" names the version that a scan found to clear all findings of a
 component that have a fix, and to bring no other known vulnerability. An

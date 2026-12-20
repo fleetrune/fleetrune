@@ -513,7 +513,9 @@ can use HTTP. A timeout can cause a duplicate. A successful response
 cannot prove that anyone saw the alert.
 
 The script selects counts, severities and short component names from
-bounded input. It leaves out links unless you set the report address.
+bounded input. The job counts missing scans from the scan list and the
+current inventory files. Failed copies come from the list. Only a
+successful advisory comparison counts as a check of an earlier copy. It leaves out links unless you set the report address.
 With `NOTIFY_SITES=1` it also selects up to five labels with client IDs
 from the scan list and scanner output. A narrow alphabet excludes
 mentions, quotes and control characters. Dots are broken up to avoid

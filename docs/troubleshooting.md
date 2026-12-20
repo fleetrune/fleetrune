@@ -194,7 +194,11 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Keep warnings out of stdout. If a custom column or a repeated key
   causes trouble, export only `--fields=name,status --format=json`.
   Combine lists in one object. Do not concatenate two arrays.
-- **Stale activation list.** Export it again with the snapshot. Check
+- **All names matched.** Each name on the saved list matched a plugin
+  or theme. The list can still be old or incomplete.
+- **Names did not match a plugin or theme.** Read up to five names on
+  stderr. Check the site, spelling and date of the export.
+- **Over the age limit.** Export the activation list again with the snapshot. Check
   the file modification time and the clocks. By default the scan flags
   lists older than seven days. A rematch keeps that result.
 - **No saved coverage.** Scan with `--plugin-coverage` and a WordPress
@@ -703,6 +707,10 @@ Run `notify.sh SERVICE --check` as the job user. Set exactly one of
 for tests on `127.0.0.1`. The file must belong to the job user or root.
 Use `chmod 600` and replace the URL if others could read it.
 
+**Site not checked (copy failed, last good copy checked again).**
+Read the date in `last-report.txt`. A finding on the earlier copy can
+still need attention. Fix the transfer and scan a fresh copy.
+
 A quiet run does not post the last report again. Check the
 [service name and secret file](guides/schedule.md#without-mail),
 the job's read access and whether curl is on its path. Keep tracing off.
@@ -729,6 +737,19 @@ have arrived. Check the channel before retrying. `nightly.sh` returns
 The whole output of the last run is in `last-run.log`, next to `last-report.txt`.
 
 ## fleetrune fleet
+
+**Missing site rows in `fleet coverage`.** Text and Markdown count
+sites per plugin or theme. Use `--by=site` for the sites where a name
+had no advisory record. Use `--client=ID` to narrow that list.
+“Not found in the release data” can mean a premium or removed plugin
+or theme. Check the publisher and the age of the release file.
+
+**No advisory ID in a client report.** Follow the finding title for
+the notice. Use the ordinary report for the ID and activation list.
+If the match is uncertain, check the publisher and installed version.
+
+**No attribution below a client section.** Look at the end of the
+output. Keep the notices with any section you pass on.
 
 For the full list of paths in a scan plan, add `--verbose` to
 `scan-all --dry-run`. The short table has one row per site.

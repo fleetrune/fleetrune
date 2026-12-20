@@ -44,8 +44,8 @@ case "$2" in
   0) exit 0 ;;
   2) reason="check failed" ;;
   3) reason="check data dates" ;;
-  4) reason="check scans and copies" ;;
-  5) reason="new alerts" ;;
+  4) reason="some checks could not finish" ;;
+  5) reason="the report has new alerts" ;;
   6) reason="coverage changed" ;;
   *) bad ;;
 esac
@@ -88,6 +88,11 @@ if [ "$2" = --check ]; then exit 0; fi
 sample=""
 IFS= read -r -d '' -n 65536 sample || :
 counts=""
+case "$2" in 2 | 3) counts="$reason" ;; esac
+missing=""
+earlier=""
+previous=0
+unchecked='^NOT CHECKED: ([0-9]{1,4}) ([0-9]{1,4}) ([0-9]{1,4})$'
 items=""
 names=""
 named=0
@@ -97,6 +102,7 @@ shown=0
 section=""
 number='([0-9][0-9,]{0,8})'
 finding="^  $number possible known vulnerabilit"
+affected=" on $number sites?"
 updates="^  $number (confirmed )?updates? "
 changes="^  (Core files checked on .*, )?$number sites? compared( for vulnerabilities)?\. $number new finding"
 row='^  (critical|high|medium|low)[*]? +([^ ]+) +\('
@@ -108,7 +114,41 @@ count() {
   [ ${#counts} -lt 250 ] || return 0
   local label="$1"
   if [ "${2:-}" = 1 ]; then label="${label%s}"; fi
-  counts="$counts, $label"
+  counts="${counts:+$counts, }$label"
+}
+findings() {
+  local n="$1" kind="$2" line="$3" text sites
+  if [ -n "$earlier" ]; then
+    # The scanner groups thousands with commas. Only add bounded digits.
+    n="${n//,/}"
+    if [[ "$n" =~ ^[0-9]{1,9}$ ]]; then previous=$((previous + 10#$n)); fi
+    return
+  fi
+  text="$n ${kind}findings"
+  if [ "$n" = 1 ]; then text="${text%s}"; fi
+  if [[ "$line" =~ $affected ]]; then
+    sites="${BASH_REMATCH[1]}"
+    text="$text on $sites sites"
+    if [ "$sites" = 1 ]; then text="${text%s}"; fi
+  fi
+  count "$text"
+}
+not_checked() {
+  local n="$1" copies="$2" again="$3" why=""
+  missing="$n sites not checked"
+  if [ "$n" = 1 ]; then missing="1 site not checked"; fi
+  if [ "$copies" = 0 ]; then return; fi
+  why="$copies copies failed"
+  if [ "$copies" = 1 ]; then
+    why="1 copy failed"
+    if [ "$n" = 1 ]; then why="copy failed"; fi
+  fi
+  if [ "$again" = 1 ]; then
+    why="$why, last good copy checked again"
+  elif [ "$again" != 0 ]; then
+    why="$why, $again earlier copies checked again"
+  fi
+  missing="$missing ($why)"
 }
 item() {
   local name="$1"
@@ -142,20 +182,24 @@ while IFS= read -r line; do
     esac
     prefix=0
   fi
+  if [[ "$line" =~ $unchecked ]]; then
+    not_checked "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+    continue
+  fi
   case "$line" in
     FINDINGS | 'NEW FINDINGS ('* | 'NOW KNOWN TO BE EXPLOITED ('*) section=findings; continue ;;
     'FLEET CHANGES:'*) section=changes; continue ;;
     UPDATES) section=updates; continue ;;
     'INCOMPLETE COVERAGE:') count "new gaps"; continue ;;
     'COVERAGE: No longer listed'*) count "gaps cleared"; continue ;;
-    'COVERAGE: Not checked tonight:'* | 'NOT CHECKED:') count "sites unchecked"; continue ;;
+    'COVERAGE: Not checked tonight:'* | 'NOT CHECKED:') missing="some sites were not checked"; continue ;;
     'COPY WARNINGS:') count "copy warnings"; continue ;;
     'THE VULNERABILITY DATA '* | 'OLD DATA.'* | 'DATA DATED IN THE FUTURE.')
       if [ "$2" != 3 ]; then count "check data dates"; fi
       continue ;;
     'CORE FILES') section=files; continue ;;
     *'not counted: release data is stale'*) section=""; continue ;;
-    'REMATCHED COPIES') count "includes earlier scans"; continue ;;
+    'REMATCHED COPIES') earlier=" from an earlier copy"; section=""; continue ;;
     'COVERAGE CHECK FAILED') count "coverage check failed"; continue ;;
     'Attribution required by '* | 'STALE '* | 'ACCEPTED '*) section=""; continue ;;
   esac
@@ -165,18 +209,15 @@ while IFS= read -r line; do
         count "${BASH_REMATCH[1]} ${BASH_REMATCH[2]} core files" "${BASH_REMATCH[1]}"
       fi ;;
     findings)
-      if [[ "$line" =~ $finding ]]; then count "${BASH_REMATCH[1]} findings" "${BASH_REMATCH[1]}"
+      if [[ "$line" =~ $finding ]]; then findings "${BASH_REMATCH[1]}" "" "$line"
       elif [[ "$line" =~ $core ]]; then item "WordPress core" "${BASH_REMATCH[1]}"
       elif [[ "$line" =~ $row ]]; then item "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}"
       fi ;;
     changes)
       if [[ "$line" =~ $changes ]]; then
-        sites="${BASH_REMATCH[2]}"
-        new="${BASH_REMATCH[4]}"
-        count "$sites sites" "$sites"
-        count "$new new findings" "$new"
+        findings "${BASH_REMATCH[4]}" "new " "${line#*new finding}"
       fi
-      if [[ "$line" =~ $risk ]]; then count "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"; fi ;;
+      if [[ "$line" =~ $risk ]]; then count "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}$earlier"; fi ;;
     updates)
       if [[ "$line" =~ $updates ]]; then count "${BASH_REMATCH[1]} confirmed updates" "${BASH_REMATCH[1]}"
       elif [[ "$line" =~ $release ]]; then item "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}"
@@ -185,6 +226,13 @@ while IFS= read -r line; do
   esac
   [ ${#counts} -lt 250 ] || break
 done <<< "$sample"
+if [ "$previous" -gt 0 ]; then
+  old="$previous new findings from earlier copies"
+  if [ "$previous" = 1 ]; then old="1 new finding from an earlier copy"; fi
+  counts="${counts:+$counts and }$old"
+fi
+if [ -n "$missing" ]; then counts="${counts:+$counts and }$missing"; fi
+if [ -z "$counts" ]; then counts="$reason"; fi
 if [ -n "$names" ]; then
   if [ $((${#items} + ${#names} + ${#base})) -gt 1370 ]; then items=""; fi
   items="$names$items"
@@ -200,7 +248,7 @@ case "$service" in
   webhook | ntfy) mark="" ;;
 esac
 for attempt in 1 2 3; do
-  message="${mark}FleetRune${mark} - $reason$counts$items"
+  message="${mark}FleetRune${mark}: $counts.$items"
   text="${message//$'\n'/\\n}"
   type=application/json
   case "$service" in

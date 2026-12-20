@@ -225,7 +225,7 @@ func writeView(e env, view any, f fleet.Format, noColor, failOn bool, inCSV stri
 		return code
 	}
 	if f == fleet.FormatCSV {
-		for _, a := range attributionOf(view) {
+		for _, a := range fleet.AttributionOf(view) {
 			fmt.Fprintf(e.stderr, "fleetrune: note: attribution required by the advisory data source%s: %s\n", inCSV, report.Sanitize(a))
 		}
 	}

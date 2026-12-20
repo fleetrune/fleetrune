@@ -206,6 +206,8 @@ gives 2 before scanning. This also stops `scan-all` before the first site.
 Truncated JSON and an invalid `--max-wp-cli-age` give 2. An old list
 or a name with no match gives a warning only. Missing advisory records
 in [`fleet coverage`](cli/fleet.md#coverage) leave the exit code unchanged.
+This holds for totals and `--by=site`. A site on `--sites` without a scan
+still gives 1. An unknown `--by` value gives 2.
 An unknown state does not make the scan partial. Activation never changes
 severity, coverage or `--fail-on`.
 

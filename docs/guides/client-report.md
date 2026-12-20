@@ -145,15 +145,22 @@ number of available updates is unknown.
 
 With [saved coverage](premium-and-custom-plugins.md), the report counts
 plugins and themes with no record in the vulnerability list. It leaves
-out their names. A saved activation list gives its date, age at the scan
-and the number of names that did not match.
+out their names. The client report leaves out the WP-CLI list date,
+age and warnings. Review those in the ordinary report before relying
+on an activation state.
+
+A finding title links to the original notice when a link is available.
+Use the ordinary report for advisory IDs. When the report says the
+match is uncertain, check the installed software and its publisher
+before recommending a fix.
 
 Items to check by hand get a count. Items already checked by hand
 get a separate count. Only the team with
 access to the site can compare the installed version with those
 advisories. Use the ordinary report for the IDs and version ranges.
-Client reports keep the required attribution and links for findings.
-An old list carries a warning. If you checked a saved scan
+Each file keeps the links and ends with one copy of each required
+[source notice](vulnerability-data.md#licence-and-attribution).
+An old vulnerability list carries a warning. If you checked a saved scan
 again with new data, the report gives both dates. That comparison alone
 cannot show a fix on the site.
 

@@ -189,6 +189,14 @@ version 1.1.
 
 ## In development
 
+- [Fleet coverage](../reference/cli/fleet.md#coverage) counts sites per
+  plugin or theme. Use `--by=site` to see which sites lack a record.
+  Grouped reports give each source notice once at the end.
+- [Client reports](../guides/client-report.md) link finding titles and
+  explain uncertain matches. Agency reports give the age of the activation
+  list. [Nightly alerts](../guides/schedule.md#without-mail) count sites
+  with new findings and sites without a fresh scan.
+
 - [Command help](../reference/cli/_index.md) and [troubleshooting](../troubleshooting.md)
   cover more options and errors. The [security guide](../security/data-collection.md#example-scripts)
   lists what each example script reads, writes and sends.

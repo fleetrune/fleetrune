@@ -108,7 +108,7 @@ func TestNotifyServices(t *testing.T) {
 					msg = v.Attachments[0].Content.Body[0].Text
 				}
 			}
-			for _, want := range []string{"FleetRune", "12 findings", "critical", "sample-pro", "WordPress core"} {
+			for _, want := range []string{"FleetRune", "12 findings on 2 sites.", "critical", "sample-pro", "WordPress core"} {
 				if !strings.Contains(msg, want) {
 					t.Errorf("no %q in %s", want, msg)
 				}
@@ -293,8 +293,11 @@ echo 200
 	}
 	out := filepath.Join(dir, "post")
 	for _, tc := range []struct{ input, want string }{
-		{"FLEET CHANGES: today\n  1 site compared. 1 new finding (1 critical)\nNEW FINDINGS (1)\n  critical      shop-pro (plugin)", "1 site, 1 new finding\\n- critical shop-pro"},
-		{"UPDATES\n  1 update on 1 site.\n  plugin sample  3.1", "1 confirmed update\\n- plugin sample"},
+		{"FLEET CHANGES: today\n  1 site compared. 1 new finding on 1 site (1 critical)\nNEW FINDINGS (1)\n  critical      shop-pro (plugin)", "FleetRune: 1 new finding on 1 site.\\n- critical shop-pro"},
+		{"FLEET CHANGES: today\n  Core files checked on 4 sites, 3 sites compared for vulnerabilities. 2 new findings on 1 site", "FleetRune: 2 new findings on 1 site."},
+		{"FLEET CHANGES: today\n  2 sites compared. 2 new findings on 2 sites\nREMATCHED COPIES\nFLEET CHANGES: today\n  1 site compared. 1 new finding on 1 site", "2 new findings on 2 sites and 1 new finding from an earlier copy."},
+		{"NOT CHECKED: 2 1 0\nFINDINGS\n  1 possible known vulnerability on 1 site", "1 finding on 1 site and 2 sites not checked (1 copy failed)."},
+		{"UPDATES\n  1 update on 1 site.\n  plugin sample  3.1", "1 confirmed update.\\n- plugin sample"},
 		{"UPDATES\n  0 confirmed updates (release data stale).\n  shop: not counted: release data is stale (2026-12-10, 9 days)\n  plugin stale-only  3.1", "0 confirmed updates"},
 		{"CORE FILES\n  shop: 3 different: wp-includes/version.php", "3 different core files"},
 		{"FLEET CHANGES: today\n  2 sites compared. 0 new findings, 1 now known to be exploited\nNOW KNOWN TO BE EXPLOITED (1)\n  high      shop (plugin)", "1 now known to be exploited"},
@@ -383,7 +386,7 @@ func TestNightlyNotifyNewSites(t *testing.T) {
 	n.list(lines...)
 	out, code := n.run(env, "--notify=teams", n.base)
 	b, err := os.ReadFile(post)
-	if code != 4 || err != nil || !json.Valid(b) || strings.Count(string(b), "copy failed:") != 5 {
+	if code != 4 || err != nil || !json.Valid(b) || strings.Count(string(b), "copy failed:") != 5 || !strings.Contains(string(b), "7 sites not checked (7 copies failed)") {
 		t.Errorf("%d: %v %s\n%s", code, err, b, out)
 	}
 }
@@ -397,5 +400,39 @@ func TestNotifySiteLimit(t *testing.T) {
 	b, err := os.ReadFile(post)
 	if err != nil || !json.Valid(b) || len(b) > 2000 || !strings.Contains(string(b), "example[.]com (north)") || strings.Contains(string(b), "secret") {
 		t.Fatal(err, string(b))
+	}
+}
+
+func TestNightlyNotifyRematch(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	env, post := captureNotice(t)
+	env = append(env, "ALERT_ON=critical")
+	shop := filepath.Join(t.TempDir(), "shop")
+	copyTree(t, site("bedrock"), shop)
+	n.list("shop "+shop, "quiet "+site("bedrock"), "missing "+site("bedrock"))
+	n.check("first", env, 4, nil, nil)
+	n.next()
+	acmePremium(t, shop, "1.0")
+	n.list("shop "+shop, "quiet "+site("bedrock"), "missing\tgone\t--copy-failed")
+	out, code := n.run(env, "--notify=webhook", n.base)
+	body, err := os.ReadFile(post)
+	if err != nil || code != 5 || !strings.Contains(string(body), "FleetRune: 1 new finding on 1 site and 1 site not checked (copy failed, last good copy checked again).") || strings.Contains(string(body), "missing") {
+		t.Fatalf("exit %d: %v %s\n%s", code, err, body, out)
+	}
+}
+
+func TestNotifyDataDates(t *testing.T) {
+	needScan(t)
+	env, post := captureNotice(t)
+	cmd := exec.Command("bash", filepath.Join(repoRoot, "examples", "notify.sh"), "webhook", "3")
+	cmd.Stdin = strings.NewReader("OLD DATA.\nUPDATES\n  0 confirmed updates (release data stale).\n")
+	cmd.Env = append(cleanEnv(), env...)
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(post)
+	if err != nil || !strings.Contains(string(body), "check data dates") || !strings.Contains(string(body), "0 confirmed updates") {
+		t.Fatal(err, string(body))
 	}
 }

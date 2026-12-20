@@ -11,8 +11,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 - [Inventory 1.4](docs/reference/inventory-schema.md#what-14-adds) saves
   `--plugin-coverage` for plugins and themes. Give the option to
-  `scan-all` or to individual sites. List slugs without records with
-  `fleet coverage DIR`, also with `--client` or `--by=client`.
+  `scan-all` or to individual sites. [Fleet coverage](docs/reference/cli/fleet.md#coverage)
+  counts sites per plugin or theme. Use `--by=site` for names with no
+  advisory record. CSV and JSON keep the per-site rows.
 - `--wp-cli` saves the file name, modification time and unmatched count
   with a warning code in 1.4. Reports and fleet views flag lists older
   than `--max-wp-cli-age` at collection (default seven days).
@@ -54,6 +55,16 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   [example scripts](docs/security/data-collection.md#example-scripts) read, write and send.
 
 ### Changed
+
+- Client reports link finding titles, explain uncertain matches and
+  leave out WP-CLI list details. Agency reports show the list age and
+  say when all names matched.
+- [Nightly alerts](docs/guides/schedule.md#without-mail) count sites
+  with new findings and sites without a fresh scan. They say when
+  the job checked an earlier copy again.
+- Grouped text and Markdown give each source notice once at the end.
+  Each separate client report keeps its own notices. A grouped findings
+  CSV carries each notice on the first row it covers.
 
 - Help, messages and reports distinguish a client ID from a display name.
   They use “accepted findings” and “accepted file”.
