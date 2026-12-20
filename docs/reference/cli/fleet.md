@@ -21,6 +21,11 @@ subdirectories. Files that fail to load are listed on stderr and skipped, and so
 are directories without such a file (exit code 1); if nothing loads, the exit
 code is 4.
 
+For find, components, findings and updates, add --active or --inactive
+to show only plugins and themes in that state. Both leave out unknowns,
+core and Composer packages. Collect states with scan --wp-cli=FILE.
+The filter never narrows --fail-on. Leave it out for client reports.
+
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
   find       SLUG-OR-GLOB FILES...    which sites have a component, at which version
@@ -277,6 +282,21 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 - When you give a directory that has no inventories itself but holds dated folders, such as
   `inventories`, the message names the newest of them.
+
+## Activation
+
+Give `--active` or `--inactive` to `find`, `components`, `findings` or
+`updates`. Both require a known state in the [saved inventory](../inventory-schema.md#what-12-adds).
+They leave out core, Composer packages and unknown states. An empty
+result can mean that no site had [a list](scan.md#wp-cli-lists).
+Give only one filter. Client reports cover the whole site.
+
+`findings` applies the filter to open and accepted findings and to the
+work list. Coverage and `--fail-on` still use all supplied inventories.
+An inactive critical finding still gives exit 5 with `--fail-on=critical`,
+even with `--active`. In `updates --since` the filter selects current
+entries. The comparison still checks the earlier version whatever
+its activation at the time. CSV columns stay the same.
 
 ## summary
 
@@ -947,6 +967,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `coverage` | Counts across all sites. [Release coverage](#release-coverage) |
 | `components[]` | Entries grouped by component, release data and coverage. [Release comparison](#release-comparison) |
 | `partial_sites` | Sites with partial inventories. Components may be missing. |
@@ -993,6 +1014,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `drift_only` | Whether only components with more than one release were requested. |
 | `site_count` | Inventories included in the view. |
 | `components[]` | Plugins and themes grouped by type and slug. [Component in use](#component-in-use) |
@@ -1036,6 +1058,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `advisory` | ID or CVE number given with --advisory. Absent without that filter. |
 | `by_site[]` | Sites with open findings shown, in priority order. Only with --by=site. [Work on a site](#work-on-a-site) |
 | `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
@@ -1292,6 +1315,12 @@ installed release. JSON groups those releases under `versions`.
 | `expires` | Last day the acceptance counts, in UTC. |
 | `sites[]` | Site names for this entry. |
 
+### Activation filter
+
+| JSON field | Meaning |
+| --- | --- |
+| `active` | Only with an activation filter. True for --active, false for --inactive. Both leave out unknown entries. |
+
 ### Release comparison
 
 | JSON field | Meaning |
@@ -1310,6 +1339,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Activation filter](#activation-filter) | In this same object |
 | `type` | Requested component type or any. |
 | `slug` | Slug or pattern to match. |
 | `constraint` | Version filter. [Version comparison](#version-comparison) |

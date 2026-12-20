@@ -175,6 +175,18 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   component. A slug may have been closed or never listed. Check for renamed
   folders. See [Find updates](guides/find-updates.md).
 
+## WP-CLI lists
+
+- **Exit 2 with `--wp-cli`.** Give one regular file outside all sites.
+  Check the [size and row limits](reference/cli/scan.md#wp-cli-lists).
+  Keep warnings out of stdout. If a custom column or a repeated key
+  causes trouble, export only `--fields=name,status --format=json`.
+  Combine lists in one object. Do not concatenate two arrays.
+- **No matches with `--inactive`.** Check `active` in the inventory.
+  A list of active names leaves the others unknown. Check the folder
+  spelling and case. Give separate `plugins` and `themes` arrays for
+  shared names. Scan again to refresh old states.
+
 ## Core checksum errors
 
 - Exit 2 with `--core-checksums` means the file could not be used. Keep inputs
@@ -450,7 +462,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
@@ -874,5 +886,5 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.
-- **Inactive plugins have findings.** Activation is in the database, which
-  FleetRune never reads.
+- **Inactive plugins have findings.** A file can still be reached directly.
+  Check that the plugin is unused before deleting it. Otherwise update it.

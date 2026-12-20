@@ -11,6 +11,7 @@ import (
 )
 
 type ReleaseList struct {
+	Activation
 	Coverage     report.ReleaseCoverage `json:"coverage"`
 	Components   []ComponentRelease     `json:"components"`
 	PartialSites int                    `json:"partial_sites"`
@@ -41,15 +42,15 @@ type ComponentRelease struct {
 // Updates keeps different directory results apart. In particular a public
 // plugin and a private one with the same slug never share a latest version.
 func Updates(sites []Site) ReleaseList {
-	return SelectUpdates(sites, nil, true)
+	return Activation{}.SelectUpdates(sites, nil, true)
 }
 
 // SelectUpdates compares each entry before grouping versions. A new
 // entry can be behind even when another in the same folder already was.
 // A nil previous list means no comparison.
-func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
+func (filter Activation) SelectUpdates(sites, previous []Site, all bool) ReleaseList {
 	if previous == nil {
-		return releaseList(sites, nil, all)
+		return filter.releaseList(sites, nil, all)
 	}
 	var fresh, stale []Site
 	for _, site := range sites {
@@ -59,9 +60,9 @@ func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
 			fresh = append(fresh, site)
 		}
 	}
-	list := releaseList(fresh, previous, all)
+	list := filter.releaseList(fresh, previous, all)
 	if len(stale) > 0 {
-		excluded := releaseList(stale, nil, all)
+		excluded := filter.releaseList(stale, nil, all)
 		list.excluded = excluded.Components
 		list.excludedUpdates, _ = excluded.Coverage.UpdateCounts()
 		list.PartialSites += excluded.PartialSites
@@ -74,7 +75,7 @@ func SelectUpdates(sites, previous []Site, all bool) ReleaseList {
 	return list
 }
 
-func releaseList(sites, previous []Site, all bool) ReleaseList {
+func (filter Activation) releaseList(sites, previous []Site, all bool) ReleaseList {
 	old := map[string]*model.Inventory{}
 	for _, site := range previous {
 		// An earlier stale comparison cannot confirm an update.
@@ -91,10 +92,10 @@ func releaseList(sites, previous []Site, all bool) ReleaseList {
 		behind map[string]bool
 	}
 	groups := map[[7]string]*group{}
-	list := ReleaseList{all: all, markNew: len(previous) > 0, Components: []ComponentRelease{}}
+	list := ReleaseList{Activation: filter, all: all, markNew: len(previous) > 0, Components: []ComponentRelease{}}
 	for i := range sites {
 		site := &sites[i]
-		list.Coverage.Add(site.Inv)
+		list.Coverage.AddSelected(site.Inv, filter.Active)
 		if m := site.Inv.ReleaseData; m != nil && m.Stale {
 			list.staleSites = append(list.staleSites, site.Name)
 		}
@@ -121,6 +122,9 @@ func releaseList(sites, previous []Site, all bool) ReleaseList {
 			}
 		}
 		for item := range site.Inv.Installations() {
+			if !filter.matches(item.Active) {
+				continue
+			}
 			r := item.Release
 			if !all && (r == nil || r.State != model.ReleaseAvailable) {
 				continue
@@ -244,6 +248,9 @@ func updateHeadline(c report.ReleaseCoverage, stale bool, excluded int) string {
 func (l ReleaseList) overview() string {
 	c := l.Coverage
 	s := updateHeadline(c, l.HasStale(), l.excludedUpdates)
+	if l.Active != nil {
+		s = l.note() + " " + s
+	}
 	if l.hasNew && l.markNew {
 		s += " * new since the previous run."
 	}

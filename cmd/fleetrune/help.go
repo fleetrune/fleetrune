@@ -44,7 +44,8 @@ Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
-the list of exploited vulnerabilities, the accepted file and core checksums.
+the list of exploited vulnerabilities, the accepted file, the WP-CLI list
+and core checksums.
 
 On Windows build from source and scan one site at a time on local NTFS.
 Give DIR and input files without .. or reparse points (including junctions).
@@ -89,6 +90,16 @@ Available releases:
   --max-release-age=AGE         warn on old data (default 7d). The report shows
                                 its age and still uses it. Dates before 2003-01-01
                                 or more than 24h ahead stop the scan.
+
+Plugin and theme activation:
+  --wp-cli=FILE                 read a saved list outside every site. No final link.
+                                Use wp plugin list --format=json or wp theme list
+                                --format=json, or one object with plugins and themes
+                                arrays. A plain list of active plugin names also works.
+                                Match exact slugs. Unlisted entries stay unknown.
+                                Must-use plugins count as active. No WP-CLI is run.
+                                Up to 2 MiB and 5,000 entries. Known states need
+                                format 1.2. Severity and --fail-on stay the same.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -235,7 +246,8 @@ The status line names stale data even on a complete scan.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE
+                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE,
+                                --wp-cli=FILE (only here, one list per site)
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
@@ -296,8 +308,9 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file, --releases file, --core-checksums file or --exploited list stops it
-before the first scan.
+invalid accepted file, --releases file, --core-checksums file, --wp-cli list
+or --exploited list stops it before the first scan. Keep WP-CLI lists outside
+every site. Together they can have up to 32 MiB and 100,000 entries.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
@@ -329,6 +342,11 @@ regular files only (symlinks are not followed), hidden files skipped, no
 subdirectories. Files that fail to load are listed on stderr and skipped, and so
 are directories without such a file (exit code 1); if nothing loads, the exit
 code is 4.
+
+For find, components, findings and updates, add --active or --inactive
+to show only plugins and themes in that state. Both leave out unknowns,
+core and Composer packages. Collect states with scan --wp-cli=FILE.
+The filter never narrows --fail-on. Leave it out for client reports.
 
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
@@ -877,8 +895,8 @@ What a finding means: the installed version of a component with that slug
 falls inside an affected version range of an advisory. It is a POSSIBLE known
 vulnerability: exposure by version, not proof that the site can be exploited
 (the plugin may be inactive, the vulnerable feature unused, or mitigated).
-Inactive plugins are included, because activation is unknown and their code
-is still reachable on disk.
+Even with --wp-cli, inactive plugins count at full severity. Their files
+can still be reached directly. Delete an inactive plugin if you no longer need it.
 
 Two spellings of one version: WordPress 6.9 is the release that advisories call
 6.9.0. For a plugin or theme, 2.0 can be 2.0.0 or an older version. Nobody can
@@ -1053,8 +1071,8 @@ fleetrune scan
      report says which check and why. Also when a requested core comparison
      has no matching file or version.php differs.
   2  Invalid usage: unknown flag, bad value, missing or non-directory DIR,
-     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file
-     or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
+     unsafe --core-dir/--content-dir, dataset, --releases file, --exploited list, accepted file,
+     --wp-cli list or --core-checksums file inside DIR, or one that is unreadable, invalid or oversized.
      Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
@@ -1081,7 +1099,7 @@ fleetrune scan-all
   0  Every site scanned completely and written.
   1  At least one scan was partial. With --missing: a site has no result.
   2  Invalid usage, --out inside a site, or an invalid advisory dataset,
-     --exploited list, --releases file, accepted file or --core-checksums file.
+     --exploited list, --releases file, accepted file, --wp-cli list or --core-checksums file.
   4  At least one site could not be scanned or its inventory not written.
      On Windows scan-all always stops here, including --dry-run and --missing.
   5  Finding or checksum threshold hit on at least one site.
@@ -1193,6 +1211,7 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
+  - An old or false --wp-cli list can give a wrong state. Check before deleting a plugin.
   - A false or incomplete checksum file can hide or invent differences.
     Only listed core paths are compared. MD5 does not prove authenticity.
   - A false release file can invent or hide updates. Only fleetrune-advisories
@@ -1464,6 +1483,8 @@ opens a network connection and never asks a question.
                                      a folder with no style.css is not a theme)
    DIR/composer.lock                 only with --include-composer, whole file up to
                                      ` + mibText(policy.MaxComposerLockBytes) + `: package name, version, group
+   The --wp-cli file                outside DIR, at most 2 MiB and 5,000 entries.
+                                    Read names and statuses. Never run WP-CLI.
    The --core-checksums files       outside DIR, up to 256 files and 32 MiB in total.
                                     Each up to 2 MiB and 10,000 entries. List up to
                                     1,024 directory entries. Read checksums-*.json.
@@ -1496,7 +1517,7 @@ opens a network connection and never asks a question.
 3. Never read
    The site's wp-config.php, .env, auth.json, the database, uploads, logs, caches,
    composer.json, vendor/, Git data, other PHP files, anything outside DIR
-   (except the files you name: datasets, --releases, --exploited, --accepted and --core-checksums), and
+   (except the files you name: datasets, --releases, --exploited, --accepted, --wp-cli and --core-checksums), and
    anything behind a symbolic link below DIR.
    FIFOs, sockets and devices are never opened.
 
@@ -1512,7 +1533,7 @@ opens a network connection and never asks a question.
    for the findings you accept. With --releases, the file name, age,
    directory counts, latest versions, requirements, the newest release
    on the installed core branch and reasons for unchecked sources.
-   With --core-checksums, the release, counts
+   With --wp-cli, activation where known. With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable
@@ -1520,7 +1541,8 @@ opens a network connection and never asks a question.
    Fields: fleetrune scan --list-data-fields
 
 5. What FleetRune cannot know
-   - Whether a plugin or theme is active: that is in the database.
+   - Whether a plugin or theme is active from files alone. A saved
+     --wp-cli list can be wrong or out of date.
    - Whether files are genuine. Only --core-checksums compares files, and
      only listed core files against the checksums you supply.
    - Whether a slug is the WordPress.org plugin of that name: premium and
@@ -1716,6 +1738,13 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 		} else {
 			para("Advisory dataset: "+displayPath(a.Path)+", streamed, refused above "+mibText(policy.MaxAdvisoryBytes)+".", "", "  ")
 		}
+	}
+	if x := p.WPCLI; x != nil {
+		line := "WP-CLI list: " + displayPath(x.Path) + ", refused above " + mibText(policy.MaxWPCLIBytes) + ". Read activation only. Never run WP-CLI."
+		if x.InsideRoot {
+			line = "WP-CLI list: " + displayPath(x.Path) + " is inside the scan directory. The scan would refuse it (exit code 2)."
+		}
+		para(line, "", "  ")
 	}
 	if x := p.CoreChecksums; x != nil {
 		if x.InsideRoot {

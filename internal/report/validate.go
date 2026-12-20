@@ -291,12 +291,12 @@ func Validate(inv *model.Inventory) error {
 		return bad("", fmt.Sprintf("too many components (plugins, themes and composer packages together; limit %d)", policy.MaxComponents))
 	}
 	for i := range inv.Plugins {
-		if err := validatePlugin(&inv.Plugins[i], fmt.Sprintf("plugins[%d]", i)); err != nil {
+		if err := validatePlugin(&inv.Plugins[i], inv.Advised(), fmt.Sprintf("plugins[%d]", i)); err != nil {
 			return err
 		}
 	}
 	for i := range inv.Themes {
-		if err := validateTheme(&inv.Themes[i], fmt.Sprintf("themes[%d]", i)); err != nil {
+		if err := validateTheme(&inv.Themes[i], inv.Advised(), fmt.Sprintf("themes[%d]", i)); err != nil {
 			return err
 		}
 	}
@@ -451,7 +451,7 @@ func validateReferences(inv *model.Inventory) error {
 	return nil
 }
 
-func validatePlugin(p *model.Plugin, path string) error {
+func validatePlugin(p *model.Plugin, advised bool, path string) error {
 	switch {
 	case !matchLen(reIdentifier, p.Slug, policy.MaxIdentifierLen):
 		return bad(path+".slug", "invalid identifier")
@@ -467,13 +467,15 @@ func validatePlugin(p *model.Plugin, path string) error {
 		return bad(path+".requires_wordpress", "invalid version")
 	case !oneOf(p.OriginHint, enumOriginHints):
 		return bad(path+".origin_hint", "invalid value")
-	case p.Active != nil:
-		return bad(path+".active", "must be null in schema 1.0")
+	case p.Active != nil && !advised:
+		return bad(path+".active", "must be null before format 1.2")
+	case p.Kind == model.PluginMustUse && p.Active != nil && !*p.Active:
+		return bad(path+".active", "a must-use plugin cannot be inactive")
 	}
 	return nil
 }
 
-func validateTheme(t *model.Theme, path string) error {
+func validateTheme(t *model.Theme, advised bool, path string) error {
 	switch {
 	case !matchLen(rePath, t.Slug, policy.MaxIdentifierLen):
 		return bad(path+".slug", "invalid identifier")
@@ -485,8 +487,8 @@ func validateTheme(t *model.Theme, path string) error {
 		return bad(path+".requires_php", "invalid version")
 	case !optVersion(t.RequiresWordPress):
 		return bad(path+".requires_wordpress", "invalid version")
-	case t.Active != nil:
-		return bad(path+".active", "must be null in schema 1.0")
+	case t.Active != nil && !advised:
+		return bad(path+".active", "must be null before format 1.2")
 	}
 	return nil
 }

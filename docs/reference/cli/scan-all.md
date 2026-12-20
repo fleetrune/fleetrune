@@ -51,7 +51,8 @@ The status line names stale data even on a complete scan.
                                 not with the same file.
                                 After "LABEL<TAB>DIR", another tab can give options
                                 for that site only, separated by spaces:
-                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE
+                                --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE,
+                                --wp-cli=FILE (only here, one list per site)
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
@@ -112,8 +113,9 @@ that label, the run stops.
 Each site has its own 30-second deadline. A site that cannot be scanned (a
 missing directory, no WordPress) is reported and the others still run. An
 invalid advisory dataset stops the run, as it would fail every site. An
-invalid accepted file, --releases file, --core-checksums file or --exploited list stops it
-before the first scan.
+invalid accepted file, --releases file, --core-checksums file, --wp-cli list
+or --exploited list stops it before the first scan. Keep WP-CLI lists outside
+every site. Together they can have up to 32 MiB and 100,000 entries.
 When DIR has an inventory from an earlier run of a site that was not scanned or
 written now, it is renamed to LABEL.json.old, which the fleet views do not read,
 and stderr says so.
@@ -175,14 +177,19 @@ The summary shows coverage for both directories.
   `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
   the options become part of the directory, and the error then says that they must follow a tab
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
-  A site takes `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE` and
+  A site takes `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
   A checksum file or directory on the line replaces the default given to `scan-all`.
   No spaces in option values. Relative file names start at the current directory.
-  The scanner checks each distinct file before writing anything, up to 256 files
+  The scanner checks each distinct checksum input before writing anything, up to 256 files
   and 32 MiB across all inputs per run. In a directory only `checksums-*.json`
   count. A site with no matching file has a partial inventory.
   See [compare core files](../../guides/core-checksums.md).
+- [`--wp-cli=FILE`](scan.md#wp-cli-lists) belongs on the site line only.
+  Keep the file outside every site. Distinct paths are checked before
+  creating `--out`. Together they can have up to 32 MiB and 100,000 rows.
+  A line with `--copy-failed` needs no list. Neither `--dry-run` nor
+  `--missing` reads the lists.
 - With `--include-composer`, a site without `composer.lock` gets
   `composer: skipped not_found`. This counts for `--fail-on=incomplete`.
   Use `--include-composer=if-present` for a mixed list. An absent lockfile

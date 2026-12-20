@@ -1219,7 +1219,7 @@ func (d FleetDiff) findingNames() map[string]report.ComponentNames {
 	names := make(map[string]report.ComponentNames)
 	for _, s := range d.Sites {
 		if s.after != nil && len(s.after.Findings) > 0 {
-			names[s.Site] = report.NamesOf(s.after.Plugins)
+			names[s.Site] = report.NamesIn(s.after)
 		}
 	}
 	return names

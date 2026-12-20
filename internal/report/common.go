@@ -131,7 +131,7 @@ func (n ComponentNames) undeterminedLabel(r model.ComponentRef) string {
 		}
 		return r.Slug + " (plugin)"
 	}
-	s := ComponentLabel(r.ComponentType, r.Slug)
+	s := withActivation(ComponentLabel(r.ComponentType, r.Slug), n.active[component{typ: r.ComponentType, slug: r.Slug}])
 	if r.InstalledVersion != nil {
 		s += " " + *r.InstalledVersion
 	}
@@ -437,6 +437,7 @@ type entryVersion struct{ file, version string }
 // finding can cover a normal plugin and a must-use plugin.
 type ComponentNames struct {
 	plugins map[string][]*model.Plugin
+	active  map[component]*bool
 	shared  map[string]bool
 	entries map[entryVersion]int
 }
@@ -495,6 +496,40 @@ func NamesOf(ps []model.Plugin) ComponentNames {
 	return names
 }
 
+// NamesIn includes the activation state of each installed component.
+// Entries sharing a folder must agree before the work list can suggest removal.
+func NamesIn(inv *model.Inventory) ComponentNames {
+	n := NamesOf(inv.Plugins)
+	n.active = map[component]*bool{}
+	for i := range inv.Plugins {
+		p := &inv.Plugins[i]
+		k := pluginComponent(p)
+		if a, ok := n.active[k]; ok && (a == nil || p.Active == nil || *a != *p.Active) {
+			n.active[k] = nil
+		} else {
+			n.active[k] = p.Active
+		}
+	}
+	for _, t := range inv.Themes {
+		n.active[component{typ: model.ComponentTheme, slug: t.Slug}] = t.Active
+	}
+	return n
+}
+
+func activation(active *bool) string {
+	if active == nil {
+		return ""
+	}
+	return pick(*active, "active", "inactive")
+}
+
+func withActivation(name string, active *bool) string {
+	if active == nil {
+		return name
+	}
+	return name + " (" + activation(active) + ")"
+}
+
 func (n ComponentNames) plugin(p model.Plugin) string {
 	return pluginName(p, n.shared[p.Kind+"/"+p.Slug])
 }
@@ -504,7 +539,14 @@ func pluginName(p model.Plugin, entry bool) string {
 	if entry {
 		kind += ", " + p.EntryID
 	}
-	return p.Slug + " (" + kind + ")"
+	return typedName(p.Slug, kind, p.Active)
+}
+
+func typedName(slug, kind string, active *bool) string {
+	if active != nil {
+		kind += ", " + activation(active)
+	}
+	return slug + " (" + kind + ")"
 }
 
 func (n ComponentNames) name(typ, slug string, entry *string, version, group string, grouped bool) string {
@@ -530,7 +572,7 @@ func (n ComponentNames) name(typ, slug string, entry *string, version, group str
 			return strings.Join(names, " and ")
 		}
 	}
-	return slug + " (" + typ + ")"
+	return typedName(slug, typ, n.active[component{typ: typ, slug: slug}])
 }
 
 // Group names a component in a block about all its main files.

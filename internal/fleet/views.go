@@ -547,6 +547,7 @@ const (
 
 // Query selects components across the fleet.
 type Query struct {
+	Activation
 	Type       string     `json:"type"` // plugin, theme, composer, core or any
 	Slug       string     `json:"slug"` // exact or glob with '*', ASCII case-insensitive; composer: vendor/package
 	Constraint Constraint `json:"constraint"`
@@ -640,7 +641,12 @@ func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
 // Search is Find plus the sites where the answer is unknown.
 func Search(sites []Site, q Query) FindResult {
 	res := FindResult{missed: missedOf(sites), Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
-	want := func(t string) bool { return q.Type == TypeAny || q.Type == t || q.Type == "" }
+	want := func(t string) bool {
+		if q.Active != nil && t != model.ComponentTheme && t != model.ComponentPlugin {
+			return false
+		}
+		return q.Type == TypeAny || q.Type == t || q.Type == ""
+	}
 	for _, site := range sites {
 		inv := site.Inv
 		before, other := len(res.Hits), false
@@ -711,11 +717,17 @@ func Search(sites []Site, q Query) FindResult {
 		}
 		if want(model.ComponentPlugin) {
 			for _, p := range inv.Plugins {
+				if !q.matches(p.Active) {
+					continue
+				}
 				add(model.ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Kind)
 			}
 		}
 		if want(model.ComponentTheme) {
 			for _, t := range inv.Themes {
+				if !q.matches(t.Active) {
+					continue
+				}
 				add(model.ComponentTheme, t.Slug, nil, t.Version, "")
 			}
 		}
@@ -792,6 +804,7 @@ func (c ComponentUsage) Drift() bool { return len(c.Versions) > 1 }
 
 // ComponentMatrix is every distinct plugin and theme in the fleet.
 type ComponentMatrix struct {
+	Activation
 	DriftOnly  bool             `json:"drift_only"`
 	SiteCount  int              `json:"site_count"`
 	Components []ComponentUsage `json:"components"`
@@ -807,6 +820,10 @@ type ComponentMatrix struct {
 // (descending), then type and slug. With driftOnly, only components whose
 // sites run more than one distinct version are listed.
 func Components(sites []Site, driftOnly bool) ComponentMatrix {
+	return Activation{}.Components(sites, driftOnly)
+}
+
+func (filter Activation) Components(sites []Site, driftOnly bool) ComponentMatrix {
 	type acc struct {
 		typ, slug string
 		pairs     [][2]*string
@@ -828,13 +845,19 @@ func Components(sites []Site, driftOnly bool) ComponentMatrix {
 	for i := range sites {
 		name := &sites[i].Name
 		for _, p := range sites[i].Inv.Plugins {
+			if !filter.matches(p.Active) {
+				continue
+			}
 			note(name, model.ComponentPlugin, p.Slug, p.Version)
 		}
 		for _, t := range sites[i].Inv.Themes {
+			if !filter.matches(t.Active) {
+				continue
+			}
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{missed: missedOf(sites), DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	m := ComponentMatrix{Activation: filter, missed: missedOf(sites), DriftOnly: driftOnly, SiteCount: len(sites), Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
 	for _, s := range sites {
 		missing, incomplete := listGaps(s, true, true, false)
 		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
@@ -872,6 +895,7 @@ type MissingSoftware struct {
 // FindingList is every finding across the fleet at or above a severity, and
 // those known to be exploited whatever their severity.
 type FindingList struct {
+	Activation
 	Advisory    string         `json:"advisory,omitempty"`
 	BySite      []SiteWork     `json:"by_site,omitzero"`
 	CoreFiles   []CoreChange   `json:"core_files"`
@@ -962,14 +986,19 @@ func Findings(sites []Site, minSeverity string) FindingList {
 // SelectFindings applies both display filters. Coverage still describes
 // all the sites supplied, including ones without a match.
 func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingList {
+	return Activation{}.SelectFindings(sites, minSeverity, id, bySite)
+}
+
+func (filter Activation) SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingList {
 	if minSeverity == "" {
 		minSeverity = model.SeverityUnknown
 	}
-	l := FindingList{Advisory: id, MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
+	l := FindingList{Activation: filter, Attribution: []string{}, Advisory: id, MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
 		PartlyChecked: partlyChecked(sites), MissingSoftware: []MissingSoftware{}, sites: map[string]*model.Inventory{}}
 	shown := func(f model.Finding) bool { return matchesID(f, id) && showsSeverity(minSeverity, f) }
 	for _, s := range sites {
-		l.sites[s.Name] = s.Inv
+		view, selected := filter.forFindings(s.Inv)
+		l.sites[s.Name] = view
 		if s.Inv.KnownExploited == nil {
 			l.ExploitedNotChecked = append(l.ExploitedNotChecked, s.Name)
 		}
@@ -988,29 +1017,25 @@ func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingLi
 		var open []model.Finding
 		to := updatesOf(s.Inv)
 		for _, f := range s.Inv.Findings {
-			switch {
-			case shown(f) && f.Accepted != nil:
+			if !selected(f) || !shown(f) {
+				continue
+			}
+			l.Attribution = addTexts(l.Attribution, attributions(s.Inv, f))
+			if f.Accepted != nil {
 				l.Accepted = append(l.Accepted, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
-			case shown(f):
+			} else {
 				l.Findings = append(l.Findings, FleetFinding{Site: s.Name, Finding: complete(f), target: to(f)})
 				open = append(open, f)
 			}
 		}
-		names := report.NamesOf(s.Inv.Plugins)
-		// If any entry made it through the filters, the finding is shown.
-		if id != "" || minSeverity != "" {
-			for _, group := range names.Groups(s.Inv.Findings) {
-				if s.Inv.Findings[group.Entries[0]].Accepted == nil && !slices.ContainsFunc(group.Entries, func(i int) bool {
-					return shown(s.Inv.Findings[i])
-				}) {
-					if report.IsInformational(group.Counted(s.Inv.Findings)) {
-						l.noticesLeftOut++
-					} else {
-						l.LeftOut++
-					}
-				}
-			}
-		}
+		// Count groups, including the case where a single entry ID
+		// names two installations and the filter selects only one.
+		names := report.NamesOf(view.Plugins)
+		before, _ := report.CountedFindings(s.Inv)
+		after := names.Distinct(open)
+		all, shownCount := report.CountFindings(before), report.CountFindings(after)
+		l.LeftOut += rated(&all) - rated(&shownCount)
+		l.noticesLeftOut += all.Unknown - shownCount.Unknown
 		l.Repeated += repeated(names, open)
 	}
 	slices.Sort(l.NotChecked)
@@ -1023,7 +1048,6 @@ func SelectFindings(sites []Site, minSeverity, id string, bySite bool) FindingLi
 	if bySite {
 		l.groupBySite(strings.Compare)
 	}
-	l.Attribution = attribution(sites, func(_ Site, f model.Finding) bool { return shown(f) })
 	return l
 }
 

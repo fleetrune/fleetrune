@@ -73,6 +73,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/brief` | The brief for an AI assistant (`fleet brief`) and the check of the answer (`fleet check-answer`). `build.go` copies an allowlist of inventory fields, each through a function in `safe.go`; `answer.go` has the rules; `render.go` the Markdown and the work list. Reads no files. |
 | `internal/releases` | Streams and validates the local release file once before scanning, then compares installed versions with public releases. Uses `advisory.CompareReleases`. |
 | `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
+| `internal/wpcli` | Reads a saved list outside every site. Matches exact names to installed plugins and themes. A known state needs inventory 1.2. |
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
 | `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`, `releases.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
@@ -110,6 +111,7 @@ scanner.Run
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
      ─> advisories Check; bad dataset ─> exit 2
+     wpcli.File.Apply if --wp-cli, after matching
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2
      no matching file or version.php differs ─> partial
      compare the remaining eligible files even if version.php differs
@@ -186,7 +188,7 @@ fit the JSON limit before the command writes it or its array separator.
 - More than one distinct problem in one check gives reason `multiple`.
 - `status` is `partial` iff any check is `partial` or `failed`.
 - Core is type `core`, slug `wordpress` in findings and references.
-- Findings include inactive plugins (activation is unknown). Plugins with
+- Findings include inactive plugins at full severity. Plugins with
   `origin_hint: custom_update_source` get confidence `low`.
 - In the advisories check, partial wins over stale (reason `multiple` when
   both apply); `advisories.stale` keeps the staleness either way. Stale

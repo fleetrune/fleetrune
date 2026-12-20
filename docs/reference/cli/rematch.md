@@ -98,6 +98,9 @@ that needed site files keeps its original result, including skipped entries,
 core differences and failures. With no saved packages, or no dataset for
 them, `composer_advisories` is null. A supplied file must still be valid.
 
+A rematch keeps plugin and theme activation from the collection.
+Use `scan --wp-cli=FILE` on a fresh copy to change it.
+
 A rematch compares advisories only. It keeps `release_data` and every
 `release` object exactly as collected: they describe the
 [release file](../../guides/find-updates.md) at scan time, and

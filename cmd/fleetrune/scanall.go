@@ -28,6 +28,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
 	"github.com/fleetrune/fleetrune/internal/scanner"
+	"github.com/fleetrune/fleetrune/internal/wpcli"
 )
 
 // siteArg is one site of a scan-all run.
@@ -36,8 +37,8 @@ type siteArg struct {
 	dir   string
 	where string // "argument 2" or "line 7", for messages
 	// Options of this site only, from --sites-file: see siteOptions.
-	coreDir, contentDir, checksumsPath string
-	copyFailed                         bool
+	coreDir, contentDir, checksumsPath, wpCLIPath string
+	copyFailed                                    bool
 }
 
 // scanAllRequest is a validated scan-all command line.
@@ -287,7 +288,7 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 
 // siteOptions sets the options of one site of --sites-file, the words after
 // LABEL<TAB>DIR<TAB>: --core-dir=PATH and --content-dir=PATH as for scan, and
-// --core-checksums=FILE or --copy-failed. Nothing else, and each once. Errors name the line, never content.
+// --core-checksums=FILE, --wp-cli=FILE or --copy-failed. Nothing else, and each once. Errors name the line, never content.
 func (s *siteArg) siteOptions(text string) error {
 	seen := map[string]bool{}
 	for _, w := range strings.Fields(text) {
@@ -297,6 +298,11 @@ func (s *siteArg) siteOptions(text string) error {
 		}
 		seen[name] = true
 		switch {
+		case name == "--wp-cli":
+			if value == "" || strings.HasPrefix(value, "-") || tilde(value) {
+				return fmt.Errorf("%s: --wp-cli needs a file (--wp-cli=FILE)", s.where)
+			}
+			s.wpCLIPath = value
 		case name == "--core-checksums":
 			if value == "" || strings.HasPrefix(value, "-") || tilde(value) {
 				return fmt.Errorf("%s: --core-checksums needs a file or directory (--core-checksums=FILE or DIR)", s.where)
@@ -314,7 +320,7 @@ func (s *siteArg) siteOptions(text string) error {
 				s.contentDir = value
 			}
 		default:
-			return fmt.Errorf("%s: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE and --copy-failed", s.where)
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed", s.where)
 		}
 	}
 	return nil
@@ -327,7 +333,7 @@ func optionAfterSpace(dir string) bool {
 	words := strings.Split(dir, " ")
 	for _, w := range words[1:] {
 		name, _, _ := strings.Cut(w, "=")
-		if name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--copy-failed" {
+		if name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--copy-failed" {
 			return true
 		}
 	}
@@ -489,6 +495,24 @@ func cmdScanAll(args []string, e env) int {
 			return exploitedFailure(e, err, req.opts.ExploitedPath, inside)
 		}
 	}
+	// A list must be outside every site, including the other sites.
+	var listsBudget wpcli.Budget
+	lists := map[string]*wpcli.File{}
+	for _, s := range req.sites {
+		path := s.wpCLIPath
+		if _, seen := lists[path]; path == "" || seen || s.copyFailed {
+			continue
+		}
+		if req.dryRun {
+			lists[path] = nil
+			err = optionfile.CheckOutside(path, roots)
+		} else {
+			lists[path], err = listsBudget.Load(path, roots)
+		}
+		if err != nil {
+			return wpCLIFailure(e, err, s.where)
+		}
+	}
 	// Validate each distinct checksum file once, before creating --out.
 	var budget checksums.Budget
 	files := map[string]*checksums.Source{}
@@ -552,6 +576,7 @@ func cmdScanAll(args []string, e env) int {
 		for i, j := range jobs {
 			opts := req.opts
 			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
+			opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 			opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
 			plans[i] = planJob{label: j.label, file: j.file, plan: scanner.Plan(opts), given: j.coreDir != "" || j.contentDir != "", copyFailed: j.copyFailed}
 		}
@@ -608,6 +633,7 @@ func cmdScanAll(args []string, e env) int {
 		}
 		opts := req.opts
 		opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
+		opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 		opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
 		opts.Now = e.now()
 		inv, err := scanner.Run(opts)

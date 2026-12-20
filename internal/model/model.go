@@ -21,8 +21,8 @@ import (
 // Such a scan writes SchemaVersionAdvice instead when update_to cannot
 // say which version to update to: the highest fix is vulnerable itself, or no
 // version is known to be clean. A scan with a core checksums file, or one that
-// leaves out the development packages of composer.lock, writes it too. All of
-// them include the fields tagged since:"1.2".
+// leaves out the development packages of composer.lock, writes it too.
+// So does a scan with known activation. All include the fields tagged since:"1.2".
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
@@ -255,7 +255,7 @@ type Plugin struct {
 	RequiresPHP       *string  `json:"requires_php"`
 	RequiresWordPress *string  `json:"requires_wordpress"`
 	OriginHint        string   `json:"origin_hint"`
-	Active            *bool    `json:"active"` // always null in schema 1.0
+	Active            *bool    `json:"active"` // null unless known from --wp-cli (1.2)
 }
 
 // Theme is one theme directory with a style.css header.
@@ -266,7 +266,7 @@ type Theme struct {
 	Parent            *string  `json:"parent"`
 	RequiresPHP       *string  `json:"requires_php"`
 	RequiresWordPress *string  `json:"requires_wordpress"`
-	Active            *bool    `json:"active"` // always null in schema 1.0
+	Active            *bool    `json:"active"` // null unless known from --wp-cli (1.2)
 }
 
 // ComposerPackage is one entry from composer.lock.

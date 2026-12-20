@@ -100,7 +100,7 @@ func (r *mdReport) header(asOf time.Time) {
 	case len(inv.Findings) == 0:
 		r.p("- **Possible known vulnerabilities:** none matched\n")
 	default:
-		names := NamesOf(inv.Plugins)
+		names := NamesIn(inv)
 		open, accepted := SplitAccepted(names.Distinct(SortFindingsDisplay(inv.Findings)))
 		rated, info := SplitInformational(open)
 		s := "none matched"
@@ -178,7 +178,7 @@ func (r *mdReport) vulnerabilities() {
 	if s := missedCoreText(inv); s != "" {
 		r.p("> **Warning:** %s\n\n", md(s))
 	}
-	names := NamesOf(inv.Plugins)
+	names := NamesIn(inv)
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
 	rated, info := SplitInformational(fs)
@@ -312,7 +312,7 @@ func mdConfidence(f model.Finding) string {
 // accepted lists the accepted findings, worst first. Clients may read the
 // reasons here; the guide says so.
 func (r *mdReport) accepted() {
-	names := NamesOf(r.inv.Plugins)
+	names := NamesIn(r.inv)
 	_, fs := SplitAccepted(SortFindingsDisplay(r.inv.Findings))
 	fs = names.rows(fs)
 	if len(fs) == 0 {
@@ -402,6 +402,9 @@ func (r *mdReport) plugins() {
 		if v := vulnNote(pluginFindings(inv.Findings, p)); v != "" {
 			notes = append(notes, v)
 		}
+		if p.Active != nil {
+			notes = append(notes, activation(p.Active))
+		}
 		if p.Kind == model.PluginMustUse {
 			notes = append(notes, "must-use")
 		}
@@ -431,7 +434,7 @@ func (r *mdReport) themes() {
 		OmitEmpty: []bool{false, false, true, true, true},
 	}
 	for _, th := range displayThemes(inv.Themes) {
-		t.Add(md(th.Slug), mdVersion(th.Version), md(deref(th.Parent)), md(requiresText(th.RequiresPHP, th.RequiresWordPress)),
+		t.Add(md(withActivation(th.Slug, th.Active)), mdVersion(th.Version), md(deref(th.Parent)), md(requiresText(th.RequiresPHP, th.RequiresWordPress)),
 			md(vulnNote(themeFindings(inv.Findings, th.Slug))))
 	}
 	t.Render(&r.b)

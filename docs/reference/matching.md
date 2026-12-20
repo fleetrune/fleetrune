@@ -333,7 +333,7 @@ False positives (reported, not actually vulnerable):
 - **Backported fixes.** A host or vendor patches 5.3.1 in place without
   changing the version header. FleetRune reads the header.
 - **Edited version headers** in forks.
-- **Inactive plugins.** Activation is in the database, which is never read.
+- **Inactive plugins.** A [saved WP-CLI list](../guides/scan-a-snapshot.md#plugin-and-theme-activation) can mark these.
   An inactive vulnerable plugin is still reported (and is still a risk if
   its files are reachable over the web).
 - **A plugin or theme that writes `2.0` for `2.0.0`.** When an advisory is fixed in `2.0.0`, the version

@@ -9,6 +9,8 @@
 # DIR holds your lists and data, as check-sites.sh describes them. Both scripts
 # must be in the same folder. Fetch the data in a job of its own: this script
 # does not need the API key.
+# A site can name a saved WP-CLI list with --wp-cli=FILE in sites.txt
+# or hosting.txt. Refresh it separately. Activation never lowers an alert.
 #
 # It prints nothing and ends with 0 only when nothing needs attention, so cron sends no
 # mail. Otherwise it prints what to look at.

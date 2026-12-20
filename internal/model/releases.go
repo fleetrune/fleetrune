@@ -193,28 +193,29 @@ type Installation struct {
 	Type, Slug       string
 	EntryID, Version *string
 	Release          *Release
+	Active           *bool
 }
 
 // Installations visits components in inventory order.
 func (inv *Inventory) Installations() iter.Seq[Installation] {
 	return func(yield func(Installation) bool) {
-		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison()}) {
+		if !yield(Installation{ComponentCore, "wordpress", nil, inv.WordPress.Version, inv.WordPress.Release.comparison(), nil}) {
 			return
 		}
 		for i := range inv.Plugins {
 			p := &inv.Plugins[i]
-			if !yield(Installation{ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Release}) {
+			if !yield(Installation{ComponentPlugin, p.Slug, &p.EntryID, p.Version, p.Release, p.Active}) {
 				return
 			}
 		}
 		for _, t := range inv.Themes {
-			if !yield(Installation{ComponentTheme, t.Slug, nil, t.Version, t.Release}) {
+			if !yield(Installation{ComponentTheme, t.Slug, nil, t.Version, t.Release, t.Active}) {
 				return
 			}
 		}
 		for i := range inv.Composer {
 			p := &inv.Composer[i]
-			if !yield(Installation{ComponentComposer, p.Name, nil, &p.Version, p.Release}) {
+			if !yield(Installation{ComponentComposer, p.Name, nil, &p.Version, p.Release, nil}) {
 				return
 			}
 		}

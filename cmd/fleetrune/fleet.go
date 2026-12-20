@@ -56,6 +56,11 @@ func cmdFleet(args []string, e env) int {
 	var typ, minSev, failOn *string
 	var constraint, givenSev, by, advisoryID string
 	var workList bool
+	var active, inactive bool
+	if sub != "summary" {
+		fs.BoolVar(&active, "active", false, "")
+		fs.BoolVar(&inactive, "inactive", false, "")
+	}
 	versions := 0 // how often --version was given
 	var all bool
 	var client clientFlags
@@ -97,6 +102,16 @@ func cmdFleet(args []string, e env) int {
 		return usageErr(e, "--format must be text, markdown, csv or json", "fleet")
 	}
 
+	var filter fleet.Activation
+	if active && inactive {
+		return usageErr(e, "use only one of --active and --inactive", "fleet")
+	}
+	if active || inactive {
+		if client.enabled() {
+			return usageErr(e, "leave out --active and --inactive for a client report", "fleet")
+		}
+		filter.Active = &active
+	}
 	var query fleet.Query
 	var limit threshold // --fail-on
 	if sub == "updates" && flagSet(fs, "since") {
@@ -210,15 +225,16 @@ func cmdFleet(args []string, e env) int {
 			// An empty directory is the baseline on the first night.
 			previous = append([]fleet.Site{}, before...)
 		}
-		view = fleet.SelectUpdates(sites, previous, all)
+		view = filter.SelectUpdates(sites, previous, all)
 	case "summary":
 		view = fleet.Summary(sites, e.now())
 	case "find":
+		query.Activation = filter
 		view = fleet.Search(sites, query)
 	case "components":
-		view = fleet.Components(sites, *drift)
+		view = filter.Components(sites, *drift)
 	case "findings":
-		l := fleet.SelectFindings(sites, *minSev, advisoryID, by == "site")
+		l := filter.SelectFindings(sites, *minSev, advisoryID, by == "site")
 		l.Given = givenSev
 		l.WorkOnly = workList
 		if limit.checksums {

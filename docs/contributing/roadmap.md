@@ -158,6 +158,10 @@ version 1.1.
 
 ## In development
 
+- [Plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation)
+  from an optional WP-CLI export per site. Mark inactive plugins in the
+  work list. Filter fleet views by state. The scanner stays offline.
+
 - [After a failed copy](../guides/schedule.md#when-a-copy-fails), check
   the last scan up to seven days old against the night's advisory data.
   Keep the copy date in the mail and the result separate from scans.
@@ -192,8 +196,7 @@ No items planned.
 The scanner will not do these, by design:
 
 - run PHP, WP-CLI or any other program;
-- read the database, `wp-config.php`, `.env` or other credentials, so it
-  will not know which plugins are active;
+- read the database, `wp-config.php`, `.env` or other credentials;
 - access the network, send telemetry or update itself;
 - search the disk for WordPress installations;
 - change, update or repair a site;

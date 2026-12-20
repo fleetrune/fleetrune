@@ -220,7 +220,7 @@ func tilde(path string) bool {
 const tildeText = `starts with ~, which the shell replaces only at the start of a word without quotes; write "$HOME/..." instead`
 
 // pathFlags are the flags whose value is a path.
-var pathFlags = []string{"advisories", "exploited", "accepted", "core-checksums", "sites-file", "out", "out-dir", "composer-advisories"}
+var pathFlags = []string{"advisories", "exploited", "accepted", "core-checksums", "wp-cli", "sites-file", "out", "out-dir", "composer-advisories"}
 
 // checkTilde refuses a path in which "~" was not replaced. Without this it
 // would only be reported as missing.

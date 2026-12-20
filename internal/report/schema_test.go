@@ -170,7 +170,7 @@ func TestSchemaMatchesModelStructure(t *testing.T) {
 				if ft.Kind() == reflect.Pointer {
 					ft = ft.Elem()
 				}
-				if fp == "plugins[].active" || fp == "themes[].active" || fp == "composer_advisories.undetermined[].entry_id" {
+				if fp == "composer_advisories.undetermined[].entry_id" {
 					if !slices.Equal(typesOf(fn), []string{"null"}) {
 						t.Errorf("%s: must be type null", fp)
 					}
@@ -708,6 +708,43 @@ func TestDirectoryReasonSchema(t *testing.T) {
 		}
 		if err := schemaValidate(t, root, data); (err == nil) != tc.valid {
 			t.Errorf("%s %q: schema: %v", tc.layout, tc.dir, err)
+		}
+	}
+}
+
+func TestActivationSchema(t *testing.T) {
+	root := loadSchema(t)
+	for _, v := range []string{"1.0", "1.1", "1.2"} {
+		for _, tc := range []struct {
+			kind   string
+			active bool
+		}{{"standard", false}, {"must_use", true}, {"must_use", false}, {"theme", false}, {"theme", true}} {
+			inv := baseInventory()
+			inv.ScannerVersion = "0.4.0-dev"
+			if v == "1.1" {
+				inv.Extend()
+			}
+			if v == "1.2" {
+				inv.Extend12()
+			}
+			if tc.kind == "theme" {
+				inv.Themes = []model.Theme{theme("example", "1")}
+				inv.Themes[0].Active = &tc.active
+			} else {
+				inv.Plugins = []model.Plugin{plugin("example", "1")}
+				inv.Plugins[0].Kind, inv.Plugins[0].Active = tc.kind, &tc.active
+			}
+			valid := v == "1.2" && (tc.kind != "must_use" || tc.active)
+			if err := Validate(inv); (err == nil) != valid {
+				t.Errorf("%s %+v Validate: %v", v, tc, err)
+			}
+			data, err := MarshalJSON(inv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := schemaValidate(t, root, data); (err == nil) != valid {
+				t.Errorf("%s %+v schema: %v", v, tc, err)
+			}
 		}
 	}
 }

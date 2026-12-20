@@ -150,6 +150,26 @@ What the code must hold to. Comments in the code and tests use these IDs.
 
 ## Threats, mitigations, tests, residual risk
 
+### Saved WP-CLI lists
+
+The [optional export](../guides/scan-a-snapshot.md#plugin-and-theme-activation)
+is untrusted. It must be outside every site. The scanner refuses a final
+link and special files. Keep the parent directories under your control.
+The same limits on hard links, mounts and concurrent changes as for
+datasets apply. Each list has a 2 MiB limit and at most 5,000 rows.
+Distinct lists together have a 32 MiB limit and at most 100,000 rows.
+One invalid row stops the run before scanning. The parser reads a fixed
+shape and rejects duplicate keys. Names never select files to open.
+See `TestWPCLIRefusals`, `TestWPCLIOutside` and `TestWPCLIScanAll` in
+`cmd/fleetrune`, and `TestRefuseFIFO`, `TestListBudget` and `FuzzParse`
+in `internal/wpcli`.
+
+The export can lie about activation. That can mislead someone using a
+filter or deciding to delete a plugin. Check first. The list cannot
+remove findings or lower severity or a threshold. An upload includes the
+states. A brief leaves them out. Running WP-CLI separately can execute
+site code. Keep that step away from the scanner and the copy key.
+
 ### A1: malicious site content
 
 | Threat | Mitigation | Tests | Residual risk |
@@ -487,8 +507,8 @@ Stated plainly:
 - **Without a confined reader** the scanner refuses to run (exit 4).
   On [Windows](../start/install.md#windows) the reader requires local NTFS.
   `scan-all` is unavailable.
-- **Activation status is unknown.** It lives in the database, which is never
-  read, so inactive plugins are reported and matched like active ones.
+- **Activation cannot be verified.** It lives in the database. The scanner
+  never reads it. A saved list can be stale or belong to another site.
 - **A compromised host, OS, container runtime, toolchain or release** is
   outside what the scanner can protect against.
 - **It does not judge what an AI assistant writes.** `check-answer` compares IDs, counts,

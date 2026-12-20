@@ -105,7 +105,7 @@ func (r *clientReport) site(s SiteDiff) {
 }
 
 func (r *clientReport) manualChecks(inv *model.Inventory) {
-	names := report.NamesOf(inv.Plugins)
+	names := report.NamesIn(inv)
 	t := tf.MarkdownTable{
 		Headers:   []string{"Software", "Advisory", "Severity"},
 		OmitEmpty: []bool{false, true, true},
@@ -275,7 +275,7 @@ func (r *clientReport) findings(title string, inv *model.Inventory, fs []model.F
 		Headers:   []string{"Software", "Version", "Severity", "Finding", "Reference", "Accepted through (UTC)", "Reason"},
 		OmitEmpty: []bool{false, false, false, false, false, true, true},
 	}
-	names := report.NamesOf(inv.Plugins)
+	names := report.NamesIn(inv)
 	fs = report.SortFindingsDisplay(fs)
 	for _, g := range names.Groups(fs) {
 		// Collapse identical rows from several plugin files. Keep every
@@ -359,7 +359,7 @@ func (r *clientReport) updates(inv *model.Inventory, all bool) {
 		return
 	}
 	t := tf.MarkdownTable{Headers: []string{"Software", "Installed", "Public release"}}
-	names := report.NamesOf(inv.Plugins)
+	names := report.NamesIn(inv)
 	for x := range inv.Installations() {
 		v := x.Release
 		if !all && v.State != model.ReleaseAvailable {

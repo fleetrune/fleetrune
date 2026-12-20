@@ -38,6 +38,13 @@ A warning about stale data can include a fetch command. Run it on
 machine A. Check the directory on that machine and copy the fresh
 data back to the scanner. Keep the scanner offline.
 
+For [plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation),
+export the list separately on a trusted host. WP-CLI can run PHP. Never
+install it or mount database credentials in the scan container. Mount
+only the saved file, read-only and outside every snapshot. For a file
+mounted at `/list.json`, add `--wp-cli=/list.json`. The scan needs no
+network. Protect the list and the states in the resulting inventory.
+
 For [release comparisons](../guides/find-updates.md), fetch the public
 directories on machine A without a key. Check the counts there with
 `fleetrune-advisories inspect releases.json`. Check the generation time

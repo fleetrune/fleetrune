@@ -19,7 +19,8 @@ Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
 Composer packages if asked), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
-the list of exploited vulnerabilities, the accepted file and core checksums.
+the list of exploited vulnerabilities, the accepted file, the WP-CLI list
+and core checksums.
 
 On Windows build from source and scan one site at a time on local NTFS.
 Give DIR and input files without .. or reparse points (including junctions).
@@ -64,6 +65,16 @@ Available releases:
   --max-release-age=AGE         warn on old data (default 7d). The report shows
                                 its age and still uses it. Dates before 2003-01-01
                                 or more than 24h ahead stop the scan.
+
+Plugin and theme activation:
+  --wp-cli=FILE                 read a saved list outside every site. No final link.
+                                Use wp plugin list --format=json or wp theme list
+                                --format=json, or one object with plugins and themes
+                                arrays. A plain list of active plugin names also works.
+                                Match exact slugs. Unlisted entries stay unknown.
+                                Must-use plugins count as active. No WP-CLI is run.
+                                Up to 2 MiB and 5,000 entries. Known states need
+                                format 1.2. Severity and --fail-on stay the same.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -212,12 +223,42 @@ See 'fleetrune help exit-codes'.
 - A scan writes [inventory](../inventory-schema.md) 1.0 by default or 1.1
   with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with
   `--releases`, `--core-checksums` or `--no-composer-dev`, when
-  `--include-composer=if-present` finds no lockfile, when the report
+  `--wp-cli` gives a known state, when `--include-composer=if-present` finds no lockfile, when the report
   lists advisories to check by hand, or instead of 1.1
   when `update_advice` says more than `update_to`. A [rematch](rematch.md)
   always writes 1.2. A plain scan without data still gives 1.0.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
+
+## WP-CLI lists
+
+`--wp-cli=FILE` reads one local file before the scan. Use a regular UTF-8
+file outside every site. A final symlink is refused. The limit is 2 MiB
+and 5,000 rows. One bad row refuses the file (exit 2). The scanner
+never runs WP-CLI. See [how to save the lists](../../guides/scan-a-snapshot.md#plugin-and-theme-activation).
+
+- Give the JSON array from `wp plugin list --format=json` or
+  `wp theme list --format=json`. A bare array has no type. A name
+  shared by a plugin and a theme stays unknown. To distinguish them,
+  give an object with a `plugins` array, a `themes` array or both.
+- Each row needs `name` and `status`. Use the exact slug, including case,
+  without `.php` for a single-file plugin. For a nested theme include
+  the group folder. The same plugin folder can have several entry files.
+  One row applies to all of them. The usual `version`, `update`,
+  `update_version` and `auto_update` columns are ignored. Other columns,
+  duplicate keys, repeated names in one list and unknown statuses are refused.
+- `active`, `active-network`, `must-use`, `dropin` and a theme's `parent`
+  count as active. Only `inactive` gives false. With a list, must-use
+  plugins always count as active. Drop-ins outside the plugin directories
+  are still [outside the scan](../../faq.md#are-drop-ins-such-as-object-cachephp-scanned).
+  A list never adds an installation or supplies a version.
+- A plain list from `wp plugin list --status=active --field=name`
+  marks only the plugins named, one per line. Use JSON for an empty list.
+  A missing name in either format leaves the state unknown.
+
+```sh
+fleetrune scan testdata/sites/standard --wp-cli=testdata/wp-cli.json --format=json
+```
 
 ## Release data
 

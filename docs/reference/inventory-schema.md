@@ -16,7 +16,8 @@ fleetrune schema inventory > "$HOME/fleetrune-inventory-v1.json"
 
 A scan writes **1.0** by default or **1.1** with `--accepted`, `--exploited`
 or a Composer dataset. It writes **1.2** with `--releases`, `--core-checksums`
-or `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
+or `--no-composer-dev`, when `--wp-cli` gives a known state,
+when `--include-composer=if-present` finds no lockfile,
 when it names an unreadable directory, when it has advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
 A [rematch](cli/rematch.md) always writes 1.2.
@@ -96,7 +97,7 @@ One WordPress site inventory emitted by fleetrune scan or rematch. A null array 
 
 | Field | Type | Required | Limits | Description |
 | --- | --- | --- | --- | --- |
-| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
+| `schema_version` | string | yes | one of `1.0`, `1.1`, `1.2` | A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when `--wp-cli` gives an activation state, when a check names an unreadable directory, when `--include-composer`=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update\_advice says more than update\_to. A rematch always writes 1.2. |
 | `scanner_version` | string | yes | 1 to 64 characters; pattern `^[A-Za-z0-9][A-Za-z0-9.+_~-]*$` | FleetRune build that collected the components. A rematch keeps it, even for an older scan. |
 | `collected_at` | string | yes | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | RFC 3339 timestamp in UTC with a literal Z. |
 | `matched_at` | string | no | 1 to 40 characters; format `date-time`; pattern `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$` | Format 1.2, rematch only. When the saved list was compared with the data. Use this time for data age and acceptance expiry. |
@@ -192,7 +193,9 @@ Fields of `plugins[]`. One plugin entry point. No other fields are allowed.
 | `plugins[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `plugins[].origin_hint` | string | yes | one of `unknown`, `custom_update_source` |  |
-| `plugins[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2: activation is not determined. |
+| `plugins[].active` | boolean | yes, nullable |  | Format 1.2 can give the state from `--wp-cli`. Must-use plugins are then active. Otherwise null. |
+
+When `plugins[].kind` is `must_use`, active is true or null.
 
 Fields of `plugins[].release`. No other fields are allowed.
 
@@ -219,7 +222,7 @@ Fields of `themes[]`. One theme directory with a style.css header. No other fiel
 | `themes[].parent` | string | yes, nullable | 1 to 200 characters; pattern `^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$` | Template header: identifier or \<group\>/\<theme\>. |
 | `themes[].requires_php` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
 | `themes[].requires_wordpress` | string | yes, nullable | 1 to 64 characters; pattern `^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$` |  |
-| `themes[].active` | null | yes, nullable |  | Always null in schema 1.0, 1.1 and 1.2. |
+| `themes[].active` | boolean | yes, nullable |  | Format 1.2 can give the state from `--wp-cli`. Otherwise null. |
 
 Fields of `themes[].release`. No other fields are allowed.
 
@@ -548,7 +551,7 @@ The distinction is the point of the format. Never collapse them.
 | `"known_exploited": null` at the top (1.1) | nothing is known about exploitation | no `--exploited` |
 | `"known_exploited": null` in a finding (1.1) | not on the list, or no list, or no CVE number. Never "not exploited" | |
 | `"findings": []` | checked; nothing matched | |
-| `"active": null` | not known (always, in 1.0, 1.1 and 1.2) | |
+| `"active": null` | not known (always in 1.0 and 1.1) | |
 | `"label": null` | no `--label` given | |
 
 The [coverage summary](../start/read-a-report.md#coverage) needs no new
@@ -586,6 +589,20 @@ that are there are still correct observations.
 or `[]`. `component_type` can also be `composer` in 1.1.
 
 ## What 1.2 adds
+
+`plugins[].active` and `themes[].active` are still required. In 1.0 and
+1.1 they can only be `null`. In 1.2 a [saved WP-CLI list](cli/scan.md#wp-cli-lists)
+can give `true` for active or `false` for inactive. With that input a
+must-use plugin always gets `true`. Unmatched ordinary plugins and themes
+stay `null`. Without the input every state stays `null`. If no state
+is known, this option alone does not change the format. A rematch keeps
+the states. There is no new check. Findings and severity are unchanged.
+
+Use a reader built with this change for boolean states. Earlier builds
+that read 1.2 can still require `null`. The uploader validates the
+original scan, rejects unknown fields and keeps activation through
+redaction. The advice below for readers does not guarantee what a
+hosted service will accept or store.
 
 `checks[].reason_detail` names an unreadable `plugins`, `mu-plugins`
 or `themes` directory. The prefix is `wp-content/` for standard and
@@ -960,9 +977,10 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 - **Major version (2.0)**: anything else, including new values for `status`,
   `checks[].status`, `checks[].id`, `severity` or `kind`, tighter
   constraints, or a changed sort order.
-- **Format 1.2 is not frozen.** The sixth check and its result were added
-  before publication. Scan again if you saved an earlier 1.2 file without
-  them. The released formats 1.0 and 1.1 are unchanged.
+- **Format 1.2 is not frozen.** The sixth check, its result and boolean
+  activation values were added before publication. Scan again if you
+  saved an earlier 1.2 file without the sixth check. The released
+  formats 1.0 and 1.1 are unchanged.
 - **Before 0.1.0**, schema 1.0 was not frozen: pre-release
   builds added the required fields `advisories.stale`, `checks[].skipped`
   and `findings[].fixed_version_branch_dependent` without changing the version, so inventories from

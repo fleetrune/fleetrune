@@ -241,8 +241,8 @@ What a finding means: the installed version of a component with that slug
 falls inside an affected version range of an advisory. It is a POSSIBLE known
 vulnerability: exposure by version, not proof that the site can be exploited
 (the plugin may be inactive, the vulnerable feature unused, or mitigated).
-Inactive plugins are included, because activation is unknown and their code
-is still reachable on disk.
+Even with --wp-cli, inactive plugins count at full severity. Their files
+can still be reached directly. Delete an inactive plugin if you no longer need it.
 
 Two spellings of one version: WordPress 6.9 is the release that advisories call
 6.9.0. For a plugin or theme, 2.0 can be 2.0.0 or an older version. Nobody can
@@ -408,6 +408,7 @@ The boundary
       - plugins, themes and Composer packages together: 5,000
       - advisory dataset: 256 MiB, 500,000 records; findings: 20,000
       - accepted vulnerabilities file: 1 MiB, 5,000 entries, expiry at most 12 months ahead
+      - WP-CLI list: 2 MiB, 5,000 entries
       - list of known exploited vulnerabilities: 8 MiB, 50,000 entries
       - JSON output: 8 MiB
       - advisory matching: 50,000,000 version comparisons, within the scan deadline
@@ -429,6 +430,7 @@ Residual risks (not prevented by FleetRune)
     can be false, and a crafted name can still carry encoded data. Review
     reports before sharing; JSON with --include-composer may name private
     packages.
+  - An old or false --wp-cli list can give a wrong state. Check before deleting a plugin.
   - A false or incomplete checksum file can hide or invent differences.
     Only listed core paths are compared. MD5 does not prove authenticity.
   - A false release file can invent or hide updates. Only fleetrune-advisories

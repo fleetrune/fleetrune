@@ -3,7 +3,7 @@
   "$id": "https://fleetrune.com/schemas/inventory-v1.json",
   "title": "FleetRune inventory",
   "description": "One WordPress site inventory emitted by fleetrune scan or rematch. A null array means not available or not checked; an empty array means checked and none found. Unknown is never safe, absent or inactive.",
-  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
+  "$comment": "Kept in sync with internal/report/validate.go by internal/report/schema_test.go. Rules the schema cannot express are enforced in code: plugins + themes + composer together hold at most 5000 records; status is partial exactly when a check is partial or failed; findings is null exactly when advisories and composer_advisories both are; missing_software is a number when plugins, themes and composer are arrays, the number of such packages in composer, and null when plugins or themes is; lengths are counted in characters; strings must be valid UTF-8. A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --wp-cli gives an activation state, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2. Format 1.0 alone is in inventory-v1.0.json. A rematch keeps release_data and every release object as collected. Code checks the counts, paths, release and status together. 1.2 has every field of 1.1. In 1.1 a finding has at most one of accepted, expired_acceptance and suspended_acceptance: expired_acceptance.expires is before the day of collected_at, the others on or after it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2.",
+      "description": "A scan writes 1.0 by default or 1.1 with --accepted, --exploited or a Composer dataset. It writes 1.2 with --releases, --core-checksums or --no-composer-dev, when --wp-cli gives an activation state, when a check names an unreadable directory, when --include-composer=if-present finds no lockfile, when there are advisory records to check by hand, or instead of 1.1 when update_advice says more than update_to. A rematch always writes 1.2.",
       "type": "string",
       "enum": [
         "1.0",
@@ -477,6 +477,8 @@
       },
       "else": {
         "properties": {
+          "plugins": { "items": { "properties": { "active": { "type": "null" } } } },
+          "themes": { "items": { "properties": { "active": { "type": "null" } } } },
           "advisories": { "$ref": "#/$defs/noDetails" },
           "composer_advisories": { "$ref": "#/$defs/noDetails" },
           "mismatched_checksum_version": false,
@@ -628,6 +630,11 @@
       }
     },
     "plugin": {
+      "if": { "properties": { "kind": { "const": "must_use" } } },
+      "then": {
+        "description": "active is true or null",
+        "properties": { "active": { "not": { "const": false } } }
+      },
       "description": "One plugin entry point.",
       "type": "object",
       "additionalProperties": false,
@@ -692,8 +699,8 @@
           ]
         },
         "active": {
-          "description": "Always null in schema 1.0, 1.1 and 1.2: activation is not determined.",
-          "type": "null"
+          "description": "Format 1.2 can give the state from --wp-cli. Must-use plugins are then active. Otherwise null.",
+          "type": ["boolean", "null"]
         }
       }
     },
@@ -753,8 +760,8 @@
           "pattern": "^[A-Za-z.+_~-]*[0-9][A-Za-z0-9.+_~-]*$"
         },
         "active": {
-          "description": "Always null in schema 1.0, 1.1 and 1.2.",
-          "type": "null"
+          "description": "Format 1.2 can give the state from --wp-cli. Otherwise null.",
+          "type": ["boolean", "null"]
         }
       }
     },

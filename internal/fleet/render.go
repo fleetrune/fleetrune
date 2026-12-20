@@ -663,8 +663,15 @@ func hitSites(hits []Hit) int {
 // matchText is the first sentence of a find: the number of matches, or how
 // much was searched without one and what to try.
 func matchText(r FindResult) string {
+	if r.Query.Active != nil && len(r.Hits) == 0 {
+		return r.Query.note() + " No match."
+	}
 	if len(r.Hits) > 0 {
-		return fmt.Sprintf("%s on %s.", plural(len(r.Hits), "match", "matches"), plural(hitSites(r.Hits), "site", "sites"))
+		prefix := ""
+		if r.Query.Active != nil {
+			prefix = r.Query.note() + " "
+		}
+		return prefix + fmt.Sprintf("%s on %s.", plural(len(r.Hits), "match", "matches"), plural(hitSites(r.Hits), "site", "sites"))
 	}
 	if r.Searched == 0 {
 		return "No match, but no inventory has the list that was asked for, so this says nothing."
@@ -807,6 +814,9 @@ func driftCount(m ComponentMatrix) int {
 
 func (o *textOut) components(m ComponentMatrix) {
 	o.heading("COMPONENTS")
+	if m.Active != nil {
+		o.para(m.note(), "  ", "  ", plain)
+	}
 	if m.DriftOnly {
 		o.para(fmt.Sprintf("%s with version drift (more than one version in use) on %s.",
 			plural(len(m.Components), "plugin or theme", "plugins and themes"), plural(m.SiteCount, "site", "sites")), "  ", "  ", plain)
@@ -841,7 +851,7 @@ func (l FindingList) findingNames() map[string]report.ComponentNames {
 	names := make(map[string]report.ComponentNames)
 	for site, inv := range l.sites {
 		if len(inv.Findings) > 0 {
-			names[site] = report.NamesOf(inv.Plugins)
+			names[site] = report.NamesIn(inv)
 		}
 	}
 	return names
@@ -926,6 +936,9 @@ func (o *textOut) findings(l FindingList) {
 
 func (o *textOut) findingsHeadline(l FindingList, names map[string]report.ComponentNames) {
 	o.heading("FINDINGS")
+	if l.Active != nil {
+		o.para(l.note(), "  ", "  ", plain)
+	}
 	if l.Advisory != "" {
 		o.para("Advisory: "+l.Advisory, "  ", "  ", plain)
 	}
@@ -948,6 +961,9 @@ func (o *textOut) findingsHeadline(l FindingList, names map[string]report.Compon
 		scope = " " + scopeText(l)
 	}
 	none := "No possible known vulnerabilities"
+	if l.Active != nil {
+		scope += " in the selection"
+	}
 	if _, r := ratedFindings(l.Accepted); r > 0 {
 		none = "No open known vulnerabilities"
 	}
@@ -997,6 +1013,9 @@ func scopeText(l FindingList) string {
 // without a filter.
 func leftOutText(l FindingList) string {
 	var flags []string
+	if l.Active != nil {
+		flags = append(flags, l.flag())
+	}
 	if l.Advisory != "" {
 		flags = append(flags, "--advisory="+l.Advisory)
 	}
@@ -1641,6 +1660,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		table(x.excluded)
 	case ComponentMatrix:
 		p("## Components across %s\n\n", plural(x.SiteCount, "site", "sites"))
+		if x.Active != nil {
+			p("%s\n\n", md(x.note()))
+		}
 		p("%s components listed; %s with version drift.\n\n", report.FormatInt(len(x.Components)), report.FormatInt(driftCount(x)))
 		if len(x.Components) > 0 {
 			t := tf.MarkdownTable{Headers: []string{"Component", "Sites", "Versions (sites)"}, Right: []bool{false, true}}
@@ -1657,6 +1679,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 		names := x.findingNames()
 		mdCoreFiles(&b, x.CoreFiles)
 		p("## Possible known vulnerabilities across the fleet\n\n")
+		if x.Active != nil {
+			p("%s\n\n", md(x.note()))
+		}
 		if x.Advisory != "" {
 			p("Advisory: %s\n\n", md(x.Advisory))
 		}

@@ -1,0 +1,11 @@
+{
+  "plugins": [
+    {"name": "acme-premium", "status": "inactive"},
+    {"name": "agency-tools", "status": "active"},
+    {"name": "agency-loader", "status": "must-use"}
+  ],
+  "themes": [
+    {"name": "agency-base", "status": "parent"},
+    {"name": "agency-child", "status": "active"}
+  ]
+}

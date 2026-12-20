@@ -124,6 +124,16 @@ Stale data alone gives 3.
 A new update on a site with fresh data still gives 5. Scans have no
 update threshold.
 
+## Activation in the nightly report
+
+Refresh each [WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
+separately. In [sites.txt](scan-many-sites.md#add-a-saved-wp-cli-list) put
+`--wp-cli=FILE` after the directory and a tab. For a remote copy, put it
+before the source in [hosting.txt](collect.md#list-all-the-sites).
+The scripts pass the local file name to the scanner. They never run WP-CLI.
+An invalid list stops the run with exit 2. A change of activation alone
+does not trigger mail. A rematch keeps the state from the earlier scan.
+
 ## Core file alerts
 
 To include [core files](core-checksums.md), add `--core-checksums=DIR` after

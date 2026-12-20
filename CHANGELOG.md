@@ -9,6 +9,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Plugin and theme activation](docs/guides/scan-a-snapshot.md#plugin-and-theme-activation)
+  from a local file with `scan --wp-cli=FILE` or per site in a scan list.
+  Known states use inventory 1.2. Reports mark inactive plugins and
+  suggest deleting unused vulnerable ones. Severity stays the same.
+  Filter fleet findings, components, updates and searches with `--active`
+  or `--inactive`. The uploader keeps the states and counts them in the full preview.
+
 - [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
   scan up to seven days old against new advisory data when a copy fails.
   The mail gives the copy date. A new finding at your level gives 5.

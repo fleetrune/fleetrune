@@ -111,6 +111,7 @@ done
 sed 's/cache-control/unused-plugin/g' "$ds" >"$work/known.json"
 scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --accepted="$work/accepted/scan.json"
 
+scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
 scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
 sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
 scan branches 0,1 testdata/sites/standard --releases="$work/branches.json" --include-composer
@@ -201,7 +202,7 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 }
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
-for name in core-differences wrong-release nodev branches; do
+for name in core-differences wrong-release nodev branches activation; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
 	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
 		echo "schema-check: fleetrune-upload changed $name without a removal" >&2
@@ -319,6 +320,20 @@ control(adv, "dataset with an unknown severity", ds, lambda d: d["records"][0].u
 control(adv, "dataset record without affected ranges", ds, lambda d: d["records"][0].update(affected=[]))
 
 marked = load(pathlib.Path(sys.argv[2]) / "accepted-11.json")
+activation = load(pathlib.Path(sys.argv[2]) / "activation.json")
+if (activation["schema_version"] != "1.2" or
+        not any(p["active"] is False for p in activation["plugins"]) or
+        not any(t["active"] is True for t in activation["themes"])):
+    sys.exit("schema-check: expected activation in 1.2")
+plain = load(pathlib.Path(sys.argv[2]) / "standard.json")
+for key in ("plugins", "themes"):
+    for earlier in (plain, marked):
+        control(inv, key + " active in " + earlier["schema_version"], earlier,
+                lambda d: d[key][0].update(active=True))
+    control(inv, key + " string active", activation, lambda d: d[key][0].update(active="false"))
+    control(inv, key + " missing active", activation, lambda d: d[key][0].pop("active"))
+control(inv, "inactive must-use plugin", activation,
+        lambda d: next(p for p in d["plugins"] if p["kind"] == "must_use").update(active=False))
 if marked["schema_version"] != "1.1":
     sys.exit("schema-check: expected a 1.1 inventory without manual checks")
 control(inv, "details before 1.2", marked,

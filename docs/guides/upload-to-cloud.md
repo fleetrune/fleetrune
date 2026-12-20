@@ -395,11 +395,19 @@ for upload.
 A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited` or
 a Composer dataset, even when nothing is accepted or marked. It writes
 1.2 with `--releases`, `--core-checksums` or `--no-composer-dev`, when
+`--wp-cli` supplies a known state, when
 `--include-composer=if-present` finds no lockfile, when the report lists advisories
 to check by hand, or instead of 1.1 when
 [`update_advice` says more than `update_to`](../reference/inventory-schema.md#what-12-adds).
 A [rematch](../reference/cli/rematch.md) always writes 1.2. Upload only
 the original scan.
+
+With [a saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation),
+the uploader keeps each plugin and theme's `active` value, also when you
+remove labels, reasons or Composer packages. The full preview counts
+active, inactive and unknown entries. Check `--print-body` in private.
+To keep the states local, scan without `--wp-cli` or skip the report.
+The export itself and its path stay local.
 
 The full preview counts advisories to check by hand. The report sends their
 IDs, severity, affected versions and fixes. `--remove-composer` removes

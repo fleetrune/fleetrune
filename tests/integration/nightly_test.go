@@ -791,3 +791,12 @@ func TestNightlyUnreadableDirectory(t *testing.T) {
 	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
 	n.check("unreadable themes", []string{"FAIL_ON_INCOMPLETE=1"}, 4, []string{"INCOMPLETE COVERAGE:", "shop: themes failed (unreadable): wp-content/themes"}, nil)
 }
+
+func TestNightlyWPCLI(t *testing.T) {
+	n := newNightly(t)
+	sampleData(t, filepath.Join(n.base, "data"), time.Hour)
+	file := filepath.Join(n.base, "list.json")
+	writeFile(t, file, `[{"name":"acme-premium","status":"inactive"}]`)
+	n.list("shop\t" + site("standard") + "\t--wp-cli=" + file)
+	n.check("inactive", []string{"ALERT_ON=critical"}, 5, []string{"acme-premium", "inactive", "Delete it if not needed"}, nil)
+}

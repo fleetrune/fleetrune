@@ -32,6 +32,7 @@ type PlanInfo struct {
 	// vulnerabilities file.
 	Accepted           string
 	AcceptedInsideRoot bool
+	WPCLI              *PlanFile
 	CoreChecksums      *PlanFile
 	Releases           *PlanFile
 	Exploited          *PlanFile // the list of known exploited vulnerabilities; nil = none
@@ -67,6 +68,9 @@ func Plan(opts Options) PlanInfo {
 	}
 	for _, d := range opts.AdvisoryPaths {
 		p.Advisories = append(p.Advisories, PlanFile{Path: d, InsideRoot: looksInside(d, opts.Root)})
+	}
+	if path := opts.WPCLIPath; path != "" {
+		p.WPCLI = &PlanFile{Path: path, InsideRoot: looksInside(path, opts.Root)}
 	}
 	if path := opts.CoreChecksumsPath; path != "" {
 		p.CoreChecksums = &PlanFile{Path: path, InsideRoot: looksInside(path, opts.Root)}
@@ -165,7 +169,7 @@ func neverRead(releases bool) []string {
 		"the database, uploads (wp-content/uploads), logs and caches",
 		"composer.json, vendor/ and node_modules/; composer.lock only with --include-composer",
 		"other PHP files, except listed core files with --core-checksums",
-		"anything outside the scan directory, except the --advisories dataset files, " + extra + "the --exploited list, the --accepted file and the --core-checksums file",
+		"anything outside the scan directory, except the --advisories dataset files, " + extra + "the --exploited list, the --accepted file, the --wp-cli list and the --core-checksums file",
 		"anything reached through a symbolic link below the scan directory; FIFOs, sockets and devices are never opened",
 	}
 }
@@ -181,6 +185,7 @@ func Limits() []string {
 		"plugins, themes and Composer packages together: " + itoa(policy.MaxComponents),
 		"advisory dataset: " + mib(policy.MaxAdvisoryBytes) + ", " + itoa(policy.MaxAdvisoryRecords) + " records; findings: " + itoa(policy.MaxFindings),
 		"accepted vulnerabilities file: " + mib(policy.MaxAcceptedBytes) + ", " + itoa(policy.MaxAcceptedEntries) + " entries, expiry at most " + itoa(policy.MaxAcceptedMonths) + " months ahead",
+		"WP-CLI list: " + mib(policy.MaxWPCLIBytes) + ", " + itoa(policy.MaxComponents) + " entries",
 		"list of known exploited vulnerabilities: " + mib(policy.MaxExploitedBytes) + ", " + itoa(policy.MaxExploitedEntries) + " entries",
 		"JSON output: " + mib(policy.MaxOutputBytes),
 		"advisory matching: " + itoa(policy.MaxMatchComparisons) + " version comparisons, within the scan deadline",

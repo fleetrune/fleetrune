@@ -156,7 +156,7 @@ func (l FindingList) noFindings() string {
 	var lines []string
 	if len(none) > 0 {
 		label := "No findings: "
-		if l.Advisory != "" || l.MinSeverity != "" && l.MinSeverity != model.SeverityUnknown {
+		if l.Active != nil || l.Advisory != "" || l.MinSeverity != "" && l.MinSeverity != model.SeverityUnknown {
 			label = "No matching findings: "
 		}
 		lines = append(lines, label+joinNames(none)+".")

@@ -54,11 +54,19 @@ func BranchStatus(wp model.WordPress) string {
 }
 
 func (c *ReleaseCoverage) Add(inv *model.Inventory) {
-	switch BranchStatus(inv.WordPress) {
-	case BranchBehind:
-		c.CoreBehind++
-	case BranchNewerMajor:
-		c.CoreNewerMajor++
+	c.AddSelected(inv, nil)
+}
+
+// AddSelected counts only matching entries. The age and completeness
+// of the release data still apply to the whole site.
+func (c *ReleaseCoverage) AddSelected(inv *model.Inventory, active *bool) {
+	if active == nil {
+		switch BranchStatus(inv.WordPress) {
+		case BranchBehind:
+			c.CoreBehind++
+		case BranchNewerMajor:
+			c.CoreNewerMajor++
+		}
 	}
 	if m := inv.ReleaseData; m != nil {
 		if m.Stale {
@@ -81,6 +89,9 @@ func (c *ReleaseCoverage) Add(inv *model.Inventory) {
 	}
 	behind := map[[2]string]bool{}
 	for item := range inv.Installations() {
+		if active != nil && (item.Active == nil || *item.Active != *active) {
+			continue
+		}
 		c.Total++
 		r := item.Release
 		if r == nil {

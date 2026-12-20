@@ -18,6 +18,7 @@ Fixed when the program is built; no flag or environment variable raises them.
 | Plugin and theme header read | first 8 KiB per file |
 | `wp-includes/version.php` read | first 64 KiB |
 | `composer.lock` | 16 MiB (larger files are refused, not truncated) |
+| [WP-CLI list](cli/scan.md#wp-cli-lists) | 2 MiB and 5,000 entries per file, 32 MiB and 100,000 entries per run |
 | [Core checksums](../guides/core-checksums.md) | 2 MiB and 10,000 entries per file including excluded paths, 256 files and 32 MiB per run, 1,024 directory entries per listing |
 | Listed core files | 16 MiB each (64 KiB for `version.php`), 128 MiB per site, paths up to 200 bytes |
 | Core paths in a report | up to 10,000 exception paths in natural order in the JSON inventory, first 20 per kind in text and Markdown, first 20 per change in fleet views |
@@ -46,6 +47,11 @@ other source. The maximum is one hour per source.
 When a limit is hit the affected check becomes `partial` with reason
 `limit_reached`, or the run stops with an error; results are never silently cut
 ([reason codes](output.md#partial-results-and-reason-codes)).
+
+Site files do not give activation. The optional WP-CLI list can be
+incomplete, out of date or from another site. Only a known state counts
+for [activation filters](cli/fleet.md#activation). An inactive vulnerable
+plugin still counts for `--fail-on`.
 
 ## Supported platforms
 

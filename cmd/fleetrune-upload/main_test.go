@@ -1873,3 +1873,17 @@ func TestCompactPreviewDecisions(t *testing.T) {
 		t.Error(removed)
 	}
 }
+
+func TestUploadActivation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	inv := releaseReport(t, path, time.Hour)
+	inv.Plugins[0].Active, inv.Themes[0].Active = new(false), new(true)
+	data, err := report.MarshalJSON(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(data))
+	want(t, details(t, path, "--site="+idA), 0, "activation: 1 active, 1 inactive")
+	body := exec(t, path, "--print-body", "--remove-label")
+	want(t, body, 0, `"active": false`, `"active": true`)
+}

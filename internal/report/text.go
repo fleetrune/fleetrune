@@ -144,7 +144,7 @@ func (r *textReport) vulnerabilities() {
 		r.para(s, "  ! ", "    ", tf.Yellow)
 		r.b.WriteString("\n")
 	}
-	names := NamesOf(inv.Plugins)
+	names := NamesIn(inv)
 	all := SortFindingsDisplay(inv.Findings)
 	fs, accepted := SplitAccepted(all)
 	rated, info := SplitInformational(fs)
@@ -275,7 +275,7 @@ func (r *textReport) accepted() {
 	if len(fs) == 0 {
 		return
 	}
-	names := NamesOf(r.inv.Plugins)
+	names := NamesIn(r.inv)
 	fs = names.rows(fs)
 	r.heading(fmt.Sprintf("ACCEPTED VULNERABILITIES (%s)", FormatInt(len(names.Distinct(fs)))))
 	r.para(textAccepted, "  ", "  ", tf.Plain)
@@ -533,6 +533,9 @@ func (r *textReport) plugins() {
 			name = p.EntryID
 		}
 		var notes []string
+		if p.Active != nil {
+			notes = append(notes, activation(p.Active))
+		}
 		if p.Kind == model.PluginMustUse {
 			notes = append(notes, "must-use")
 		}
@@ -580,7 +583,7 @@ func (r *textReport) themes() {
 	}}
 	for _, th := range displayThemes(inv.Themes) {
 		fs := themeFindings(inv.Findings, th.Slug)
-		t.Add(tf.C(th.Slug), r.versionCell(th.Version), tf.C(deref(th.Parent)),
+		t.Add(tf.C(withActivation(th.Slug, th.Active)), r.versionCell(th.Version), tf.C(deref(th.Parent)),
 			tf.C(requiresText(th.RequiresPHP, th.RequiresWordPress)),
 			tf.S(vulnNote(fs), SeverityStyle(CountFindings(fs).Worst())))
 	}
@@ -683,6 +686,12 @@ func (r *textReport) footer() {
 // limitsText lists what the report does not cover.
 func limitsText(inv *model.Inventory) []string {
 	out := slices.Clone(textLimits)
+	for item := range inv.Installations() {
+		if item.Active != nil {
+			out[0] = "Activation comes from a saved WP-CLI list. Unmarked entries are unknown. Check before deleting anything. Inactive code can still be reachable."
+			break
+		}
+	}
 	if inv.KnownExploited != nil {
 		out = slices.Insert(out, len(out)-1, textExploitedLimit)
 	}
