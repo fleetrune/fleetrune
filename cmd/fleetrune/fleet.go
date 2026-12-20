@@ -64,6 +64,9 @@ func cmdFleet(args []string, e env) int {
 	versions := 0 // how often --version was given
 	var all bool
 	var client clientFlags
+	if sub != "updates" {
+		client.registerSites(fs)
+	}
 	var since string
 	var drift *bool
 	switch sub {
@@ -184,7 +187,7 @@ func cmdFleet(args []string, e env) int {
 	}
 
 	if client.enabled() {
-		sites, code := clientInputs(e, pos)
+		sites, code := clientInputs(e, pos, client.expected != nil)
 		if code != exitOK {
 			return code
 		}
@@ -192,13 +195,17 @@ func cmdFleet(args []string, e env) int {
 			return h.Updates(group, all), nil
 		})
 	}
-	files, failed := expandPaths(e, pos)
+	files, failed := expandInventoryPaths(e, pos, client.expected != nil)
 	sites, loadErrs := fleet.Load(files)
 	for _, le := range loadErrs {
 		warn(e, "", "skipped "+displayPath(le.Path)+": "+loadReason(le.Err))
 	}
 	failed += len(loadErrs)
-	if len(sites) == 0 {
+	missing := client.missing(sites)
+	if len(sites) == 0 && failed == 0 && client.name != "" && len(missing) == 0 {
+		return unknownClient(e, fleet.Clients(sites))
+	}
+	if len(sites) == 0 && (len(missing) == 0 || failed > 0) {
 		for _, p := range pos {
 			if isDir(p) {
 				if newest := newestDated(p); newest != "" {
@@ -218,7 +225,7 @@ func cmdFleet(args []string, e env) int {
 	if client.name != "" {
 		groups := fleet.Clients(sites)
 		sites = groups[client.name]
-		if len(sites) == 0 {
+		if len(sites) == 0 && len(missing) == 0 {
 			return unknownClient(e, groups)
 		}
 	}
@@ -240,6 +247,15 @@ func cmdFleet(args []string, e env) int {
 		}
 		// An empty directory is the baseline on the first night.
 		previous = append([]fleet.Site{}, before...)
+	}
+	if len(missing) > 0 {
+		failed++
+		if code := client.showMissing(e, missing, f, by == "client"); code != exitOK {
+			return code
+		}
+		if len(sites) == 0 && by != "client" && (f == fleet.FormatText || f == fleet.FormatMarkdown) {
+			return exitPartial
+		}
 	}
 	var earlier map[string][]fleet.Site
 	if since != "" && (by == "client" || client.name != "") {
@@ -281,7 +297,7 @@ func cmdFleet(args []string, e env) int {
 	}
 	var view any
 	if by == "client" {
-		view = fleet.ByClient(sites, build)
+		view = fleet.ByClient(sites, missing, build)
 	} else {
 		view = build(client.name, sites)
 	}
@@ -448,7 +464,11 @@ func flagSet(fs *flag.FlagSet, name string) bool {
 // Every directory that contributes nothing is named on stderr and counted in
 // failed, because the sites the caller expects from it are missing from the
 // answer. Files that look like an inventory and are not read are named too.
-func expandPaths(e env, args []string) (out []string, failed int) {
+func expandPaths(e env, args []string) ([]string, int) {
+	return expandInventoryPaths(e, args, false)
+}
+
+func expandInventoryPaths(e env, args []string, allowEmpty bool) (out []string, failed int) {
 	for _, a := range args {
 		st, err := os.Stat(a)
 		if err != nil || !st.IsDir() {
@@ -461,6 +481,9 @@ func expandPaths(e env, args []string) (out []string, failed int) {
 			warn(e, "", "skipped "+displayPath(a)+": directory could not be read")
 			failed++
 		case len(l.names) == 0:
+			if allowEmpty && len(l.odd) == 0 {
+				continue
+			}
 			failed++
 			msg := "skipped " + displayPath(a) + ": no inventory files in it"
 			if odd := append(l.odd, l.quiet...); len(odd) > 0 {

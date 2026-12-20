@@ -96,8 +96,8 @@ func TestReportEntryFiles(t *testing.T) {
 	for _, format := range []string{"text", "markdown"} {
 		for _, command := range [][]string{args, {"report", saved}} {
 			out := runCmd(append(command, "--format="+format)...)
-			has(t, format, out.stdout, "5 possible known vulnerabilities in 4 components: 1 critical, 1 high, 2 medium, 1 low", "1 advisory, highest high", "2 entry files",
-				"6.7.2 clears the known findings", "2.0.1 clears the known findings", "second entry file of agency-tools (compared above)", "not compared separately",
+			has(t, format, out.stdout, "5 possible known vulnerabilities in 4 components: 1 critical, 1 high, 2 medium, 1 low", "1 advisory, highest high", "2 plugin files",
+				"6.7.2 clears the known findings", "2.0.1 clears the known findings", "second plugin file of agency-tools (compared above)", "not compared separately",
 				"00000000-0000-4000-8000-000000000013", "≤ 2.4.0", "fixed in 2.4.1")
 			if strings.Contains(out.stdout, "extra plugin entry") {
 				t.Error("extra origin warning")

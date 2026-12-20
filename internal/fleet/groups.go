@@ -12,7 +12,7 @@ import (
 )
 
 // Clients partitions loaded inventories by the exact client ID in the scan.
-// The empty key holds all sites without a client, including older scans.
+// The empty key holds all sites without a client ID, including older scans.
 func Clients(sites []Site) map[string][]Site {
 	groups := map[string][]Site{}
 	for _, s := range sites {
@@ -31,26 +31,33 @@ func Clients(sites []Site) map[string][]Site {
 
 // ClientViews holds one ordinary fleet view per client.
 type ClientViews struct {
-	ByClient []ClientView `json:"by_client"`
+	ByClient  []ClientView `json:"by_client"`
+	withSites bool
 }
 
 type ClientView struct {
-	Client   string `json:"client"`
-	Sites    int    `json:"sites"`
-	Open     *int   `json:"open,omitempty"`
-	Accepted *int   `json:"accepted,omitempty"`
-	Updates  *int   `json:"updates,omitempty"`
-	View     any    `json:"view"`
+	NotScanned []string `json:"not_scanned,omitempty"`
+	Client     string   `json:"client"`
+	Sites      int      `json:"sites"`
+	Open       *int     `json:"open,omitempty"`
+	Accepted   *int     `json:"accepted,omitempty"`
+	Updates    *int     `json:"updates,omitempty"`
+	View       any      `json:"view"`
 }
 
 // ByClient builds each view from its own sites. No other client's data
 // contributes to the totals, versions, attribution or coverage warnings.
-func ByClient(sites []Site, build func(string, []Site) any) ClientViews {
+func ByClient(sites []Site, missing map[string][]string, build func(string, []Site) any) ClientViews {
 	groups := Clients(sites)
-	var out ClientViews
+	for name := range missing {
+		if _, ok := groups[name]; !ok {
+			groups[name] = nil
+		}
+	}
+	out := ClientViews{withSites: missing != nil}
 	for _, name := range slices.Sorted(maps.Keys(groups)) {
 		group := groups[name]
-		c := ClientView{Client: name, Sites: len(group), View: build(name, group)}
+		c := ClientView{Client: name, NotScanned: missing[name], Sites: len(group), View: build(name, group)}
 		switch v := c.View.(type) {
 		case FleetSummary:
 			if anyChecked(group) {
@@ -94,6 +101,27 @@ func (c ClientView) heading() string {
 	return "Client ID: " + c.Client
 }
 
+// NotScanned lists missing results separately from counts of scanned sites.
+func NotScanned(missing map[string][]string, f Format) []byte {
+	var b bytes.Buffer
+	for _, name := range slices.Sorted(maps.Keys(missing)) {
+		for _, label := range missing[name] {
+			line := label + ": not scanned"
+			if name != "" {
+				line += " (client ID " + name + ")"
+			}
+			if f == FormatMarkdown {
+				line = "- " + md(line)
+			}
+			fmt.Fprintln(&b, line)
+		}
+	}
+	if b.Len() > 0 {
+		b.WriteByte('\n')
+	}
+	return b.Bytes()
+}
+
 func (v ClientViews) render(f Format, opts report.Options) ([]byte, error) {
 	var b bytes.Buffer
 	groups := slices.Clone(v.ByClient)
@@ -111,7 +139,17 @@ func (v ClientViews) render(f Format, opts report.Options) ([]byte, error) {
 		if f == FormatMarkdown {
 			title = "# " + md(title)
 		}
-		fmt.Fprintf(&b, "%s (%s)\n\n", title, plural(c.Sites, "site", "sites"))
+		count := plural(c.Sites, "site", "sites")
+		if len(c.NotScanned) > 0 {
+			count += " scanned"
+		}
+		fmt.Fprintf(&b, "%s (%s)\n\n", title, count)
+		if len(c.NotScanned) > 0 {
+			b.Write(NotScanned(map[string][]string{"": c.NotScanned}, f))
+			if c.Sites == 0 {
+				continue
+			}
+		}
 		if err := Render(&b, c.View, f, opts); err != nil {
 			return nil, err
 		}
@@ -122,14 +160,21 @@ func (v ClientViews) render(f Format, opts report.Options) ([]byte, error) {
 // csv prefixes every row with the client and the totals for that group.
 // Keep a row for a client with no matches and write the header only once.
 func (v ClientViews) csv(row func(...string), opts report.Options) error {
+	header := []string{"client", "client_sites", "client_open", "client_accepted", "client_updates"}
+	if v.withSites {
+		header = append(header, "not_scanned")
+	}
 	for i, c := range v.ByClient {
 		prefix := []string{c.Client, strconv.Itoa(c.Sites), optInt(c.Open), optInt(c.Accepted), optInt(c.Updates)}
+		if v.withSites {
+			prefix = append(prefix, "")
+		}
 		columns, rows := 0, 0
 		err := csvRows(c.View, opts, func(cells ...string) {
 			if columns == 0 {
 				columns = len(cells)
 				if i == 0 {
-					row(append([]string{"client", "client_sites", "client_open", "client_accepted", "client_updates"}, cells...)...)
+					row(append(header, cells...)...)
 				}
 				return
 			}
@@ -139,7 +184,11 @@ func (v ClientViews) csv(row func(...string), opts report.Options) error {
 		if err != nil {
 			return err
 		}
-		if rows == 0 {
+		for _, label := range c.NotScanned {
+			prefix[5] = label
+			row(append(prefix, make([]string, columns)...)...)
+		}
+		if rows == 0 && len(c.NotScanned) == 0 {
 			row(append(prefix, make([]string, columns)...)...)
 		}
 	}

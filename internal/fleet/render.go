@@ -277,7 +277,7 @@ func repeatedText(n int) string {
 	if n == 0 {
 		return ""
 	}
-	return " " + plural(n, "repeat from another plugin entry file is", "repeats from other plugin entry files are") + " excluded."
+	return " " + plural(n, "repeat from another plugin file is", "repeats from other plugin files are") + " excluded."
 }
 
 func hasInformational(s FleetSummary) bool {

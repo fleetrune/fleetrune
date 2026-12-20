@@ -205,6 +205,31 @@ func ActivationList(inv *model.Inventory) string {
 	if m == nil {
 		return ""
 	}
+	line := activationDetails(inv)
+	if m.Stale {
+		line += " (stale)"
+	}
+	if deref(m.Warning) == model.WPCLIDropPHP {
+		line += ". For a single-file plugin, drop .php from the name"
+	}
+	return line + "."
+}
+
+// ClientActivationList keeps the date and warnings without instructions
+// for the person who prepared the list.
+func ClientActivationList(inv *model.Inventory) string {
+	if inv.WPCLI == nil {
+		return ""
+	}
+	line := "Plugin and theme " + activationDetails(inv) + "."
+	if inv.WPCLI.Stale {
+		line += " The list may be out of date."
+	}
+	return line
+}
+
+func activationDetails(inv *model.Inventory) string {
+	m := inv.WPCLI
 	collected, _ := ParseTime(inv.CollectedAt)
 	exported, _ := ParseTime(m.ExportedAt)
 	days := (collected.Unix() - exported.Unix()) / 86400
@@ -215,14 +240,7 @@ func ActivationList(inv *model.Inventory) string {
 	if exported.After(collected) {
 		age = "after the scan"
 	}
-	line := "activation list from " + exported.Format(time.DateOnly) + " (" + age + "); " + plural(m.Unmatched, "name", "names") + " did not match"
-	if m.Stale {
-		line += " (stale)"
-	}
-	if deref(m.Warning) == model.WPCLIDropPHP {
-		line += ". For a single-file plugin, drop .php from the name"
-	}
-	return line + "."
+	return "activation list from " + exported.Format(time.DateOnly) + " (" + age + "); " + plural(m.Unmatched, "name", "names") + " did not match"
 }
 
 // PluginCoverage is shared by scan and scan-all. The absence of a

@@ -268,7 +268,7 @@ func TestCheckSitesCopyOnly(t *testing.T) {
 	}
 	env, key, _ := collectorServer(t, site("subdir"))
 	list := filepath.Join(base, "hosting.txt")
-	writeFile(t, list, "shop rsync --identity="+key+" --port=1 --core-dir=wp --content-dir=content reader@example.com:./\n"+
+	writeFile(t, list, "shop rsync --identity="+key+" --port=1 --client=florist --core-dir=wp --content-dir=content reader@example.com:./\n"+
 		"other rsync "+site("bedrock")+"\n")
 	for _, fault := range []string{"", "read"} {
 		if out, code := copySites(append(env, "FAULT="+fault), "--copy-only", base); code != 0 {
@@ -279,7 +279,7 @@ func TestCheckSitesCopyOnly(t *testing.T) {
 		}
 		raw, err := os.ReadFile(filepath.Join(scan, "sites.txt"))
 		if err != nil || strings.Contains(string(raw), key) || strings.Contains(string(raw), "--port") ||
-			strings.Contains(string(raw), "--copy-failed") != (fault != "") {
+			!strings.Contains(string(raw), "--client=florist") || strings.Contains(string(raw), "--copy-failed") != (fault != "") {
 			t.Fatalf("list: %v\n%s", err, raw)
 		}
 		want := 5 // the first report has new findings

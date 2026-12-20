@@ -257,7 +257,7 @@ func releaseLines(inv *model.Inventory) []string {
 				}
 				if *r.Reason == model.ReleaseExtraEntry && compared[item.Slug] && !custom[name] {
 					where := pick(shown[item.Slug], "above", "with WordPress.org")
-					lines = append(lines, name+" (plugin): second entry file of "+item.Slug+" (compared "+where+"); not compared separately.")
+					lines = append(lines, name+" (plugin): second plugin file of "+item.Slug+" (compared "+where+"); not compared separately.")
 					continue
 				}
 				lines = append(lines, name+" ("+item.Type+"): "+*r.Reason+". Check its origin.")

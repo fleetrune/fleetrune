@@ -69,6 +69,7 @@ func cmdFleetDiff(args []string, e env) int {
 
 	var d fleet.FleetDiff
 	var view any
+	var missing map[string][]string
 	failed := 0
 	switch oldDir, newDir := isDir(pos[0]), isDir(pos[1]); {
 	case oldDir != newDir:
@@ -78,11 +79,11 @@ func cmdFleetDiff(args []string, e env) int {
 			return usageErr(e, "fleet diff was given the same directory twice; give the older one first and then the newer one", "fleet")
 		}
 		if client.enabled() {
-			old, code := clientInputs(e, pos[:1])
+			old, code := clientInputs(e, pos[:1], false)
 			if code != exitOK {
 				return code
 			}
-			now, code := clientInputs(e, pos[1:])
+			now, code := clientInputs(e, pos[1:], client.expected != nil)
 			if code != exitOK {
 				return code
 			}
@@ -93,18 +94,20 @@ func cmdFleetDiff(args []string, e env) int {
 		var sites [2][]fleet.Site
 		var notLoaded []string
 		for i, dir := range pos {
-			files, n := expandPaths(e, []string{dir})
+			allowEmpty := i == 1 && client.expected != nil
+			files, n := expandInventoryPaths(e, []string{dir}, allowEmpty)
 			loaded, loadErrs := fleet.Load(files)
 			failed += n + len(loadErrs)
 			for _, le := range loadErrs {
 				warn(e, "", "skipped "+displayPath(le.Path)+": "+loadReason(le.Err))
 				notLoaded = append(notLoaded, filepath.Base(displayPath(dir))+"/"+report.Sanitize(filepath.Base(le.Path)))
 			}
-			if len(loaded) == 0 {
+			if len(loaded) == 0 && (!allowEmpty || n+len(loadErrs) > 0) {
 				return fail(e, exitFatal, displayPath(dir)+": no inventory could be loaded, so there is nothing to compare", folderHints(dir)...)
 			}
 			sites[i] = loaded
 		}
+		missing = client.missing(sites[1])
 		d = fleet.DiffFleets(sites[0], sites[1], exploited, notLoaded)
 		shown := d.Filter(min, *newOnly)
 		shown.Given = given
@@ -125,9 +128,13 @@ func cmdFleetDiff(args []string, e env) int {
 				return fail(e, exitFatal, "the two inventories have different client IDs")
 			}
 			return client.write(e, sites[:1], sites[1:], func(h fleet.ClientHeader, before, after []fleet.Site) ([]byte, error) {
+				if len(after) == 0 {
+					return h.Monthly(fleet.DiffFleets(before, after, false, nil))
+				}
 				return h.Monthly(fleet.DiffSites(before[0], after[0], false))
 			})
 		}
+		missing = client.missing(sites[1:])
 		one := fleet.Diff(sites[0], sites[1])
 		for _, w := range one.Warnings {
 			warn(e, "", w)
@@ -141,6 +148,12 @@ func cmdFleetDiff(args []string, e env) int {
 		}
 	}
 
+	if len(missing) > 0 {
+		failed++
+		if code := client.showMissing(e, missing, f, false); code != exitOK {
+			return code
+		}
+	}
 	if code := writeView(e, view, f, *noColor, limit.findings(), " (also in the CSV, column \"attribution\")"); code != exitOK {
 		return code
 	}

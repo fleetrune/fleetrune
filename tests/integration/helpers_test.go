@@ -158,7 +158,7 @@ func cleanEnv() []string {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "FLEETRUNE_NOTIFY_URL", "FLEETRUNE_NOTIFY_URL_FILE", "FLEETRUNE_NOTIFY_BASE_URL",
+		case "NOTIFY_SITES", "FLEETRUNE_NOTIFY_URL", "FLEETRUNE_NOTIFY_URL_FILE", "FLEETRUNE_NOTIFY_BASE_URL",
 			"COLUMNS", "NO_COLOR", "TERM", "WORDFENCE_API_KEY", "FLEETRUNE_CLOUD_TOKEN", "GODEBUG", "SSL_CERT_FILE", "SSL_CERT_DIR",
 			"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy":
 			continue

@@ -58,12 +58,21 @@ a second local dataset for Composer packages. It opens no site files. Only `--ou
 files, one per site in a new or empty directory outside every site.
 
 [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md) needs
-no additional files. It compares plugin slugs during the normal pass
+no additional files. It compares plugin and theme slugs during the normal pass
 through the WordPress dataset. The inventory keeps all plugin and theme
 slugs with no record and, with release data, which of these were missing
 from the public directories. Text and Markdown show up to ten per list.
 
+With [`nightly.sh --notify=SERVICE`](../guides/schedule.md#without-mail),
+a separate script reads the webhook URL. It posts the reason, counts,
+up to five component rows and an optional report link. With
+`NOTIFY_SITES=1` it can send up to five site labels with client IDs.
+Keep the receiver private. The scanner has no part in delivery.
+
 [Client reports](../guides/client-report.md) read saved inventories.
+With `--sites=FILE`, fleet views and client reports also read the
+scan list for labels and client IDs of sites without results.
+No listed site is scanned. A directory can supply a default label.
 With `--out-dir` they check for site directories as `accept` does
 and save one Markdown file per client ID. `report --client-names`,
 `fleet updates --client-names` and `fleet diff --client-names` read a
@@ -1076,7 +1085,7 @@ more than the scripts copy. Never put the key in a snapshot.
 | [`setup-collector.sh`](../../examples/setup-collector.sh) | `keygen` writes a local key pair without a passphrase. `authorize` reads the public key and prints a restricted login line. `verify` reads the remote version file into a temporary directory. | Only `verify` connects. It uses the specified SSH key without an agent. It tests a read and asks the server to refuse a dry-run upload, a parent listing, a command, forwarding and a terminal. The private key stays local. |
 | [`check-sites.sh`](../../examples/check-sites.sh) | Reads `hosting.txt` and writes snapshots. `--copy-only` writes `snapshots/.sites.txt` and stops. A normal run also takes local sites from `sites.txt`, writes `scan-list.txt` and scans with local data and optional lists. It replaces the day's JSON inventories. | Remote copies use the SSH settings of the selected copy script. `--identity` goes only to rsync. No report or API key goes to the site. |
 | [`fetch-data.sh`](../../examples/fetch-data.sh) | Runs `wordfence.env` as shell code. Trust that file and keep it at mode 0600. The fetcher writes advisory, exploitation and release files in `data/`. | The script exports `WORDFENCE_API_KEY`. The fetcher sends it only to Wordfence as a bearer token in the `Authorization` header over HTTPS. The other feeds get no key. The script unsets it before fetching releases. No site data or SSH. |
-| [`notify.sh`](../../examples/notify.sh) | Reads an alert on stdin and a secret URL from the environment or a private file. Discards the response and saves no report. | Posts the reason, counts, up to five component rows and an optional link to that URL. HTTPS is required except on loopback. No SSH or API key. `--check` sends nothing. |
+| [`notify.sh`](../../examples/notify.sh) | Reads an alert on stdin and a secret URL from the environment or a private file. Discards the response and saves no report. | Posts the reason, counts, up to five component rows and an optional link to that URL. With `NOTIFY_SITES=1` it can include up to five site labels with client IDs. HTTPS is required except on loopback. No SSH or API key. `--check` sends nothing. |
 | [`nightly.sh`](../../examples/nightly.sh) | Runs `check-sites.sh` and compares inventories with `reported/`. Writes a lock, comparison state, `last-run.log` and `last-report.txt`. It can write and retire separate rematches after failed copies. | Remote copies use the same SSH keys as `check-sites.sh`. The job prints alerts for cron to mail. Only `--notify` calls `notify.sh`. No feed key is needed. |
 | [`upload-nightly.sh`](../../examples/upload-nightly.sh) | Marks earlier results with `.before`, runs `nightly.sh` and reads `upload-list.txt` and the current original scans. Saves the preview or result in `last-upload.txt`. | Copies can use SSH through the nightly job. Only `--send` sends [selected inventories](#what-fleetrune-upload-sends) and a bearer token to `--url`. The uploader takes the token from `--token-file` or `FLEETRUNE_CLOUD_TOKEN`. It needs no SSH key. |
 

@@ -35,9 +35,11 @@ An acceptance that has run out since the scan counts as expired.
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
                            maintenance reports. --format=md also gives Markdown.
-  --audience=client        Markdown with open and accepted findings, items to
-                           check by hand, available updates and dates. For
-                           changes too, use fleet diff OLD NEW --audience=client
+  --audience=client        Markdown with a summary, open and accepted findings,
+                           a count of items to check by hand, updates and dates.
+                           For changes use fleet diff OLD NEW --audience=client
+  --sites=FILE             with --audience=client, include sites on the scan-all
+                           list without a current inventory as not scanned
   --client=ID              with --audience=client, select this exact client ID
   --out-dir=DIR            with --audience=client, save one Markdown file per
                            client ID. Linux and macOS only. Give a new or
@@ -74,8 +76,9 @@ the scan itself can then name a better one.
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with two
 numbers, such as 6.9. The report of such a file says so: scan the site again.
 
-Exit code 0 when the report was printed, also when it has findings; 4 when the
-file cannot be used. For several sites: fleetrune fleet summary DIR.
+Exit code 0 when printed or saved, 1 for missing sites with --sites,
+2 for invalid usage and 4 for an input or output failure.
+For several sites: fleetrune fleet summary DIR.
 
 Examples:
   fleetrune report "$HOME/fleetrune/inventories/2026-12-15/acme.json"
@@ -100,6 +103,11 @@ since an earlier scan, use `fleet diff OLD NEW --audience=client`.
 With `--audience=client` you can also give one directory of inventories.
 Use `--client=ID` to select one group or `--out-dir=DIR` to write
 [one file per client ID](../../guides/client-report.md#one-directory-for-all-clients).
+Add [`--sites=FILE`](fleet.md#sites-without-a-scan) to include missing
+sites in the summary, even for a client with no inventory. The report
+gives counts and the data date first. It counts items to check
+by hand. Leave out `--audience=client` for the advisory details.
+
 Set the display name with `--client-name` for one report or `--client-names=FILE` with
 `--out-dir`. Each saved file name goes to stdout. `--agency-name` works for
 one report or all of them. The same [rules for client Markdown](fleet.md#client-markdown)
@@ -138,7 +146,7 @@ use `matched_by` for a rematch. The original build is in `scanner_version`.
 The [coverage and work list](../../start/read-a-report.md#coverage) use
 the saved versions, checks, dates and findings. To check for gaps in a
 script, use `fleet findings FILE --fail-on=incomplete`. A successful
-`report` still gives 0 whatever the scan found.
+`report` gives 0 whatever the scan found. With `--sites`, a missing scan gives 1.
 
 ## What is refused
 

@@ -253,6 +253,13 @@ The output limit applies before each write. See `TestRematchRefusals`,
 `TestRematchOutput`, `TestRematchClockSkew` and `TestRematchOutputLimit`
 in `cmd/fleetrune`.
 
+With `--sites`, fleet views and client reports use the same bounded
+list reader as `scan-all`. The list can add a missing label to a client
+report. It cannot change the client ID of a saved scan. Keep both inputs
+private and check that they belong to the same run. With `--out-dir`,
+the writer also checks the destination against listed site roots.
+See `TestExpectedClients` and `TestExpectedReportOutsideSites`.
+
 Client Markdown escapes names and reasons. `--client-name` gives a
 display name. The file for `--client-names` can put the wrong display
 name on a report. Neither changes which sites it contains. `--client`
@@ -401,7 +408,7 @@ the operator's word for the download time. Neither time proves freshness.
 | Crash or hang on malformed JSON | Strict streaming decoder, unknown fields rejected, depth and size bounds, 256 MiB / 500,000 records, per-field length limits, at most 4,096 bytes of whitespace between tokens | `TestReadHostile`, `TestReadLimits`, `FuzzDatasetRead`, `TestReadFileFIFO`, `TestHostileDatasetNeverBreaksValidate`, `TestMaxSpace` (jsonguard), tests/security `TestHostileDatasets` (37 hostile datasets), `TestWhitespaceDatasetMemory` | a legitimate limit-sized dataset still needs memory in proportion to its records |
 | Pathological version ranges | Version comparison is a port of PHP `version_compare` with bounded input lengths; findings capped at 20,000; comparisons capped and under the deadline | `FuzzCompareVersions`, `TestCompareVersionsPHPTable`, `TestMatchRangeBoundaries`, `TestMatchFindingCap`, `TestMatchComparisonBudget` | none known |
 | Injecting into output via titles, references, attribution | All dataset text is sanitized before display (control characters, bidi, zero-width removed; Markdown escaped, autolinks neutralised) | `TestMatchHostileTitleSanitized`, `TestHostileStringsNeverReachOutput`, tests/security `TestHostileDatasetOutput` | see A5 |
-| Suppressing or inventing findings | Dataset metadata (source, fetch time, feed update time, record count) shown in every report; a dataset without records is refused; stale-data warning when the dataset was fetched, or the feed last updated, more than 7 days ago, or when either date is more than 24 hours in the future | `TestMatchStale`, `TestMatchStaleRule`, `TestStalenessFuture`, tests/security `TestDatasetSuppressionIsResidualRisk` | **a valid but doctored dataset is believed**: it can suppress or invent findings. There is no signature on the dataset. Protect the file like code: write it from a trusted fetch, store it read-only, do not share CI caches with untrusted jobs |
+| Suppressing or inventing findings | Dataset metadata (source, fetch time, feed update time, record count) shown in the ordinary site report. Client reports give dates and required attribution; a dataset without records is refused; stale-data warning when the dataset was fetched, or the feed last updated, more than 7 days ago, or when either date is more than 24 hours in the future | `TestMatchStale`, `TestMatchStaleRule`, `TestStalenessFuture`, tests/security `TestDatasetSuppressionIsResidualRisk` | **a valid but doctored dataset is believed**: it can suppress or invent findings. There is no signature on the dataset. Protect the file like code: write it from a trusted fetch, store it read-only, do not share CI caches with untrusted jobs |
 | Hiding a finding through the accepted file | Entries name one advisory and one component: no wildcards, no rules by severity. Reason and expiry date are required, at most 12 months ahead. Accepted findings stay in every format, counted apart, worst first, and the line about `--fail-on` says how many were not counted. Expired entries have no effect. Two entries that could both apply, an unknown or repeated field, or anything else in doubt refuses the whole file | `TestAcceptedGate`, `TestAcceptedRefused`, `TestAcceptedUnusedEntries` (cmd/fleetrune), tests/security `TestHostileAcceptedFiles`, tests/integration `TestA20AcceptedFindings` | **whoever can edit the file can let a pipeline pass**: an entry with a false reason is believed. It stays visible in the report. Review changes to the file like code |
 | Injecting into output through a reason | One line of at most 500 characters; control, bidi and invisible characters are refused; Markdown, HTML, links, mentions and spreadsheet formulas are defused like dataset text | tests/security `TestHostileReasonOutput`, `FuzzParse`, `FuzzFleetDecode` | see A5 |
 | Attacking the fetcher with a hostile feed | 1 GiB download cap after decompression, whitespace between tokens bounded, strict conversion, unknown fields ignored but bounded, normalized output re-validated before writing; Ctrl-C or SIGTERM cancels the download and the write and removes the temporary file | `TestFetchContentErrors`, `FuzzConvertWordfence`, `TestConvertHostile`, `TestConvertWhitespaceBound`, `TestWriteInterrupted` (internal/feed), `TestInterruptedWriteWritesNothing` (cmd/fleetrune-advisories), tests/security `TestFetchResponseBombs` | SIGKILL or a power cut during the write can still leave a hidden `.fleetrune-advisories-*.tmp` file; the previous dataset is never damaged |
@@ -485,6 +492,11 @@ cannot prove that anyone saw the alert.
 
 The script selects counts, severities and short component names from
 bounded input. It leaves out links unless you set the report address.
+With `NOTIFY_SITES=1` it also selects up to five labels with client IDs
+from the scan list and scanner output. A narrow alphabet excludes
+mentions, quotes and control characters. Dots are broken up to avoid
+links. Copy logs never supply these names. See `TestNightlyNotifySites`,
+`TestNightlyNotifyNewSites` and `TestNotifySiteLimit`.
 Names can still identify a client or carry misleading text. A false
 header can hide an issue. Keep the report private and check it before
 acting. See `TestNotifyArguments`, `TestNotifyServices`, `TestNotifyRetry`,

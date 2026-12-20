@@ -98,7 +98,7 @@ func TestScanAllSiteOptions(t *testing.T) {
 	}
 	writeList("standard\t" + sites + "/standard\n" +
 		"custom\t" + sites + "/subdir\t--core-dir=wp --content-dir=content\n")
-	r := runCmd("scan-all", "--out="+out, "--sites-file="+list, "--dry-run")
+	r := runCmd("scan-all", "--out="+out, "--sites-file="+list, "--dry-run", "--verbose")
 	if r.code != 0 || !strings.Contains(r.stdout, "given with --core-dir") || !strings.Contains(r.stdout, "content/plugins") {
 		t.Errorf("dry run, code %d:\n%s%s", r.code, r.stdout, r.stderr)
 	}

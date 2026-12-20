@@ -160,7 +160,7 @@ func TestFindingsDistinctAdvisories(t *testing.T) {
 	list := Findings(sites(in), "")
 	for _, format := range []Format{FormatText, FormatMarkdown} {
 		s := flat(rendered(t, list, format))
-		if !strings.Contains(s, "2 entry files") || strings.Contains(s, "2 high") || !strings.Contains(s, "1 possible known vulnerability") {
+		if !strings.Contains(s, "2 plugin files") || strings.Contains(s, "2 high") || !strings.Contains(s, "1 possible known vulnerability") {
 			t.Error(s)
 		}
 	}

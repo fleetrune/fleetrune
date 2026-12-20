@@ -23,7 +23,7 @@ What a scan prints and where, and what it means when a scan is not complete.
   `--audience=client`. Review the site names and reasons before sharing.
 - A finding is one advisory on one component on one site. When two
   entry files of a plugin have identical findings, the row says
-  "2 entry files". Inventory JSON keeps both records. Advisories to check by
+  "2 plugin files". Inventory JSON keeps both records. Advisories to check by
   hand have their own list and stay out of the totals.
 - With [`--releases`](../guides/find-updates.md), Updates shows installed
   and latest versions for up to 20 entries and counts the rest. It also

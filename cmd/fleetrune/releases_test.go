@@ -322,7 +322,7 @@ func TestReleaseUncertainIdentity(t *testing.T) {
 			}
 			delete(reasons, id)
 			if id == "agency-tools/agency-tools-cli.php" {
-				reason = "second entry file of agency-tools (compared above)"
+				reason = "second plugin file of agency-tools (compared above)"
 			}
 			for _, flat := range reports {
 				if !strings.Contains(flat, id+" ("+item.Type+"): "+reason) {
@@ -492,7 +492,7 @@ func TestReleaseComparedEntry(t *testing.T) {
 	s = strings.Replace(s, "\"branches\":{", "\"branches\":{\"6.7\":\"6.7.13\",", 1)
 	for _, format := range []string{"text", "markdown"} {
 		r := runCmd("scan", sites+"/standard", "--advisories="+sample, "--releases="+writeFile(t, "data.json", s), "--format="+format)
-		has(t, format, r.stdout, "second entry file of agency-tools (compared with WordPress.org)", "4.2.1 clears the known findings", "6.7.2 clears the known findings")
+		has(t, format, r.stdout, "second plugin file of agency-tools (compared with WordPress.org)", "4.2.1 clears the known findings", "6.7.2 clears the known findings")
 		if strings.Contains(r.stdout, "compared above") {
 			t.Errorf("%s: no agency-tools update above", format)
 		}

@@ -290,7 +290,7 @@ func TestScanAllOutPermissions(t *testing.T) {
 func TestScanAllDryRun(t *testing.T) {
 	base := t.TempDir()
 	out := filepath.Join(base, "out")
-	r := runCmd("scan-all", "--dry-run", "--out="+out, "--include-composer", sites+"/standard", "no/such/site", "other/standard")
+	r := runCmd("scan-all", "--dry-run", "--verbose", "--out="+out, "--include-composer", sites+"/standard", "no/such/site", "other/standard")
 	if r.code != exitOK || r.stderr != "" {
 		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
 	}
@@ -467,5 +467,25 @@ func TestScanAllNamesEveryMissingFolder(t *testing.T) {
 		if r := runCmd("scan-all", shop, "--out="+out); r.code != exitUsage || !strings.Contains(r.stderr, want) {
 			t.Errorf("%s: %+v, want %q", out, r, want)
 		}
+	}
+}
+
+func TestScanAllDryRunTable(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	list := tempFile(t, "sites", "rose\tmissing\t--client=florist --copy-failed\nshop\t/private/hidden/custom\t--core-dir=wp --content-dir=content --wp-cli=state.json\n")
+	r := runCmd("scan-all", "--dry-run", "--sites-file="+list, "--out="+out)
+	if r.code != 0 || strings.Contains(r.stdout, "hidden") || strings.Count(r.stdout, "\n") > 8 {
+		t.Fatal(r)
+	}
+	for _, want := range []string{"Label Client ID Directory Options", "rose florist missing --copy-failed", "shop - custom --core-dir=wp --content-dir=content --wp-cli=state.json", "not scanned", "shop.json"} {
+		if !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), want) {
+			t.Errorf("no %s: %s", want, r.stdout)
+		}
+	}
+	if r := runCmd("scan-all", "--verbose", "--sites-file="+list, "--out="+out); r.code != exitUsage {
+		t.Error(r)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatal(err)
 	}
 }

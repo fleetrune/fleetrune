@@ -137,7 +137,7 @@ func TestClientMainFiles(t *testing.T) {
 func TestClientSeparateInstallations(t *testing.T) {
 	v := twinSite(oldScan, "1.0", "1.0")
 	out := string((ClientHeader{}).Report(sites(v)[0]))
-	if strings.Count(out, "| foo (single-file plugin) |") != 1 || strings.Count(out, "| foo (must-use plugin) |") != 1 {
+	if strings.Count(out, "| foo (single-file plugin) |") != 1 || strings.Count(out, "| foo (always-on plugin) |") != 1 {
 		t.Error(out)
 	}
 }
@@ -153,6 +153,41 @@ func TestClientMainFileVersions(t *testing.T) {
 	}
 	out := string((ClientHeader{}).Report(sites(v)[0]))
 	if strings.Count(out, "| tools (plugin) |") != 1 || !strings.Contains(out, "2.0.0") || !strings.Contains(out, "1.9") || !strings.Contains(out, "1 item needed an update") {
+		t.Error(out)
+	}
+}
+
+func TestClientSummary(t *testing.T) {
+	v := siteWithAll("shop", newScan)
+	v.Findings[3] = twigHigh("3.14.0", model.ComposerDevelopment)
+	v.ComposerAdvisories.Source = "osv-packagist"
+	v.Advisories.Source = "private-feed"
+	v.Advisories.Attribution = "Required credit"
+	out := string((ClientHeader{}).Reports(sites(v)))
+	top, _, _ := strings.Cut(out, "## shop")
+	for _, want := range []string{"4 open", "Data date", "Updates available are unknown"} {
+		if !strings.Contains(top, want) {
+			t.Errorf("no %s: %s", want, top)
+		}
+	}
+	for _, bad := range []string{"osv-packagist", "private-feed", "(composer", "0 fixed"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("found %s", bad)
+		}
+	}
+	if !strings.Contains(out, "development package") || !strings.Contains(out, "Required credit") {
+		t.Error(out)
+	}
+	if updates := string((ClientHeader{}).Updates(sites(v), false)); !strings.Contains(updates, "4 open") || strings.Count(updates, "Required credit") != 1 {
+		t.Error(updates)
+	}
+}
+
+func TestClientSummaryWithoutReleases(t *testing.T) {
+	v := siteWithAll("shop", newScan)
+	v.Findings = []model.Finding{}
+	out := string((ClientHeader{}).Report(sites(v)[0]))
+	if strings.Contains(out, "No open findings or updates") || !strings.Contains(out, "0 open") {
 		t.Error(out)
 	}
 }

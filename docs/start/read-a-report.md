@@ -52,7 +52,7 @@ VULNERABILITIES
   Work list
   - Update acme-premium (plugin) 3.1.0 → 3.2.0: 1 advisory, highest critical — check the plugin's
     origin first (its Update URI points elsewhere, so the name may match another plugin)
-  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 entry files
+  - Update agency-tools (plugin) 2.0.0 → 2.0.1: 1 advisory, highest high, 2 plugin files
   - Check by hand cache-control (must-use plugin) (unconfirmed, medium):
     00000000-0000-4000-8000-000000000013
   - Update WordPress core 6.7.1 → 6.7.2: 2 advisories, highest medium
@@ -60,7 +60,7 @@ VULNERABILITIES
 
   COMPONENT                              INSTALLED  CRIT  HIGH  MED  LOW  NO FIX  UPDATE TO
   acme-premium (plugin)                  3.1.0         1     0    0    0       0  3.2.0
-  agency-tools (plugin) (2 entry files)  2.0.0         0     1    0    0       0  2.0.1
+  agency-tools (plugin) (2 plugin files)  2.0.0         0     1    0    0       0  2.0.1
   WordPress core                         6.7.1         0     0    2    0       0  6.7.2
   agency-base (theme)                    4.2.0         0     0    0    1       0  4.2.1
 
@@ -71,7 +71,7 @@ VULNERABILITIES
                 Unauthenticated Remote Code Execution
                 https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000011?source=api-prod
 
-  high          agency-tools (plugin) (2 entry files) 2.0.0 · fixed in 2.0.1
+  high          agency-tools (plugin) (2 plugin files) 2.0.0 · fixed in 2.0.1
                 Missing Authorization to Unauthenticated Settings Update
                 CVE-2026-90010
                 https://www.wordfence.com/threat-intel/vulnerabilities/id/00000000-0000-4000-8000-000000000010?source=api-prod
@@ -201,7 +201,7 @@ update still covers the open findings hidden by the filter. Use
 `--by=site --work-list` for the jobs without the advisory details.
 
 In the example, `agency-tools` has two main files. Both match the same
-advisory. The headline counts it once. The row says "2 entry files".
+advisory. The headline counts it once. The row says "2 plugin files".
 Different versions or fixes still get separate rows. The JSON keeps
 both records. The `scan-all` status line and `fleet summary` count
 five findings here, just like the report.

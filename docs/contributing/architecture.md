@@ -153,7 +153,9 @@ the collection. The uploader checks the rematch mark before redaction.
 fit the JSON limit before the command writes it or its array separator.
 
 `--client` supplies a client ID for one site in format 1.3. `fleet.Clients`
-partitions saved inventories by that field. Client reports split both
+partitions saved inventories by that field. With `--sites`, the CLI matches
+the current inventories by client ID and label. It passes missing labels
+separately so they cannot count as clean scans. Client reports split both
 months before comparing site labels. Briefs leave out the client ID and
 activation states. The matcher tracks slugs with no record only when asked.
 A rematch repeats that comparison. Activation list details stay with

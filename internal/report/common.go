@@ -600,7 +600,7 @@ func (n ComponentNames) Group(f model.Finding) string {
 // Finding names a component in a row about one main file.
 func (n ComponentNames) Finding(f model.Finding) string {
 	if count := n.entries[entryVersion{deref(f.EntryID), f.InstalledVersion}]; count > 1 {
-		return n.Group(f) + " (" + FormatInt(count) + " entry files)"
+		return n.Group(f) + " (" + FormatInt(count) + " plugin files)"
 	}
 	return n.name(f.ComponentType, f.Slug, f.EntryID, f.InstalledVersion, deref(f.ComposerGroup), false)
 }

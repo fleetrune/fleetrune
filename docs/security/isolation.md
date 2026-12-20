@@ -173,7 +173,9 @@ directory. Mount the inventory for `--from-report` read-only. Mount the
 accepted file read-only for a scan. Keep the network off.
 
 For [client reports](../guides/client-report.md), leave sites unmounted
-and mount the inventories read-only. One report needs only stdout.
+and mount the inventories read-only. For `--sites`, mount that run's
+list read-only too. It can name other clients and give local paths.
+One report needs only stdout.
 For `--out-dir=/out/reports` on Linux or macOS, give the container
 one private writable directory at `/out`. Keep networking disabled.
 Mount the display name file for `--client-names` read-only. The client
@@ -486,7 +488,9 @@ report and its exit code to a separate account with network access.
 Give the sender its own URL file with mode 0600. Run
 `notify.sh SERVICE --check` as that user to check the settings offline.
 Run `notify.sh SERVICE CODE` there with that report on standard input.
-Give it no site mount, inventories or collection key. Use a private
+Give the sender no site mount, inventories or collection key.
+Leave `NOTIFY_SITES` off. Only the combined nightly job supplies
+the separate list of site names for chat. Use a private
 transfer. The report can contain names, paths and untrusted copy errors.
 A separate sender needs its own retry queue. The scan has already saved
 its comparison. Never poll `last-report.txt` for changes on quiet nights.

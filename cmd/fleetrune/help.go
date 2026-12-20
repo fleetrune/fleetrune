@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -227,7 +228,7 @@ cannot scan, 5 finding or checksum threshold hit, 6 incomplete coverage with --f
 
 const helpScanAll = `Usage: fleetrune scan-all --out=DIR [flags] SITE_DIR...
        fleetrune scan-all --out=DIR --sites-file=FILE [flags]
-       fleetrune scan-all --out=DIR --dry-run SITE_DIR...
+       fleetrune scan-all --out=DIR --dry-run [--verbose] SITE_DIR...
        fleetrune scan-all --out=DIR --missing --sites-file=FILE
 
 On Windows scan-all exits 4, also with --dry-run or --missing. It cannot
@@ -300,9 +301,11 @@ The status line names stale data even on a complete scan.
                                 The scanner is always offline.
   --no-color                    accepted for symmetry with scan; the status lines
                                 and the summary are never coloured
-  --dry-run                     print, per site, the layouts looked for, the paths
-                                that would be read and the output file name; opens
-                                no site and writes nothing, not even DIR
+  --dry-run                     one line per site with label, client ID, directory,
+                                options and what would happen. Opens no site and
+                                writes nothing, not even DIR
+  --verbose                     with --dry-run, show layout candidates and every
+                                path the scan would check
   --missing                     scan nothing, and name the sites on the list that
                                 have no result in DIR, one on each line. Also a file
                                 that cannot be read or is of another site. It does
@@ -363,7 +366,7 @@ A directory argument stands for the *.json files directly in it: sorted,
 regular files only (symlinks are not followed), hidden files skipped, no
 subdirectories. Files that fail to load are listed on stderr and skipped, and so
 are directories without such a file (exit code 1); if nothing loads, the exit
-code is 4.
+code is 4. With --sites, an empty directory can show missing sites.
 
 For find, components, findings and updates, add --active or --inactive
 to show only plugins and themes in that state. Both leave out unknowns,
@@ -462,7 +465,15 @@ Commands:
 Common flags: --format=text|markdown|csv|json  --no-color
 
 --format=md is short for --format=markdown.
-If --client matches nothing, the error lists up to ten known client IDs.
+
+For summary, coverage, findings, updates, components, find and diff:
+  --sites=FILE             use the scan-all list to name sites not scanned.
+                           Match by label and client ID in the current results
+                           (NEW for diff). Exit 1 for missing sites. For a
+                           nightly run use scan-list.txt.
+
+If --client matches nothing, check the list with scan-all --missing.
+The error lists up to ten known client IDs.
 
 For summary, coverage, findings and updates:
   --client=ID              select sites by the exact client ID in the inventory.
@@ -476,8 +487,9 @@ For a client (updates and diff only):
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
-                           findings, items to check by hand and updates. Give two
-                           files or two directories. Leave out --by.
+                           findings and updates. Start with counts and a data
+                           date. Count items to check by hand separately.
+                           Give two files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
   --client=ID              select by client ID. With diff, select both months.
@@ -788,9 +800,11 @@ An acceptance that has run out since the scan counts as expired.
 Flags:
   --format=text|markdown   text for people (default), markdown for tickets and
                            maintenance reports. --format=md also gives Markdown.
-  --audience=client        Markdown with open and accepted findings, items to
-                           check by hand, available updates and dates. For
-                           changes too, use fleet diff OLD NEW --audience=client
+  --audience=client        Markdown with a summary, open and accepted findings,
+                           a count of items to check by hand, updates and dates.
+                           For changes use fleet diff OLD NEW --audience=client
+  --sites=FILE             with --audience=client, include sites on the scan-all
+                           list without a current inventory as not scanned
   --client=ID              with --audience=client, select this exact client ID
   --out-dir=DIR            with --audience=client, save one Markdown file per
                            client ID. Linux and macOS only. Give a new or
@@ -827,8 +841,9 @@ the scan itself can then name a better one.
 FleetRune 0.2.0 and earlier missed vulnerabilities of a WordPress version with two
 numbers, such as 6.9. The report of such a file says so: scan the site again.
 
-Exit code 0 when the report was printed, also when it has findings; 4 when the
-file cannot be used. For several sites: fleetrune fleet summary DIR.
+Exit code 0 when printed or saved, 1 for missing sites with --sites,
+2 for invalid usage and 4 for an input or output failure.
+For several sites: fleetrune fleet summary DIR.
 
 Examples:
   fleetrune report "$HOME/fleetrune/inventories/2026-12-15/acme.json"
@@ -1202,7 +1217,8 @@ fleetrune rematch
 
 fleetrune fleet ...
   0  All inputs loaded.
-  1  Some files or directories skipped (listed on stderr). With fleet findings
+  1  Some files or directories skipped, or sites missing with --sites.
+     With fleet findings
      --fail-on also: a site has no advisory result, its scan was partial, its
      Composer packages were listed but not checked, or, for exploited, it was
      scanned without --exploited. With fleet diff --fail-on also: any of these
@@ -1211,9 +1227,9 @@ fleetrune fleet ...
      plugin or theme that composer.lock names and the scan did not find.
      Also 1 when a rescan with different advisory data loses findings for
      unchanged versions. This applies to --fail-on for findings only.
-  2  Invalid usage, no subcommand or an invalid --client-names file.
+  2  Invalid usage, no subcommand or an invalid --sites or --client-names file.
   3  fleet updates --since found stale release data. Exit 5 wins over 3.
-  4  No inventory could be loaded, none matched --client or --since failed.
+  4  No usable input, unknown client ID or --since failed.
      Also 4 if --out-dir found no client ID or a report could not be saved.
      For a client report, an input failed or the comparison was ambiguous.
   5  --fail-on hit (wins over 1): with fleet findings by an open finding, with
@@ -1243,9 +1259,10 @@ fleetrune accept
   4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE or DIR
-  0  The reports were printed or saved, whatever they say.
+  0  The reports were printed or saved.
+  1  With --sites, a site had no current scan.
   2  Invalid usage, including mixed client IDs without --client or --out-dir,
-     or an invalid --client-names file.
+     or an invalid --sites or --client-names file.
   4  Missing or invalid inventory, no matching client ID or output failure.
 
 fleetrune validate FILE
@@ -1743,12 +1760,78 @@ func planText(width int, p scanner.PlanInfo) string {
 	return strings.ReplaceAll(b.String(), tf.NBSP, " ")
 }
 
+func planDestination(out string, exists bool) string {
+	state := "exists"
+	if !exists {
+		state = "would be created with mode 0700"
+	}
+	return "Output directory: " + displayPath(out) + " (" + state + ")"
+}
+
+// Keep one line per site even at a narrow terminal. Tabs avoid padding
+// every row to the length of the longest directory or option.
+func (req scanAllRequest) planTable(exists bool, names []siteName) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Dry run for: fleetrune scan-all (%s)\n%s\n", plural(len(names), "site", "sites"), planDestination(req.out, exists))
+	var common []string
+	if req.composer {
+		opt := "--include-composer"
+		if req.opts.ComposerIfPresent {
+			opt += "=if-present"
+		}
+		common = append(common, opt)
+	}
+	if req.opts.NoComposerDev {
+		common = append(common, "--no-composer-dev")
+	}
+	add := func(opts []string, name, path string) []string {
+		if path != "" {
+			opts = append(opts, "--"+name+"="+displayPath(path))
+		}
+		return opts
+	}
+	for _, path := range req.opts.AdvisoryPaths {
+		common = add(common, "advisories", path)
+	}
+	common = add(common, "accepted", req.opts.AcceptedPath)
+	common = add(common, "exploited", req.opts.ExploitedPath)
+	common = add(common, "releases", req.opts.ReleasesPath)
+	if req.pluginCoverage {
+		common = append(common, "--plugin-coverage")
+	}
+	if req.failOn != (threshold{}) {
+		common = append(common, "--fail-on="+req.failOn.String())
+	}
+	if len(common) > 0 {
+		fmt.Fprintln(&b, "All sites:", strings.Join(common, " "))
+	}
+	b.WriteString("Label\tClient ID\tDirectory\tOptions\tAction\n")
+	for i, s := range req.sites {
+		var options []string
+		options = add(options, "core-dir", s.coreDir)
+		options = add(options, "content-dir", s.contentDir)
+		options = add(options, "core-checksums", s.checksumsPath)
+		options = add(options, "wp-cli", s.wpCLIPath)
+		if s.pluginCoverage {
+			options = append(options, "--plugin-coverage")
+		}
+		action := "scan and write " + names[i].file
+		if s.copyFailed {
+			options = append(options, "--copy-failed")
+			action = "not scanned (copy failed)"
+		}
+		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\n", report.Sanitize(names[i].label), cmp.Or(s.client, "-"), displayPath(s.dir), cmp.Or(strings.Join(options, " "), "-"), action)
+	}
+	return b.String()
+}
+
 // planJob is one site of a scan-all --dry-run.
 type planJob struct {
-	label, file string
-	plan        scanner.PlanInfo
-	given       bool // --core-dir or --content-dir in --sites-file
-	copyFailed  bool
+	label, file, client string
+	plan                scanner.PlanInfo
+	given               bool // --core-dir or --content-dir in --sites-file
+	copyFailed          bool
+	pluginCoverage      bool
 }
 
 // planAllText is the output of scan-all --dry-run: the plan of every site,
@@ -1757,18 +1840,20 @@ func planAllText(width int, out string, outExists bool, jobs []planJob) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Dry run for: fleetrune scan-all (%s)\n", plural(len(jobs), "site", "sites"))
 	planPara(&b, width, "Nothing was opened, read or written. This explains what a run would do; it is not a guarantee that WordPress will be found in each directory.", "", "")
-	state := "exists"
-	if !outExists {
-		state = "would be created with mode 0700"
-	}
-	planPara(&b, width, "Output directory: "+displayPath(out)+" ("+state+")", "", "  ")
+	planPara(&b, width, planDestination(out, outExists), "", "  ")
 	for i, j := range jobs {
 		b.WriteString("\n")
 		planPara(&b, width, fmt.Sprintf("Site %d of %d: %s -> %s", i+1, len(jobs), siteSubject(j.label, ""), j.file), "", "  ")
+		if j.client != "" {
+			planPara(&b, width, "Client ID: "+j.client, "", "  ")
+		}
 		planPara(&b, width, "Directory: "+displayPath(j.plan.Root), "", "  ")
 		if j.copyFailed {
 			planPara(&b, width, "Not scanned: --copy-failed says that the copy of this site failed. The directory is not opened, and the exit code is 4.", "", "  ")
 			continue
+		}
+		if j.pluginCoverage {
+			planPara(&b, width, "--plugin-coverage: save plugins and themes with no advisory record.", "", "  ")
 		}
 		// A layout that is not found is one failed site, not the end of the run.
 		switch {

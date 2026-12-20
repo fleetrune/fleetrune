@@ -54,6 +54,13 @@ func TestSavedPluginCoverage(t *testing.T) {
 		if got := runCmd("report", file); got.code != 0 || !strings.Contains(got.stdout, "bar") || !strings.Contains(got.stdout, "advisory record") {
 			t.Error(got)
 		}
+		checkClient(t, runCmd("report", file, "--audience=client"), "The vulnerability list had no records for 1 plugin and 1 theme.")
+		if release {
+			got := runCmd("fleet", "coverage", file, "--format=md")
+			if got.code != 0 || !strings.Contains(got.stdout, "not on WordPress.org") {
+				t.Error(got)
+			}
+		}
 		for _, change := range [][2]string{{`"1.4"`, `"1.3"`}, {`"bar"`, `"missing"`}, {`"bar"`, `"bar","bar"`}, {`"bar"`, `"foo"`}} {
 			before, after, _ := strings.Cut(r.stdout, `"plugin_coverage":`)
 			bad := before + `"plugin_coverage":` + strings.Replace(after, change[0], change[1], 1)
@@ -72,6 +79,13 @@ func TestFleetCoverage(t *testing.T) {
 	s := newGapSite(t)
 	wp, _ := gapData(t)
 	list := tempFile(t, "sites", "shop\t"+s.dir+"\t--client=north --plugin-coverage\nblog\t"+s.dir+"\t--client=south\n")
+	for _, extra := range [][]string{nil, {"--verbose"}} {
+		args := []string{"scan-all", wp, "--dry-run", "--out=" + t.TempDir(), "--sites-file=" + list}
+		r := runCmd(append(args, extra...)...)
+		if r.code != 0 || strings.Count(r.stdout, "--plugin-coverage") != 1 {
+			t.Error(r)
+		}
+	}
 	for _, global := range []bool{false, true} {
 		dir := t.TempDir()
 		args := []string{"scan-all", wp, "--out=" + dir, "--sites-file=" + list}
@@ -127,6 +141,13 @@ func TestSavedActivationList(t *testing.T) {
 			}
 		}
 	}
+	for _, cmd := range [][]string{{"report", file}, {"fleet", "updates", file}, {"fleet", "diff", file, file}} {
+		got := runCmd(append(cmd, "--audience=client")...)
+		checkClient(t, got, "2026-12-07", "8 days old", "2 names did not match", "out of date")
+		if strings.Contains(got.stdout, ".php") || strings.Contains(got.stdout, "private-list") {
+			t.Error(got)
+		}
+	}
 	if got := runCmd(append(args, "--max-wp-cli-age=8d")...); got.code != 0 || !strings.Contains(got.stdout, `"stale": false`) {
 		t.Error(got)
 	}
@@ -140,6 +161,11 @@ func TestRematchAndBrief14(t *testing.T) {
 	s := newGapSite(t)
 	wp, _ := gapData(t)
 	file := s.scan(filepath.Join(t.TempDir(), "shop.json"), wp, "--plugin-coverage", "--wp-cli="+tempFile(t, "private.json", "gone\n"))
+	client := runCmd("report", file, "--audience=client")
+	checkClient(t, client, "The vulnerability list had no records for")
+	if strings.Contains(client.stdout, "bar") || strings.Contains(client.stdout, "--plugin-coverage") {
+		t.Error(client)
+	}
 	data, err := os.ReadFile(strings.TrimPrefix(wp, "--advisories="))
 	s.must(err)
 	changed := tempFile(t, "new.json", strings.Replace(string(data), `"foo"`, `"bar"`, 1))

@@ -49,6 +49,7 @@ type scanAllRequest struct {
 	opts           scanner.Options // shared options; site options are set for each job
 	composer       bool
 	dryRun         bool
+	verbose        bool
 	missing        bool
 	pluginCoverage bool
 }
@@ -74,6 +75,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	composerFlag(fs, &composer, &optional)
 	noDev := fs.Bool("no-composer-dev", false, "")
 	dryRun := fs.Bool("dry-run", false, "")
+	fs.BoolVar(&req.verbose, "verbose", false, "")
 	missing := fs.Bool("missing", false, "")
 	fs.Bool("offline", false, "")
 	fs.Bool("no-color", false, "") // accepted for symmetry with scan; scan-all output is never coloured
@@ -103,6 +105,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	if advisories.blank() {
 		return req, false, errors.New("--advisories needs a value (--advisories=FILE)")
+	}
+	if req.verbose && !*dryRun {
+		return req, false, errors.New("--verbose needs --dry-run")
 	}
 	if *missing {
 		for name := range set {
@@ -597,6 +602,9 @@ func cmdScanAll(args []string, e env) int {
 	}
 
 	if req.dryRun {
+		if !req.verbose {
+			return e.write([]byte(req.planTable(outExists, names)))
+		}
 		plans := make([]planJob, len(jobs))
 		for i, j := range jobs {
 			opts := req.opts
@@ -604,7 +612,7 @@ func cmdScanAll(args []string, e env) int {
 			opts.Root, opts.Label, opts.CoreDir, opts.ContentDir = j.dir, j.label, j.coreDir, j.contentDir
 			opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 			opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
-			plans[i] = planJob{label: j.label, file: j.file, plan: scanner.Plan(opts), given: j.coreDir != "" || j.contentDir != "", copyFailed: j.copyFailed}
+			plans[i] = planJob{label: j.label, client: j.client, file: j.file, plan: scanner.Plan(opts), given: j.coreDir != "" || j.contentDir != "", copyFailed: j.copyFailed, pluginCoverage: req.pluginCoverage || j.pluginCoverage}
 		}
 		return e.write([]byte(planAllText(termWidth(e.getenv), req.out, outExists, plans)))
 	}

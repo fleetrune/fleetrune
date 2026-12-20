@@ -369,7 +369,7 @@ A directory argument means the `*.json` files directly in it.
 $ fleetrune fleet summary "$HOME/fleetrune-tutorial/inventories"
 FLEET SUMMARY
   3 sites: 1 critical and 1 high findings on 1 site. 7 possible known vulnerabilities in all on 3
-  sites, 0 without a fix. 1 repeat from another plugin entry file is excluded. Partial scans: 1. Sites not checked for vulnerabilities: 0.
+  sites, 0 without a fix. 1 repeat from another plugin file is excluded. Partial scans: 1. Sites not checked for vulnerabilities: 0.
   Coverage: 2 of 3 scans complete, 23 of 25 versions known, vulnerability data used on 3
     sites, stale on 0, 1 site with gaps.
 

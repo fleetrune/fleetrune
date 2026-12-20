@@ -93,7 +93,9 @@ by client to a mail. The default is `0`.
 BY_CLIENT=1 examples/nightly.sh "$HOME/fleetrune"
 ```
 
-The sections include all levels and only this run's scans. Sites without
+The sections include all levels. The script passes `--sites` with
+this run's `scan-list.txt`. A site without a fresh inventory appears
+as “not scanned”, even if every copy failed. Sites without
 a client ID appear under “No client ID”. The table key and each source's full
 attribution appear once at the end. The alert level, the comparison with the
 last run and quiet nights stay the same. Keep this mail within your team.
@@ -460,6 +462,23 @@ with them. The alert has no links by default. Set
 `FLEETRUNE_NOTIFY_BASE_URL=https://example.com/reports` to include that
 exact link. Give a page with access controls and no credentials or query
 string. The script publishes no report.
+
+Site labels and client IDs are private by default. They can identify
+a customer to the service and everyone with access to the channel
+history. To include them, set `NOTIFY_SITES=1` for `nightly.sh`.
+
+<!-- docs-check: skip (posts to your private receiver) -->
+```sh
+NOTIFY_SITES=1 examples/nightly.sh --notify=webhook "$HOME/fleetrune"
+```
+
+The alert can name up to five sites across failed copies, stale data
+and new findings. For example, `copy failed: rose (florist)` names the
+site and its client. Use short labels with ASCII letters, digits,
+underscores, hyphens, dots or spaces. Start with a letter, digit or
+underscore. Dots appear as `[.]` to avoid links. Other labels are left
+out. Long names can leave room for fewer rows. Read the full report
+before acting. This option is independent of `BY_CLIENT`.
 
 The webhook URL can be up to 8,192 bytes. The report link can be up to
 512 bytes. Use an ASCII host name and percent-encode spaces. Component

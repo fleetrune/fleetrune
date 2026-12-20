@@ -87,9 +87,9 @@ func (l CoverageList) overview() string {
 func (r CoverageRow) directoryText() string {
 	switch r.Directory {
 	case model.ReleaseNotListed:
-		return "not listed"
+		return "not on WordPress.org"
 	case "not_checked":
-		return "not checked"
+		return "could not be checked"
 	default:
 		return "absence not confirmed"
 	}

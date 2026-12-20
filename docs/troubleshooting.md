@@ -492,6 +492,7 @@ These checks apply to `report`, `fleet updates` and `fleet diff`.
 | `mixed client IDs: use --client=ID or --out-dir=DIR` | 2 | Select one ID or save separate files. Untagged sites form a separate group |
 | `the two inventories have different client IDs` | 4 | For a monthly report from two files check that both belong to the same site and have the same ID. For two directories the command groups by ID before pairing labels |
 | `the client report needs a unique label for each site` / `the client report needs matching site labels` / `the client report needs the earlier scan first` | 4 | Give the older scan first. Use the same label for the site both times, once per directory |
+| `--sites needs --audience=client with report` / `--sites needs at least one site` | 2 | For `report` add `--audience=client`. Give the [scan list](reference/cli/fleet.md#sites-without-a-scan) for that run with at least one site |
 | `--client needs --audience=client` / `--client-name and --agency-name need --audience=client` | 2 | For a client report add `--audience=client`. Use one line of up to 100 printable characters for each display name or credit |
 | `--audience must be client` / `--audience=client needs Markdown output` | 2 | Give `--audience=client` and leave out `--format`. Leave out filters for [client Markdown](reference/cli/fleet.md#client-markdown) except `--client` |
 | `--client-names needs --out-dir` / `leave out --client and --client-name with --out-dir` | 2 | Use `--client-name` for one display name. For separate files give `--client-names=FILE` |
@@ -500,6 +501,10 @@ These checks apply to `report`, `fleet updates` and `fleet diff`.
 | `--out-dir: ...` / `the client report exceeds the output limit` | 4 | Use a new or empty private directory outside sites, without symbolic links. Check for files already written. For a report over 8 MiB split the sites into smaller groups. On Windows print one report at a time |
 
 See [one directory for all clients](guides/client-report.md#one-directory-for-all-clients).
+
+For the items to check by hand, run `fleetrune report FILE`
+without `--audience=client` to see the advisories. A missing comparison
+or release list leaves the corresponding counts unknown.
 
 ## fleetrune rematch
 
@@ -675,6 +680,10 @@ there. Use [the separate collection service](guides/collect.md#with-systemd) or 
 
 ### The chat alert is missing
 
+For site names, set [`NOTIFY_SITES=1`](guides/schedule.md#without-mail)
+on the nightly job. Only the first five names that fit are sent.
+`BY_CLIENT=1` affects the mail only. Check `last-report.txt` for the rest.
+
 Check stderr first. With `--notify`, bad settings give 2 before copying
 or scanning. `last-report.txt` can still be from an earlier run.
 Run `notify.sh SERVICE --check` as the job user. Set exactly one of
@@ -709,10 +718,19 @@ The whole output of the last run is in `last-run.log`, next to `last-report.txt`
 
 ## fleetrune fleet
 
+For the full list of paths in a scan plan, add `--verbose` to
+`scan-all --dry-run`. The short table has one row per site.
+
+**No client report.** For `no inventory matches --client`, use
+`fleetrune fleet summary DIR --by=client --sites=FILE` with the list
+from that run. Use `scan-list.txt` for a nightly job. For “not scanned”,
+run `fleetrune scan-all --missing --sites-file=FILE --out=DIR`.
+Check the copy and scan errors in the log.
+
 For `--client` and `--audience=client` see [client reports](#client-reports).
 For a monthly report give `fleet diff` the older directory first. Check
 that each site label occurs only once per directory. Leave out
-`--min-severity`, `--new-only` and `--fail-on`. Keep each display name
+`--min-severity`, `--new-only`, `--since` and `--fail-on`. Keep each display name
 and agency credit on one line of at most 100 characters.
 
 **Different numbers of findings.** A plugin can have several entry files. Inventory JSON keeps a record for

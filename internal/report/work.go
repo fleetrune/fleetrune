@@ -74,7 +74,7 @@ func (w workItem) line() string {
 		}
 	}
 	if w.entries > 1 && w.advice.typ == model.ComponentPlugin {
-		detail += ", " + FormatInt(w.entries) + " entry files"
+		detail += ", " + FormatInt(w.entries) + " plugin files"
 	}
 	s := name + ": " + detail
 	if w.exploited {

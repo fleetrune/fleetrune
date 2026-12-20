@@ -52,7 +52,7 @@ func TestCountsHaveSeparators(t *testing.T) {
 		text, md []string
 	}{
 		"summary": {summary,
-			[]string{"1,234 sites: 1,001 critical and 1,002 high findings on 1,241 sites. 4,010 possible known vulnerabilities in all on 1,237 sites, 1,240 without a fix. 1,242 repeats from other plugin entry files are excluded", "Partial scans: 1,235. Sites not checked for vulnerabilities: 1,236.",
+			[]string{"1,234 sites: 1,001 critical and 1,002 high findings on 1,241 sites. 4,010 possible known vulnerabilities in all on 1,237 sites, 1,240 without a fix. 1,242 repeats from other plugin files are excluded", "Partial scans: 1,235. Sites not checked for vulnerabilities: 1,236.",
 				"1,006 1,007 1,001 1,002 1,003 1,004 partial", "TOTAL 1,238 1,239 1,001 1,002 1,003 1,004",
 				"plugin s-0-0 1,234 high 1,242 at least 2.0", "1,219 more;", "6.7.1 1,241"},
 			[]string{"**Sites:** 1,234", "**With possible known vulnerabilities:** 1,237", "**Partial scans:** 1,235", "**Not checked for vulnerabilities:** 1,236",

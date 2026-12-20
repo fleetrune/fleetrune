@@ -30,6 +30,22 @@ The two scans of `standard` exit 1 because one plugin has no version.
 `--client` matches the stored client ID exactly. `--client-name` sets
 the display name in the heading only.
 
+When a scan fails, include the [list used for the run](scan-many-sites.md#if-a-site-has-no-inventory).
+For example, add a site for a client with no inventory.
+
+```sh
+printf 'rose\tmissing\t--client=florist --copy-failed\n' > "$work/sites.txt"
+```
+
+<!-- docs-check: exit 1 (the site was not scanned) -->
+```sh
+fleetrune report "$work/scans" --sites="$work/sites.txt" --audience=client --client=florist
+```
+
+The report says “rose: not scanned”. The hint for checking the list
+goes to stderr. With `--out-dir` this client gets a file too. For a
+monthly comparison give the later list.
+
 To save one file per client ID on Linux or macOS, use `--out-dir`
 in place of `--client` and `--client-name`.
 
@@ -121,9 +137,22 @@ today, use the saved inventory alone.
 fleetrune report testdata/inventories/gallery-after.json --audience=client
 ```
 
-Both reports list items to check by hand separately from open findings.
-When a version could not be compared, check the installed version against
-the advisory. An old list carries a warning. If you checked a saved scan
+Read the summary first. It gives the status, counts and oldest date
+of the current data. A monthly comparison counts confirmed fixes and
+upgrades. A single scan cannot show either. Open findings exclude
+accepted findings and informational notices. Without a release list the
+number of available updates is unknown.
+
+With [saved coverage](premium-and-custom-plugins.md), the report counts
+plugins and themes with no record in the vulnerability list. It leaves
+out their names. A saved activation list gives its date, age at the scan
+and the number of names that did not match.
+
+Items to check by hand get a count. Only the team with
+access to the site can compare the installed version with those
+advisories. Use the ordinary report for the IDs and version ranges.
+Client reports keep the required attribution and links for findings.
+An old list carries a warning. If you checked a saved scan
 again with new data, the report gives both dates. That comparison alone
 cannot show a fix on the site.
 

@@ -49,7 +49,7 @@ func cmdReport(args []string, e env) int {
 	}
 	path := pos[0]
 	if client.enabled() {
-		sites, code := clientInputs(e, pos)
+		sites, code := clientInputs(e, pos, client.expected != nil)
 		if code != exitOK {
 			return code
 		}
