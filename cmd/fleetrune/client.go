@@ -188,7 +188,7 @@ func (c clientFlags) write(e env, before, after []fleet.Site, render clientRende
 			return fail(e, exitFatal, "no inventory has a client ID")
 		}
 		if c.namesFile != "" {
-			data, _, err := optionfile.ReadNoFollow(c.namesFile, nil, policy.MaxClientNamesBytes)
+			data, _, _, err := optionfile.ReadNoFollow(c.namesFile, nil, policy.MaxClientNamesBytes)
 			if err != nil {
 				return fail(e, exitUsage, "--client-names: "+err.Error(), "Use a regular file up to 1 MiB.")
 			}

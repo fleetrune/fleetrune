@@ -220,6 +220,6 @@ func TestUnconfirmedWork(t *testing.T) {
 		t.Error(r.stdout)
 	}
 	if r := runCmd("fleet", "findings", saved, "--by=site", "--format=json"); strings.Contains(r.stdout, "Check by hand") {
-		t.Error("manual checks in JSON work list")
+		t.Error("items to check by hand in JSON work list")
 	}
 }

@@ -94,7 +94,7 @@ var commands = []string{"scan", "scan-all", "rematch", "accept", "report", "flee
 // the text, never at the file system.
 func commandHint(arg string) string {
 	switch strings.ToLower(arg) {
-	case "summary", "find", "components", "findings", "diff", "brief", "check-answer":
+	case "summary", "find", "components", "coverage", "findings", "diff", "brief", "check-answer":
 		return "Did you mean: fleetrune fleet " + strings.ToLower(arg)
 	case "fetch", "convert", "inspect":
 		return "That is a command of the separate program: fleetrune-advisories " + strings.ToLower(arg)

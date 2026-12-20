@@ -190,7 +190,9 @@ The sections below add the exact conditions.
 
 An unreadable, invalid or oversized [WP-CLI list](cli/scan.md#wp-cli-lists)
 gives 2 before scanning. This also stops `scan-all` before the first site.
-Truncated JSON gives 2. A name with no match gives a warning only.
+Truncated JSON and an invalid `--max-wp-cli-age` give 2. An old list
+or a name with no match gives a warning only. Missing advisory records
+in [`fleet coverage`](cli/fleet.md#coverage) leave the exit code unchanged.
 An unknown state does not make the scan partial. Activation never changes
 severity, coverage or `--fail-on`.
 

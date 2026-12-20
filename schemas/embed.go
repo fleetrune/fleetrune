@@ -9,6 +9,11 @@ import _ "embed"
 //go:embed inventory-v1.json
 var Inventory []byte
 
+// InventoryV13 is the schema published with FleetRune 0.5.0.
+//
+//go:embed inventory-v1.3.json
+var InventoryV13 []byte
+
 // InventoryV12 is the schema published with FleetRune 0.4.0.
 //
 //go:embed inventory-v1.2.json

@@ -192,6 +192,10 @@ version 1.1.
 - [Command help](../reference/cli/_index.md) and [troubleshooting](../troubleshooting.md)
   cover more options and errors. The [security guide](../security/data-collection.md#example-scripts)
   lists what each example script reads, writes and sends.
+- [Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps
+  plugin and theme slugs without advisory records. List them with
+  `fleet coverage`, also by client. Save the date and warnings of a
+  WP-CLI list and flag old lists. Both additions stay out of uploads.
 
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted

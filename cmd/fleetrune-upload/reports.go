@@ -220,8 +220,11 @@ func whyExtended(inv *model.Inventory, more int) string {
 	if inv.Rematched {
 		return "it records a new comparison of a saved inventory"
 	}
+	if inv.SchemaVersion == model.SchemaVersionCoverage {
+		return "Cloud reads through 1.2. The client ID, activation states, WP-CLI list details and plugin coverage are not sent"
+	}
 	if inv.SchemaVersion == model.SchemaVersionSite {
-		return "Cloud reads through 1.2. The local client field and activation states are not sent"
+		return "Cloud reads through 1.2. The client ID and activation states are not sent"
 	}
 	var with []string
 	if inv.AcceptedFile {

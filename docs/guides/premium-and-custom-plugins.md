@@ -34,7 +34,7 @@ edition you bought or ask a publisher about your licence.
 
 ## Look for missing records
 
-Add `--plugin-coverage` to a text or Markdown scan. Try
+Add `--plugin-coverage` to a scan with WordPress advisory data. Try
 the sample first. Its dates are fixed. Use the long age limit only here.
 
 <!-- docs-check: exit 1 (one sample version is unknown) -->
@@ -49,7 +49,7 @@ $ fleetrune scan testdata/sites/standard --plugin-coverage --advisories=testdata
 [...]
 ```
 
-The counts are for this site's listed plugins and themes in this WordPress dataset. With `--releases`, components listed on WordPress.org are left out, so the list points at premium and custom software.
+The counts are for this site's listed plugins and themes in this WordPress dataset. With `--releases`, a second list shows which of these slugs are missing from the WordPress.org snapshot too.
 It counts each installed slug once and names up to ten. A record for
 another version counts as a record. So does an informational notice.
 Zero cannot tell you whether the publisher disclosed every issue.
@@ -63,10 +63,23 @@ unchanged.
 | No finding | No affected version matched. Check the edition and the age and scope of the data |
 | `not_listed` with `--releases` | The slug was missing from the public release directory snapshot. This says nothing about advisory records |
 
-A saved inventory has findings and undecided comparisons. It does not
-list every advisory slug. `report`, fleet views and JSON have no mark
-for a slug missing from all sources. The count above needs the dataset
-at scan time. A Composer advisory checks a package name and version from
+[Inventory 1.4](../reference/inventory-schema.md#what-14-adds) keeps the
+full lists. `report` shows the counts again. For a fleet, give
+`--plugin-coverage` to `scan-all` or put it after the directory and a
+tab on selected lines of `--sites-file`.
+
+```sh
+out=$(mktemp -d)
+fleetrune scan-all --out="$out" testdata/sites/bedrock --plugin-coverage \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
+fleetrune fleet coverage "$out" --by=client
+fleetrune fleet coverage "$out" --format=csv
+```
+
+Use `--client=north` for sites tagged `north`. A site without saved
+coverage is listed separately. Its findings alone cannot tell you which
+slugs had no record. A rematch checks saved coverage against the new
+dataset. A Composer advisory checks a package name and version from
 the lockfile separately. An exploited list only marks existing findings.
 
 ## Keep a local advisory file

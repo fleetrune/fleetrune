@@ -46,6 +46,8 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	// Keep the collection intact. No finding, mark or dataset from an
 	// earlier comparison is evidence about the new data.
 	inv := *stored
+	// Only a new comparison can establish that a slug has no record.
+	opts.PluginCoverage = stored.PluginCoverage != nil
 	inv.Checks = slices.Clone(stored.Checks)
 	inv.Findings, inv.Advisories, inv.ComposerAdvisories = nil, nil, nil
 	inv.AcceptedFile, inv.KnownExploited = false, nil
@@ -56,13 +58,24 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	if err != nil {
 		return nil, err
 	}
+	// A failed match has no coverage to save. Keep any activation states
+	// from the collection. finish also accounts for the client.
+	if inv.SchemaVersion == model.SchemaVersionCoverage && inv.PluginCoverage == nil && inv.WPCLI == nil {
+		inv.SchemaVersion = model.SchemaVersionAdvice
+		for item := range inv.Installations() {
+			if item.Active != nil {
+				inv.Extend13()
+				break
+			}
+		}
+	}
 	for i, c := range inv.Checks {
 		if c.ID == model.CheckAdvisories {
 			inv.Checks[i] = check
 		}
 	}
 	// WordPress data alone can leave a finding in 1.0 form even when
-	// the input was 1.2 or 1.3. Fill the extended lists on those findings too.
+	// the input was 1.2 or later. Fill the extended lists on those findings too.
 	if inv.Advised() {
 		inv.Extend()
 	} else {

@@ -9,7 +9,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
-// Wording about the accepted vulnerabilities file (scan --accepted).
+// Wording about the accepted file (scan --accepted).
 const (
 	textAllAccepted = "The accepted findings are listed below; their code is still installed. This is not proof the site is secure."
 	textAccepted    = "Reviewed and accepted in the file given with --accepted. These findings are not counted above and never trigger --fail-on, but the affected code is still installed."
@@ -87,7 +87,7 @@ func expiredText(n int) string {
 }
 
 // AdvisoryIDNote returns the advisory ID when neither the label nor the link
-// of f shows it, else "". The accepted vulnerabilities file needs the ID, so
+// of f shows it, else "". The accepted file needs the ID, so
 // every report has to show it somewhere.
 func AdvisoryIDNote(f model.Finding) string {
 	if f.CVE == nil || strings.Contains(f.Reference, f.AdvisoryID) {

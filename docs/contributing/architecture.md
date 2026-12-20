@@ -69,11 +69,11 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/accepted` | The accepted file (`--accepted`): `Load` checks its place, size and every rule and refuses it as a whole; `Apply` marks the findings of one inventory and changes nothing else; `Warnings` names entries nothing matched. One `File` serves all sites of a `scan-all` run. `Edit.Apply` checks the existing list and its replacement with `Parse`. |
 | `internal/report` | `Render` (text, JSON, Markdown), `Decode` (strict, bounded), `Validate` (schema rules plus cross-field rules), `Sanitize` (`textfmt`), `--explain` texts. |
 | `internal/scanner` | Orchestration: validate options, check the dataset is outside the root, `fsread.Open`, `wordpress.Scan`, optional `composer.Scan`, optional `advisory.Match`, status, marks for accepted findings, final `Validate`. Also `Plan` for `--dry-run` (opens nothing). Maps errors to kinds the CLI turns into exit codes. |
-| `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `updates`, `findings`, `components`, `find` and `diff` views in text, Markdown, CSV and JSON. Client Markdown uses the same inventories and comparison rules. The brief leaves out reasons, so it cannot supply a monthly report. |
+| `internal/fleet` | Loads inventory JSON files (never sites), and builds the `summary`, `updates`, `findings`, `components`, `coverage`, `find` and `diff` views in text, Markdown, CSV and JSON. Client Markdown uses the same inventories and comparison rules. The brief leaves out reasons, so it cannot supply a monthly report. |
 | `internal/brief` | The brief for an AI assistant (`fleet brief`) and the check of the answer (`fleet check-answer`). `build.go` copies an allowlist of inventory fields, each through a function in `safe.go`; `answer.go` has the rules; `render.go` the Markdown and the work list. Reads no files. |
 | `internal/releases` | Streams and validates the local release file once before scanning, then compares installed versions with public releases. Uses `advisory.CompareReleases`. |
 | `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
-| `internal/wpcli` | Reads a saved list outside every site. Matches exact names to installed plugins and themes. A known state needs inventory 1.3. |
+| `internal/wpcli` | Reads a saved list outside every site. Matches exact names to installed plugins and themes. A known state needs inventory 1.3. The list metadata needs 1.4. |
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
 | `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`, `releases.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
 | `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
@@ -81,7 +81,7 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` or `rematch --out-dir` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). `OpenReports` checks a new or empty directory for client Markdown. `EditJSON` locks an existing directory for `accept` and uses the same atomic writer. Writes are relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
 | `internal/buildinfo` | The version string shared by all three programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.5.0-dev`). |
-| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `inventory-v1.1.json` is the schema from 0.3.1. `inventory-v1.2.json` is the schema from 0.4.0. `brief-v1.json` stays at 1.0. |
+| `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `inventory-v1.1.json` is the schema from 0.3.1. `inventory-v1.2.json` is the schema from 0.4.0. `inventory-v1.3.json` is the schema from 0.5.0. `brief-v1.json` stays at 1.0. |
 | `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
 
 ## Data flow of a scan
@@ -155,7 +155,10 @@ fit the JSON limit before the command writes it or its array separator.
 `--client` supplies a client ID for one site in format 1.3. `fleet.Clients`
 partitions saved inventories by that field. Client reports split both
 months before comparing site labels. Briefs leave out the client ID and
-activation states. The uploader removes the ID and restores `active: null`
+activation states. The matcher tracks slugs with no record only when asked.
+A rematch repeats that comparison. Activation list details stay with
+the collection. Neither object from 1.4 goes to a brief or an upload.
+The uploader removes the client ID and restores `active: null`
 for Cloud. The six checks and update advice still need 1.2.
 
 ## Rules and how they are enforced

@@ -54,7 +54,7 @@ func Render(w io.Writer, v any, f Format, opts report.Options) error {
 	switch f {
 	case FormatJSON:
 		switch v.(type) {
-		case ClientViews, ReleaseList, FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
+		case ClientViews, CoverageList, ReleaseList, FleetSummary, FindResult, ComponentMatrix, FindingList, DiffResult, FleetDiff:
 		default:
 			return fmt.Errorf("unsupported view")
 		}
@@ -349,6 +349,19 @@ func (o *textOut) para(s, first, rest string, st tf.Style) {
 func renderText(v any, opts report.Options) ([]byte, error) {
 	o := &textOut{width: opts.EffectiveWidth(), color: opts.Color}
 	switch x := v.(type) {
+	case CoverageList:
+		o.heading("PLUGIN AND THEME COVERAGE")
+		o.para(x.overview(), "  ", "  ", plain)
+		if len(x.Components) > 0 {
+			t := tfTable(2, colK("COMPONENT", 40, 14), col("SITE", 32, 10, true), col("PUBLIC DIRECTORY", 0, 16, true))
+			for _, r := range x.Components {
+				t.Add(tf2(report.ComponentLabel(r.ComponentType, r.Slug)), tf2(r.Site), tf2(r.directoryText()))
+			}
+			t.Render(&o.b, o.width, o.color)
+		}
+		for _, line := range x.gaps() {
+			o.para(line, "  ", "  ", plain)
+		}
 	case ReleaseList:
 		o.heading("UPDATES")
 		o.para(x.overview(), "  ", "  ", plain)
@@ -385,6 +398,9 @@ func renderText(v any, opts report.Options) ([]byte, error) {
 		o.fleetDiff(x)
 	default:
 		return nil, fmt.Errorf("unsupported view")
+	}
+	for _, line := range listNotes(v) {
+		o.para(line, "  ", "  ", plain)
 	}
 	return []byte(o.b.String()), nil
 }
@@ -1497,6 +1513,18 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	p := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
 	now := opts.EffectiveNow()
 	switch x := v.(type) {
+	case CoverageList:
+		p("## Plugin and theme coverage\n\n%s\n\n", md(x.overview()))
+		if len(x.Components) > 0 {
+			t := tf.MarkdownTable{Headers: []string{"Component", "Site", "Public directory"}}
+			for _, r := range x.Components {
+				t.Add(md(report.ComponentLabel(r.ComponentType, r.Slug)), md(r.Site), r.directoryText())
+			}
+			t.Render(&b)
+		}
+		for _, line := range x.gaps() {
+			p("\n%s\n", md(line))
+		}
 	case FleetSummary:
 		t := x.Totals
 		p("## Fleet summary (%s)\n\n", now.Format("2006-01-02"))
@@ -1847,6 +1875,9 @@ func renderMarkdown(v any, opts report.Options) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unsupported view")
 	}
+	for _, line := range listNotes(v) {
+		p("\n%s\n", md(line))
+	}
 	return []byte(strings.TrimRight(b.String(), "\n") + "\n"), nil
 }
 
@@ -2031,6 +2062,11 @@ func csvRows(v any, opts report.Options, row func(...string)) error {
 		for _, h := range x.Hits {
 			row(h.Site, h.ComponentType, h.Slug, optStr(h.EntryID), optStr(h.Version), h.Kind, optInt(h.Findings), h.Worst,
 				strconv.FormatBool(h.Undetermined), strconv.FormatBool(h.VersionUnknown), optInt(h.AcceptedFindings), optInt(h.KnownExploited))
+		}
+	case CoverageList:
+		row("component_type", "slug", "site", "directory")
+		for _, r := range x.Components {
+			row(r.ComponentType, r.Slug, r.Site, r.Directory)
 		}
 	case ComponentMatrix:
 		row("component_type", "slug", "sites", "distinct_versions", "version", "version_sites", "site_names", "also_written")

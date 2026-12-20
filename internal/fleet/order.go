@@ -129,6 +129,13 @@ func versionSites(v []VersionCount) []VersionCount {
 func displayOrder(v any) any {
 	nat := tf.NaturalCompare
 	switch x := v.(type) {
+	case CoverageList:
+		x.Components = slices.Clone(x.Components)
+		x.WithoutCoverage = slices.Clone(x.WithoutCoverage)
+		x.NotChecked = slices.Clone(x.NotChecked)
+		x.IncompleteLists = slices.Clone(x.IncompleteLists)
+		x.sort(nat)
+		return x
 	case ReleaseList:
 		ordered := func(rows []ComponentRelease) []ComponentRelease {
 			rows = slices.Clone(rows)

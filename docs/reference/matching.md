@@ -306,7 +306,7 @@ table, which is about the open findings, says "at least" and their highest fix i
 ([in the JSON](inventory-schema.md#which-version-to-update-to)).
 
 The [fleet views](cli/fleet.md#which-version-to-update-to) and `fleetrune report` use `update_advice` and
-`update_to` with the same rule. From a file of format 1.2 or 1.3 they say what the scan said; from one of format 1.1
+`update_to` with the same rule. From a file of format 1.2 or later they say what the scan said; from one of format 1.1
 they say "at least 6.7.1" where the scan itself said "6.7.2, not 6.7.1".
 
 ## Findings without a fix

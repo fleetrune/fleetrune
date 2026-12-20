@@ -6,7 +6,7 @@
 // It does no I/O of its own beyond fsread, advisory.Match, resolving a
 // symbolic link in the dataset path (advisory.ResolvePath: lstat and
 // readlink only) and the file-identity location check of the dataset, the
-// accepted vulnerabilities file, the list of known exploited ones and
+// accepted file, the list of known exploited ones and
 // the release, core checksums and WP-CLI files
 // (internal/pathid, which only stats the path, its ancestors and the root).
 // It also reads the start of a file given as a dataset that is not one, to say
@@ -67,8 +67,9 @@ type Options struct {
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
 	Updates        *[]advisory.UpdateTarget
-	MissingRecords *advisory.MissingRecords // for the live report only
-	// AcceptedPath is the accepted vulnerabilities file as given, "" for
+	PluginCoverage bool
+	MaxWPCLIAge    time.Duration
+	// AcceptedPath is the accepted file as given, "" for
 	// none, and Accepted is what accepted.Load read from it. Both or neither:
 	// the caller reads the file once for all its scans, and Run refuses a
 	// path that was not read.
@@ -353,6 +354,7 @@ func Run(opts Options) (*model.Inventory, error) {
 
 	if opts.WPCLI != nil {
 		opts.WPCLI.Apply(inv)
+		inv.WPCLI = opts.WPCLI.Metadata(inv, opts.MaxWPCLIAge)
 	}
 	if opts.CoreChecksums != nil {
 		inv.Extend12()
@@ -372,7 +374,7 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 	}
 	// Matching shares the scan's deadline: a hostile site and
 	// dataset cannot make it run unbounded after the reads finished.
-	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates, MissingRecords: opts.MissingRecords})
+	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates, PluginCoverage: opts.PluginCoverage})
 	if err != nil {
 		i := 0
 		var fe *advisory.FileError
@@ -439,6 +441,12 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 	}
 	if opts.Releases != nil && hints != nil {
 		opts.Releases.Apply(inv, *hints, opts.MaxReleaseAge)
+	}
+	if inv.PluginCoverage != nil {
+		inv.PluginCoverage.NotListed = inv.MissingFromDirectory()
+	}
+	if inv.PluginCoverage != nil || inv.WPCLI != nil {
+		inv.Extend14()
 	}
 	if inv.Extended() {
 		advisory.SetUpdates(inv, updates)

@@ -11,7 +11,7 @@ import (
 )
 
 // MaxUncheckedVersions bounds the total ranges, single versions and fixes
-// listed for manual checks per dataset.
+// to check by hand per dataset.
 const MaxUncheckedVersions = maxKeptRanges
 
 // Options configures Match.
@@ -30,15 +30,8 @@ type Options struct {
 	// Updates, when set, receives the versions to update to: for the action
 	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
-	// MissingRecords receives the distinct installed slugs for which
-	// the WordPress dataset had no record, even for another version.
-	MissingRecords *MissingRecords
-}
-
-// MissingRecords is available only while scanning. A nil slice means
-// that the corresponding list or the WordPress dataset was unavailable.
-type MissingRecords struct {
-	Plugins, Themes []string
+	// PluginCoverage keeps installed slugs without a WordPress record.
+	PluginCoverage bool
 }
 
 // errStop ends a read early when the deadline or the work limit is hit.
@@ -143,8 +136,8 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	}
 	index := buildIndex(inv)
 	var missing map[compKey]bool
-	if opts.MissingRecords != nil {
-		*opts.MissingRecords = MissingRecords{}
+	inv.PluginCoverage = nil
+	if opts.PluginCoverage {
 		missing = make(map[compKey]bool)
 		for _, p := range inv.Plugins {
 			missing[compKey{model.ComponentPlugin, p.Slug}] = true
@@ -249,7 +242,9 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		findings = []model.Finding{}
 	}
 	inv.Findings = findings
-	if out := opts.MissingRecords; inv.Advisories != nil && out != nil {
+	if inv.Advisories != nil && opts.PluginCoverage {
+		out := &model.PluginCoverage{}
+		inv.PluginCoverage = out
 		if inv.Plugins != nil {
 			out.Plugins = []string{}
 		}

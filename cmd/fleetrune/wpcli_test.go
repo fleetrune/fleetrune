@@ -29,7 +29,7 @@ func TestWPCLI(t *testing.T) {
 			file := tempFile(t, "list", tc.input)
 			r := runCmd("scan", sites+"/standard", "--wp-cli="+file, "--format=json")
 			var inv model.Inventory
-			if r.code != 0 || json.Unmarshal([]byte(r.stdout), &inv) != nil || inv.SchemaVersion != "1.3" || len(inv.Plugins) != 9 || len(inv.Themes) != 3 {
+			if r.code != 0 || json.Unmarshal([]byte(r.stdout), &inv) != nil || inv.SchemaVersion != "1.4" || len(inv.Plugins) != 9 || len(inv.Themes) != 3 {
 				t.Fatalf("scan: %d %s %s", r.code, r.stderr, r.stdout)
 			}
 			check := func(slug string, active *bool) {
@@ -52,7 +52,7 @@ func TestWPCLI(t *testing.T) {
 	args := []string{"scan", sites + "/subdir", "--core-dir=wp", "--content-dir=content", "--format=json"}
 	plain := runCmd(args...)
 	r := runCmd(append(args, "--wp-cli="+tempFile(t, "empty", "[]"))...)
-	if plain.code != 0 || !strings.Contains(plain.stdout, `"schema_version": "1.0"`) || r.stdout != plain.stdout {
+	if plain.code != 0 || !strings.Contains(plain.stdout, `"schema_version": "1.0"`) || r.code != 0 || !strings.Contains(r.stdout, `"schema_version": "1.4"`) || !strings.Contains(r.stdout, `"warning": null`) || strings.Count(r.stdout, `"active": null`) != 3 {
 		t.Errorf("no marks: %d %s %s", r.code, r.stderr, plain.stderr)
 	}
 }
@@ -186,13 +186,14 @@ func TestInventory12Unchanged(t *testing.T) {
 	// Only the scanner version changes between builds.
 	want := strings.Replace(string(original), `"scanner_version": "0.4.0-dev"`, `"scanner_version": "`+buildinfo.Version+`"`, 1)
 	args := []string{"scan", sites + "/subdir", "--core-dir=wp", "--content-dir=content", "--include-composer=if-present", "--format=json"}
-	for _, extra := range [][]string{nil, {"--wp-cli=" + tempFile(t, "empty", "[]")}} {
-		if r := runCmd(append(args, extra...)...); r.code != 0 || r.stdout != want {
-			t.Fatalf("1.2 changed: %+v", r)
-		}
+	if r := runCmd(args...); r.code != 0 || r.stdout != want {
+		t.Fatalf("1.2 changed: %+v", r)
+	}
+	if r := runCmd(append(args, "--wp-cli="+tempFile(t, "empty", "[]"))...); r.code != 0 || !strings.Contains(r.stdout, `"schema_version": "1.4"`) || !strings.Contains(r.stdout, `"reason": "optional_not_found"`) || strings.Count(r.stdout, `"active": null`) != 3 {
+		t.Error(r)
 	}
 	inactive := "--wp-cli=" + tempFile(t, "list", `[{"name":"hello","status":"inactive"}]`)
-	if r := runCmd(append(args, inactive)...); r.code != 0 || !strings.Contains(r.stdout, `"schema_version": "1.3"`) || !strings.Contains(r.stdout, `"active": false`) {
+	if r := runCmd(append(args, inactive)...); r.code != 0 || !strings.Contains(r.stdout, `"schema_version": "1.4"`) || !strings.Contains(r.stdout, `"active": false`) {
 		t.Fatal(r)
 	}
 }
@@ -206,7 +207,7 @@ func TestClientActivation(t *testing.T) {
 	}
 	file := filepath.Join(dir, "shop.json")
 	r := runCmd("rematch", file, "--advisories="+sample, "--format=json")
-	if r.code != 1 || !strings.Contains(r.stdout, `"schema_version": "1.3"`) || !strings.Contains(r.stdout, `"client": "north"`) || !strings.Contains(r.stdout, `"active": false`) {
+	if r.code != 1 || !strings.Contains(r.stdout, `"schema_version": "1.4"`) || !strings.Contains(r.stdout, `"client": "north"`) || !strings.Contains(r.stdout, `"active": false`) {
 		t.Fatal(r)
 	}
 	for _, format := range []string{"csv", "markdown"} {

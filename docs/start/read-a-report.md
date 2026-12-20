@@ -144,7 +144,7 @@ counts the sites that would trip `--fail-on=incomplete`. A site can be in both.
   A branch name in a lockfile is known but may be impossible to compare.
 - **Plugin slugs with no advisory record** appears with `scan --plugin-coverage`.
   Ask the publisher about these plugins. A record for another
-  version keeps a slug off this list. Saved reports cannot show it.
+  version keeps a slug off this list. Saved reports show it from inventory 1.4.
   See [Premium and custom plugins](../guides/premium-and-custom-plugins.md).
 - **Vulnerability data** says which datasets were used, how old they were
   at scan time and whether they were stale. The exploited list appears
@@ -308,8 +308,6 @@ those packages, and with the right data also their vulnerabilities.
 - **Malicious package: remove it** means that the package itself is malware. Do not update
   it. Remove it, and find out what it had access to.
 - **Not checked** next to the packages means that the scan had no data about them.
-
-<a id="accepted-vulnerabilities"></a>
 
 ## Accepted findings
 

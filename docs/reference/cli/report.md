@@ -59,6 +59,9 @@ Flags:
                            for less -R
   --no-color               no ANSI colour
 
+Format 1.4 can show saved plugin coverage and the age of an activation list
+at scan time, with the number of names that did not match.
+
 "Update to" names the version that a scan found to clear all findings of a
 component that have a fix, and to bring no other known vulnerability. An
 inventory of schema 1.2 or later holds what the scan said also when that is not the
@@ -123,7 +126,7 @@ findings](../matching.md#two-spellings-of-one-release). The report says so above
 
 The headline counts an advisory once per component. Matching entries
 with the same findings share a row. The inventory keeps each entry.
-When a version could not be checked, a 1.2 or 1.3 report can show the advisory
+When a version could not be checked, a 1.2 or later report can show the advisory
 ID, severity, affected versions and fixes saved in `details`.
 
 `report` uses only the findings already saved. Use [rematch](rematch.md)

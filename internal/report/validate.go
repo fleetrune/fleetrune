@@ -280,7 +280,7 @@ func Validate(inv *model.Inventory) error {
 	}
 	siteFields := model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionSite)
 	if inv.Client != "" && (!siteFields || !ValidClient(inv.Client)) {
-		return bad("client", "expected a client ID in format 1.3")
+		return bad("client", "expected a client ID in format 1.3 or later")
 	}
 	if inv.Label != nil && !validLabel(*inv.Label) {
 		return bad("label", "invalid label (1 to 100 printable characters)")
@@ -334,7 +334,77 @@ func Validate(inv *model.Inventory) error {
 	if err := validateChecks(inv); err != nil {
 		return err
 	}
+	if err := validateScanDetails(inv); err != nil {
+		return err
+	}
 	return validateReferences(inv)
+}
+
+// validateScanDetails checks what a saved list or a coverage comparison
+// can say about the components in this inventory.
+func validateScanDetails(inv *model.Inventory) error {
+	supported := model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionCoverage)
+	if m := inv.WPCLI; m != nil {
+		switch {
+		case !supported:
+			return bad("wp_cli", "needs format 1.4 or later")
+		case !advisory.ValidIdentifier(m.File):
+			return bad("wp_cli.file", "expected a file name")
+		case !validTimestamp(m.ExportedAt):
+			return bad("wp_cli.exported_at", "expected a UTC timestamp")
+		case m.Unmatched < 0 || m.Unmatched > policy.MaxComponents:
+			return bad("wp_cli.unmatched", "expected 0 to 5000 names")
+		case (m.Unmatched == 0) != (m.Warning == nil):
+			return bad("wp_cli.warning", "expected a warning code only for unmatched names")
+		case m.Warning != nil && *m.Warning != model.WPCLIUnmatched && *m.Warning != model.WPCLIDropPHP:
+			return bad("wp_cli.warning", "unknown warning code")
+		}
+	}
+	c := inv.PluginCoverage
+	if c == nil {
+		return nil
+	}
+	if !supported || inv.Advisories == nil {
+		return bad("plugin_coverage", "needs format 1.4 or later and WordPress advisory data")
+	}
+	check := func(typ string, names []string, unavailable bool) error {
+		path := "plugin_coverage." + typ + "s"
+		if (names == nil) != unavailable || len(names) > policy.MaxComponents {
+			return bad(path, "inconsistent with the installed list")
+		}
+		possible := map[string]bool{}
+		for item := range inv.Installations() {
+			if item.Type == typ {
+				possible[item.Slug] = true
+			}
+		}
+		for _, f := range inv.Findings {
+			if f.ComponentType == typ {
+				delete(possible, f.Slug)
+			}
+		}
+		for _, u := range inv.Advisories.Undetermined {
+			if u.ComponentType == typ && len(u.Details) > 0 {
+				delete(possible, u.Slug)
+			}
+		}
+		for i, s := range names {
+			if !possible[s] || i > 0 && names[i-1] >= s {
+				return bad(path, "expected sorted distinct installed slugs without advisory records")
+			}
+		}
+		return nil
+	}
+	if err := check(model.ComponentPlugin, c.Plugins, inv.Plugins == nil); err != nil {
+		return err
+	}
+	if err := check(model.ComponentTheme, c.Themes, inv.Themes == nil); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(c.NotListed, inv.MissingFromDirectory()) {
+		return bad("plugin_coverage.not_listed", "inconsistent with release data")
+	}
+	return nil
 }
 
 // validateDevelopmentLeftOut checks composer_development_left_out: only in

@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/optionfile"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -24,9 +27,10 @@ type state struct {
 	kind   string // empty if the status fits either kind
 }
 
-// File keeps only the names and states. An array alone has no type.
+// File keeps the names, states and source of a list. An array alone has no type.
 type File struct {
 	path                     string
+	exported                 time.Time
 	plugins, themes, untyped map[string]state
 }
 
@@ -36,7 +40,7 @@ type Budget struct {
 }
 
 func (b *Budget) Load(path string, roots []string) (*File, error) {
-	data, resolved, err := optionfile.ReadNoFollow(path, roots, policy.MaxWPCLIBytes)
+	data, resolved, modified, err := optionfile.ReadNoFollow(path, roots, policy.MaxWPCLIBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +53,10 @@ func (b *Budget) Load(path string, roots []string) (*File, error) {
 	if b.bytes > policy.MaxWPCLITotalBytes || b.entries > policy.MaxWPCLITotalEntries {
 		return nil, errors.New("WP-CLI lists together exceed 32 MiB or 100,000 entries")
 	}
-	f.path = resolved
+	if modified.Year() < 0 || modified.Year() > 9999 {
+		return nil, errors.New("list modification time outside the supported years")
+	}
+	f.path, f.exported = resolved, modified
 	return f, nil
 }
 
@@ -334,6 +341,27 @@ func (f *File) Unmatched(inv *model.Inventory) ([]string, bool) {
 		}
 	}
 	return slices.Sorted(maps.Keys(missing)), dropPHP
+}
+
+// Metadata describes this list for one site. A list shared by scan-all
+// can have a different age and different matches on each site.
+func (f *File) Metadata(inv *model.Inventory, maxAge time.Duration) *model.WPCLIMeta {
+	name := filepath.Base(f.path)
+	if !advisory.ValidIdentifier(name) {
+		name = "withheld"
+	}
+	if maxAge == 0 {
+		maxAge = policy.DefaultMaxWPCLIAge
+	}
+	collected, _ := report.ParseTime(inv.CollectedAt)
+	missing, drop := f.Unmatched(inv)
+	m := &model.WPCLIMeta{File: name, ExportedAt: f.exported.Format(time.RFC3339Nano), Unmatched: len(missing), Stale: collected.Sub(f.exported) > maxAge}
+	if drop {
+		m.Warning = model.Str(model.WPCLIDropPHP)
+	} else if m.Unmatched > 0 {
+		m.Warning = model.Str(model.WPCLIUnmatched)
+	}
+	return m
 }
 
 // Apply matches exact installed names. A bare array cannot disambiguate a

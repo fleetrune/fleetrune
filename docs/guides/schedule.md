@@ -65,6 +65,7 @@ includes the Composer dataset, `check-sites.sh` uses `--include-composer=if-pres
 A refused or broken lockfile still counts. An absent one leaves no gap
 and needs at least inventory 1.2. A client ID or known activation state
 needs [1.3](../reference/inventory-schema.md#what-13-adds).
+A WP-CLI list needs [1.4](../reference/inventory-schema.md#what-14-adds).
 
 If the coverage step fails, the report includes a warning and the other
 results. The next run uses the last successful list of gaps for this

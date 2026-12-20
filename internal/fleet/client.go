@@ -183,6 +183,9 @@ func clientCoverage(inv *model.Inventory) string {
 
 func (r *clientReport) dates(when string, inv *model.Inventory) {
 	fmt.Fprintf(r, "%s scan on %s.\n\n", when, report.FormatTime(inv.CollectedAt))
+	if note := report.ActivationList(inv); note != "" {
+		fmt.Fprintf(r, "%s\n\n", md(note))
+	}
 	if inv.Rematched {
 		fmt.Fprintf(r, "The same list of software was checked again on %s.\n\n", report.FormatTime(inv.MatchedAt))
 	}
@@ -397,6 +400,9 @@ func (h ClientHeader) Updates(sites []Site, all bool) []byte {
 	r := h.start("Website updates")
 	for _, s := range clientSites(sites) {
 		r.WriteString("\n## " + md(s.Name) + "\n\nScanned on " + report.FormatTime(s.Inv.CollectedAt) + ".\n")
+		if note := report.ActivationList(s.Inv); note != "" {
+			fmt.Fprintf(r, "\n%s\n", md(note))
+		}
 		r.updates(s.Inv, all)
 	}
 	return r.finish()

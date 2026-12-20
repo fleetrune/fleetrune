@@ -29,7 +29,7 @@ import (
 
 type scanFlags struct {
 	client                                                                             string
-	releasePath, releaseAge                                                            string
+	releasePath, releaseAge, wpCLIAge                                                  string
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
 	advisories, wpCLI                                                                  listFlag
 	includeComposer, composerIfPresent, noComposerDev, offline, dryRun, noColor        bool
@@ -57,6 +57,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
+	fs.StringVar(&f.wpCLIAge, "max-wp-cli-age", "7d", "")
 	fs.Var(&f.wpCLI, "wp-cli", "")
 	fs.StringVar(&f.checksums, "core-checksums", "", "")
 	fs.StringVar(&f.releasePath, "releases", "", "")
@@ -94,8 +95,7 @@ type scanRequest struct {
 	composer bool
 	where    string // scan-all: "argument 2" or "--sites-file line 7"
 
-	pluginCoverage bool
-	allFindings    bool // --all-findings: detail every finding in text
+	allFindings bool // --all-findings: detail every finding in text
 }
 
 // parseScan validates the scan command line. On error it returns a
@@ -151,10 +151,10 @@ func parseScan(args []string) (scanRequest, error) {
 	if req.format, err = report.ParseFormat(f.format); err != nil || f.format == "" {
 		return req, errors.New("--format must be text, json or markdown")
 	}
-	for _, name := range []string{"releases", "max-release-age", "accepted", "core-checksums", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age"} {
+	for _, name := range []string{"releases", "max-release-age", "accepted", "core-checksums", "exploited", "core-dir", "content-dir", "label", "fail-on", "max-advisory-age", "max-wp-cli-age"} {
 		if f.set[name] && strings.TrimSpace(map[string]string{
 			"releases": f.releasePath, "max-release-age": f.releaseAge, "core-checksums": f.checksums, "accepted": f.accepted, "exploited": f.exploited, "core-dir": f.coreDir, "content-dir": f.contentDir,
-			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge,
+			"label": f.label, "fail-on": f.failOn, "max-advisory-age": f.maxAge, "max-wp-cli-age": f.wpCLIAge,
 		}[name]) == "" {
 			return req, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
@@ -207,13 +207,17 @@ func parseScan(args []string) (scanRequest, error) {
 		return req, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
 	}
 	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
-	if f.pluginCoverage && (len(f.advisories) == 0 || req.format == report.FormatJSON) {
-		return req, errors.New("--plugin-coverage needs --advisories and text or Markdown output")
+	if f.pluginCoverage && len(f.advisories) == 0 {
+		return req, errors.New("--plugin-coverage needs --advisories")
 	}
-	req.pluginCoverage = f.pluginCoverage
+	wpAge, err := parseAge(f.wpCLIAge)
+	if err != nil {
+		return req, errors.New(wpCLIAgeError)
+	}
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
-		ReleasesPath: f.releasePath, MaxReleaseAge: releaseAge, Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, ComposerIfPresent: f.composerIfPresent, NoComposerDev: f.noComposerDev,
+		PluginCoverage: f.pluginCoverage, MaxWPCLIAge: wpAge, ReleasesPath: f.releasePath, MaxReleaseAge: releaseAge,
+		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, ComposerIfPresent: f.composerIfPresent, NoComposerDev: f.noComposerDev,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Client: f.client, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
 	}
@@ -279,10 +283,6 @@ func cmdScan(args []string, e env) int {
 	start := time.Now()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
-	var missing advisory.MissingRecords
-	if req.pluginCoverage {
-		req.opts.MissingRecords = &missing
-	}
 	inv, err := scanner.Run(req.opts)
 	if err != nil {
 		return scanFailure(e, req, err)
@@ -290,7 +290,7 @@ func cmdScan(args []string, e env) int {
 	elapsed := time.Since(start)
 
 	dirs := refreshDirs(req.opts)
-	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates, MissingRecords: missing}
+	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates}
 	if req.format == report.FormatText {
 		ropts.Color = useColor(e.stdoutTTY, req.noColor, e.getenv)
 	}
@@ -318,6 +318,7 @@ func cmdScan(args []string, e env) int {
 }
 
 const (
+	wpCLIAgeError         = "--max-wp-cli-age must be a positive duration such as 7d, 36h or 90m"
 	acceptedNeedsDataset  = "--accepted" + needsDataset + "accept (see 'fleetrune help accepted')"
 	exploitedNeedsDataset = "--exploited" + needsDataset + "mark (see 'fleetrune help exploited')"
 )
@@ -325,6 +326,9 @@ const (
 func warnWPCLI(e env, subject string, list *wpcli.File, inv *model.Inventory) {
 	if list == nil {
 		return
+	}
+	if inv.WPCLI != nil && inv.WPCLI.Stale {
+		warn(e, subject, "--wp-cli: "+report.ActivationList(inv))
 	}
 	names, dropPHP := list.Unmatched(inv)
 	if n := len(names); n > 0 {

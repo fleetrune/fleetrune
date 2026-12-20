@@ -62,8 +62,7 @@ type Options struct {
 	// Updates are the versions to update to that the matcher found. Without
 	// them the action table knows only those in the inventory: update_to, and
 	// in schema 1.2 update_advice. It words every other one "at least".
-	Updates        []advisory.UpdateTarget
-	MissingRecords advisory.MissingRecords // only the scan has the dataset
+	Updates []advisory.UpdateTarget
 	// AsOf, when it is set, is the day on which a saved inventory is read:
 	// acceptances that have run out since the scan count as expired.
 	AsOf time.Time

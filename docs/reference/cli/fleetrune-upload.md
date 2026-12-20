@@ -86,8 +86,9 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
-  Cloud reads through format 1.2. The uploader leaves out the local client
-  field and activation states and sends a 1.3 scan as 1.2.
+  Cloud reads through format 1.2. The uploader leaves out the client ID,
+  activation states, WP-CLI list details and plugin coverage.
+  It sends 1.3 and 1.4 scans as 1.2.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -126,7 +127,7 @@ Exit codes:
 
 The argument is one inventory file, or a directory. From a directory it takes
 the regular files directly inside it whose names end in `.json`. A file must be a
-valid inventory in format 1.0, 1.1, 1.2 or 1.3, as `fleetrune validate` checks it, and at most
+valid inventory in format 1.0 through 1.4, as `fleetrune validate` checks it, and at most
 8 MiB. A newer format is refused until this program can describe it in the
 preview. A scan writes 1.0 by default or 1.1 with `--accepted`, `--exploited`
 or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or
@@ -146,8 +147,8 @@ entry files match, the full preview also gives the number of records
 in the upload. It counts advisory records to check by hand, including the
 IDs, severity, affected versions and fixes that would be sent.
 
-FleetRune Cloud accepts scans through 1.2. For a 1.3 scan, the uploader
-removes `client`, sets each plugin and theme's `active` to `null` and sends
+FleetRune Cloud accepts scans through 1.2. For 1.3 and 1.4 scans, the uploader
+removes `client`, `plugin_coverage` and `wp_cli`, sets each plugin and theme's `active` to `null` and sends
 1.2. The full preview counts the original states. `--print-body` shows
 the result after removal.
 Check the site label separately. It can name the same client.

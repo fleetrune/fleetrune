@@ -1,6 +1,6 @@
 ---
 title: "Upgrade and uninstall"
-description: "Replace an older version, what to change when you come from 0.1, 0.2, 0.3 or 0.4, what happens to saved files, and how to remove FleetRune."
+description: "Replace an older version, what to change when you come from 0.1, 0.2, 0.3, 0.4 or 0.5, what happens to saved files, and how to remove FleetRune."
 weight: 40
 ---
 
@@ -12,8 +12,8 @@ FleetRune has no database to migrate or background process to restart.
 The [uploader](install.md#the-program-for-fleetrune-cloud) is only on `next`.
 No release includes it yet. FleetRune Cloud is not publicly available yet.
 FleetRune Cloud accepts original scans through 1.2. The
-[uploader](../guides/upload-to-cloud.md#report-formats) sends a 1.3 scan
-as 1.2 without the client ID or activation states. Check the label
+[uploader](../guides/upload-to-cloud.md#report-formats) sends 1.3 and 1.4 scans
+as 1.2 without the client ID, activation states, list details or plugin coverage. Check the label
 separately. It can name a client.
 
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
@@ -63,6 +63,18 @@ unpack the new programs in a folder of their own and continue with step 2.
 
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
+
+## From 0.5 to the next release
+
+Upgrade readers before scanning with `--wp-cli` or `--plugin-coverage`.
+These options can now write [inventory 1.4](../reference/inventory-schema.md#what-14-adds).
+FleetRune 0.5.0 reports
+`schema_version: 1.4 is newer than this FleetRune reads (up to 1.3); update FleetRune`.
+
+Keep the old inventories. Plain scans still write 1.0 and a client ID
+alone still gives 1.3. Scan again to save coverage for `fleet coverage`.
+A saved WP-CLI list now puts its file name and modification time in
+the inventory, even when no name matched. Check the name before sharing.
 
 ## From 0.4 to 0.5
 

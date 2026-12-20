@@ -12,7 +12,7 @@ import (
 
 func TestRematchValidatesBeforeMatching(t *testing.T) {
 	inv := minimalInventory()
-	inv.SchemaVersion = "1.4"
+	inv.SchemaVersion = "1.5"
 	_, err := Rematch(inv, Options{Now: sampleNow, AdvisoryPaths: []string{"missing.json"}}, 0)
 	if err == nil || !strings.Contains(err.Error(), "schema_version") {
 		t.Fatalf("expected a schema error before reading the dataset, got %v", err)

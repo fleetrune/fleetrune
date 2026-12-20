@@ -26,7 +26,7 @@ FleetRune Cloud is not publicly available yet.
 | [`fleetrune accept --file=FILE`](accept.md) | Add, list or remove a decision | the accepted file and optional inventory, writes only the accepted file |
 | [`fleetrune report FILE`](report.md) | Show a saved inventory as a report | that file |
 | [`--audience=client`](fleet.md#client-markdown) with `report`, `fleet updates` or `fleet diff` | Markdown for one client or all of them | saved inventories, writes files only with `--out-dir` |
-| [`fleetrune fleet summary\|find\|components\|updates\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
+| [`fleetrune fleet summary\|find\|components\|coverage\|updates\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune fleet brief`](fleet.md#brief), [`check-answer`](fleet.md#check-answer) | Findings without names of sites for an AI assistant, and a check of its answer | the inventory files, the brief and the answer you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
 | [`fleetrune schema inventory\|advisories\|accepted\|exploited\|brief\|answer`](validate-and-schema.md#fleetrune-schema) | Print a built-in JSON Schema | nothing |
@@ -244,7 +244,7 @@ or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only. A scan
-that writes format 1.2 or 1.3 refuses a fetch date more than 24 hours ahead.
+that writes format 1.2 or later refuses a fetch date more than 24 hours ahead.
 Use --fail-on=incomplete for exit 6 on stale data, also with a severity.
 
 What a finding means: the installed version of a component with that slug
@@ -263,8 +263,8 @@ Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium
 bundles and manual uploads do, misses advisories under the original slug.
 Use --plugin-coverage with scan or scan-all and a WordPress dataset.
-A record for another version still counts. Saved inventories lack this
-information. Add --releases to narrow the list of plugins and themes.
+A record for another version still counts. Read saved results with
+fleet coverage DIR. Add --releases to flag missing directory entries.
 For a local advisory file, use fleetrune schema advisories and check the
 file with fleetrune-advisories inspect FILE. Run a separate scan with it.
 Only one WordPress dataset can be used at a time. Local records also

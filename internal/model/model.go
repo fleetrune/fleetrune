@@ -16,24 +16,25 @@ import (
 
 // Inventory schema versions. A scan that uses nothing newer than FleetRune 0.1
 // writes SchemaVersion, byte for byte as 0.1 did, so that older readers keep
-// working. A scan with an accepted vulnerabilities file or a Composer dataset
+// working. A scan with an accepted file or a Composer dataset
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
 // Such a scan writes SchemaVersionAdvice instead when update_to cannot
 // say which version to update to: the highest fix is vulnerable itself, or no
 // version is known to be clean. A scan with core checksums, or one that
 // leaves out the development packages of composer.lock, writes it too. All of
-// them include the fields tagged since:"1.2". A client name or a known
+// them include the fields tagged since:"1.2". A client ID or a known
 // plugin or theme state needs SchemaVersionSite.
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
 	SchemaVersionAdvice   = "1.2"
 	SchemaVersionSite     = "1.3"
+	SchemaVersionCoverage = "1.4"
 )
 
 // SchemaVersions are the inventory versions, oldest first. Each has every field
 // of the one before it, with the same meaning.
-var SchemaVersions = []string{SchemaVersion, SchemaVersionExtended, SchemaVersionAdvice, SchemaVersionSite}
+var SchemaVersions = []string{SchemaVersion, SchemaVersionExtended, SchemaVersionAdvice, SchemaVersionSite, SchemaVersionCoverage}
 
 // HasFieldsOf reports whether an inventory of format version has the fields
 // tagged since:"since". An unknown version has none of them.
@@ -151,6 +152,60 @@ const (
 	ConfidenceLow            = "low"
 )
 
+// PluginCoverage lists distinct slugs with no record in the WordPress
+// dataset. NotListed is the subset also missing from the public directories.
+type PluginCoverage struct {
+	Plugins   []string `json:"plugins"`
+	Themes    []string `json:"themes"`
+	NotListed *Slugs   `json:"not_listed,omitempty" since:"1.4" optional:"true"`
+}
+
+type Slugs struct {
+	Plugins []string `json:"plugins"`
+	Themes  []string `json:"themes"`
+}
+
+// MissingFromDirectory intersects saved coverage with the release
+// comparison. An excluded or custom source is not proof of absence.
+func (inv *Inventory) MissingFromDirectory() *Slugs {
+	if inv.ReleaseData == nil || inv.PluginCoverage == nil {
+		return nil
+	}
+	absent := map[string]bool{}
+	for item := range inv.Installations() {
+		if item.Release != nil && item.Release.State == ReleaseNotListed {
+			absent[item.Type+" "+item.Slug] = true
+		}
+	}
+	subset := func(typ string, names []string) []string {
+		if names == nil {
+			return nil
+		}
+		out := []string{}
+		for _, name := range names {
+			if absent[typ+" "+name] {
+				out = append(out, name)
+			}
+		}
+		return out
+	}
+	return &Slugs{Plugins: subset(ComponentPlugin, inv.PluginCoverage.Plugins), Themes: subset(ComponentTheme, inv.PluginCoverage.Themes)}
+}
+
+// WPCLIMeta describes the export at collection time. Keep no unmatched names.
+type WPCLIMeta struct {
+	File       string  `json:"file"`
+	ExportedAt string  `json:"exported_at"`
+	Unmatched  int     `json:"unmatched"`
+	Warning    *string `json:"warning"`
+	Stale      bool    `json:"stale"`
+}
+
+const (
+	WPCLIUnmatched = "unmatched"
+	WPCLIDropPHP   = "drop_php"
+)
+
 // Inventory is the single JSON document a scan emits.
 type Inventory struct {
 	SchemaVersion  string `json:"schema_version"`
@@ -163,6 +218,8 @@ type Inventory struct {
 	Rematched       bool              `json:"rematched,omitempty" since:"1.2" optional:"true"`
 	CollectionStale bool              `json:"collection_stale,omitempty" since:"1.2" optional:"true"`
 	Client          string            `json:"client,omitempty" since:"1.3" optional:"true"`
+	PluginCoverage  *PluginCoverage   `json:"plugin_coverage,omitempty" since:"1.4" optional:"true"`
+	WPCLI           *WPCLIMeta        `json:"wp_cli,omitempty" since:"1.4" optional:"true"`
 	Label           *string           `json:"label"` // opaque, user-supplied via --label; null if not given
 	Status          string            `json:"status"`
 	ReleaseData     *ReleaseMeta      `json:"release_data,omitempty" since:"1.2" optional:"true"`
@@ -402,7 +459,7 @@ type Finding struct {
 	// has one of this finding's CVE numbers. Null means that none is on that
 	// list, or that there was no list or no CVE number: never "not exploited".
 	KnownExploited *Exploited `json:"known_exploited" since:"1.1"`
-	// Accepted is set when an entry of the accepted vulnerabilities file
+	// Accepted is set when an entry of the accepted file
 	// covers this finding on the day of the scan. ExpiredAcceptance is set
 	// instead when the entry's last day has passed, and SuspendedAcceptance
 	// when the vulnerability is known to be exploited and the entry does not
@@ -477,7 +534,7 @@ type OtherReport struct {
 	Reference        string   `json:"reference"`
 }
 
-// Acceptance is what the accepted vulnerabilities file says about a finding.
+// Acceptance is what the accepted file says about a finding.
 type Acceptance struct {
 	// Reason is untrusted free text on one line. "" is null in the JSON: the
 	// reason was left out, as fleetrune-upload does when asked.
@@ -559,7 +616,15 @@ func (inv *Inventory) Extend12() {
 // Extend13 adds the fields of format 1.3 for a client or a known state.
 func (inv *Inventory) Extend13() {
 	inv.Extend12()
-	inv.SchemaVersion = SchemaVersionSite
+	if !HasFieldsOf(inv.SchemaVersion, SchemaVersionSite) {
+		inv.SchemaVersion = SchemaVersionSite
+	}
+}
+
+// Extend14 adds the fields for saved coverage or an activation list.
+func (inv *Inventory) Extend14() {
+	inv.Extend13()
+	inv.SchemaVersion = SchemaVersionCoverage
 }
 
 // AdvisoryDataset is the normalized dataset written by fleetrune-advisories and

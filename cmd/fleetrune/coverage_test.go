@@ -249,7 +249,7 @@ func TestNoAdvisoryRecords(t *testing.T) {
 			t.Errorf("%s: exit %d\n%s", format, r.code, r.stdout+r.stderr)
 		}
 	}
-	for _, args := range [][]string{{"--plugin-coverage"}, {wp, "--format=json", "--plugin-coverage"}} {
+	for _, args := range [][]string{{"--plugin-coverage"}, {"--format=json", "--plugin-coverage"}} {
 		if r := runCmd(append([]string{"scan", s.dir}, args...)...); r.code != exitUsage {
 			t.Errorf("%v: exit %d", args, r.code)
 		}

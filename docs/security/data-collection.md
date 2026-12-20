@@ -32,8 +32,11 @@ or file changes them. Nine flags decide what they are applied to:
   Public update times, duplicate and invalid row counts and reasons for
   skipped rows stay in the release file.
 - [`--wp-cli`](../reference/cli/scan.md#wp-cli-lists) reads the saved list
-  outside every site. Only the activation state of installed plugins and
-  themes enters the report. The file name and extra columns stay out.
+  outside every site. The inventory keeps activation states, the file
+  name without directories, its modification time, the count of unmatched
+  names, a warning code and whether the file was stale. The scanner
+  replaces an unsafe name with `withheld`. Extra columns stay out.
+  Up to five unmatched names can appear on stderr.
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
@@ -56,8 +59,9 @@ files, one per site in a new or empty directory outside every site.
 
 [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md) needs
 no additional files. It compares plugin slugs during the normal pass
-through the WordPress dataset. Only the text or Markdown report gets
-the count and up to ten names. The inventory is unchanged.
+through the WordPress dataset. The inventory keeps all plugin and theme
+slugs with no record and, with release data, which of these were missing
+from the public directories. Text and Markdown show up to ten per list.
 
 [Client reports](../guides/client-report.md) read saved inventories.
 With `--out-dir` they check for site directories as `accept` does
@@ -111,7 +115,7 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
 | the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
 | `--releases` outside every site | stream once before scanning | 32 MiB and 150,000 directory entries | public release data |
-| `--wp-cli` outside every site | whole file | 2 MiB and 5,000 entries | plugin and theme names and statuses |
+| `--wp-cli` outside every site | whole file | 2 MiB and 5,000 entries | plugin and theme names and statuses, file name and modification time |
 | `--core-checksums` outside every site | list at most 1,024 directory entries, read only `checksums-*.json` in a directory | 256 files and 32 MiB per run, 2 MiB and 10,000 entries each | paths and expected MD5 sums |
 | listed files under `CORE` with that flag | read whole through the confined reader | 16 MiB each, 64 KiB for `version.php`, 128 MiB total | compare MD5 sums |
 
@@ -258,7 +262,8 @@ opened.
 
 ## Output, field by field
 
-Every field of `--format=json` (schema 1.0, or [1.1](../reference/inventory-schema.md#what-11-adds)). Text and Markdown reports show
+The [inventory schema](../reference/inventory-schema.md) lists the fields of
+`--format=json` through 1.4. Text and Markdown reports show
 a subset of the same data, never more.
 
 Where the values come from:
@@ -267,6 +272,8 @@ Where the values come from:
 | --- | --- |
 | `schema_version` | oldest format for the result |
 | `plugins[].active`, `themes[].active` | saved WP-CLI list and plugin kind when requested, otherwise null |
+| `wp_cli` | saved list file name and modification time, number of unmatched names, warning code and age check |
+| `plugin_coverage` | installed slugs compared with the WordPress dataset and, with `--releases`, the release file |
 | `scanner_version` | build that collected the components. Kept on rematch |
 | `matched_by` | build that rematched the inventory. Absent on scans |
 | `collected_at` | the local clock at collection. Kept on rematch |
@@ -301,8 +308,9 @@ schema_version  (string)
     writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an
     unreadable directory, when --include-composer=if-present finds no lockfile, when there are
     advisory records to check by hand, or instead of 1.1 when update_advice says more than
-    update_to. A scan writes 1.3 with --client or a known state from --wp-cli. A rematch keeps those
-    fields and otherwise writes 1.2. The number in parentheses is the first format with that field.
+    update_to. A scan writes 1.3 with --client and 1.4 with --wp-cli or saved --plugin-coverage. A
+    rematch keeps the list metadata and recalculates saved coverage. It writes at least 1.2. The
+    number in parentheses is the first format with that field.
 
 scanner_version  (string)
     FleetRune version that collected the components. A rematch keeps it, even for an older scan.
@@ -325,6 +333,42 @@ collection_stale  (boolean)
 
 client  (string)
     (1.3) Client ID from --client. Absent when not given. A rematch keeps the ID.
+
+plugin_coverage  (object)
+    (1.4) Slugs with no advisory record, with --plugin-coverage and a WordPress dataset.
+
+plugin_coverage.plugins  (array|null)
+    Distinct plugin slugs, including must-use plugins. Null if the plugin list was unavailable.
+
+plugin_coverage.themes  (array|null)
+    Distinct theme slugs. Null if the theme list was unavailable.
+
+plugin_coverage.not_listed  (object)
+    Only with --releases. Slugs above also missing from the public directories.
+
+plugin_coverage.not_listed.plugins  (array|null)
+    Plugin slugs marked not_listed. Null if the plugin list was unavailable.
+
+plugin_coverage.not_listed.themes  (array|null)
+    Theme slugs marked not_listed. Null if the theme list was unavailable.
+
+wp_cli  (object)
+    (1.4) The saved activation list given to --wp-cli.
+
+wp_cli.file  (string)
+    File name without directories, or withheld for an unsafe name.
+
+wp_cli.exported_at  (string)
+    Modification time of the list in UTC. Copying can change it.
+
+wp_cli.unmatched  (integer)
+    Number of distinct names with no match.
+
+wp_cli.warning  (string|null)
+    unmatched or drop_php for a possible .php suffix. Null when all names matched.
+
+wp_cli.stale  (boolean)
+    The list was older than --max-wp-cli-age at collection.
 
 label  (string|null)
     Your --label text (for example a site name); null when not given. For a site without a label,
@@ -444,7 +488,8 @@ plugins[].origin_hint  (string)
     "unknown". The URI itself is never exported.
 
 plugins[].active  (boolean|null)
-    Format 1.3 can give the state from --wp-cli. Must-use plugins are then active. Otherwise null.
+    Format 1.3 or later can give the state from --wp-cli. Must-use plugins are then active.
+    Otherwise null.
 
 themes  (array|null)
     Installed themes; null when the themes directory could not be read.
@@ -486,7 +531,7 @@ themes[].requires_wordpress  (string|null)
     Requires at least header; null when absent or not a version.
 
 themes[].active  (boolean|null)
-    Format 1.3 can give the state from --wp-cli. Otherwise null.
+    Format 1.3 or later can give the state from --wp-cli. Otherwise null.
 
 composer  (array|null)
     Packages from composer.lock; null unless --include-composer was given and the file could be
@@ -1042,7 +1087,8 @@ service that is not publicly available yet, sends nothing either until you add
 `--send`. Then each request holds:
 
 - one inventory with the [fields listed above](#output-field-by-field).
-  The uploader sends 1.3 scans as 1.2. It removes `client` and sets
+  The uploader sends 1.3 and 1.4 scans as 1.2. It removes `client`,
+  `wp_cli` and `plugin_coverage` and sets
   `active` to `null` for every plugin and theme. The site label can also name a client
   or an account. The label, the Composer packages with the findings about them, and the
   reasons of accepted findings can be left out. The last two are not sent before you
@@ -1181,7 +1227,9 @@ opens a network connection and never asks a question.
    for the findings you accept. With --releases, the file name, age,
    directory counts, latest versions, requirements, the newest release
    on the installed core branch and reasons for unchecked sources.
-   With --wp-cli, activation where known. With --core-checksums, the release, counts
+   With --wp-cli, activation where known, file name, modification time,
+   unmatched count and warning code. With --plugin-coverage, slugs with
+   no advisory record. With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable

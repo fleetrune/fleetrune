@@ -53,7 +53,8 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=ID (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
-                                --wp-cli=FILE (only here, one list per site)
+                                --wp-cli=FILE (only here, one list per site),
+                                --plugin-coverage (also available for all sites)
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
@@ -64,8 +65,9 @@ The status line names stale data even on a complete scan.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
-  --plugin-coverage             as for scan, below each site on stdout. Add
-                                --releases to narrow the list. JSON stays the same.
+  --plugin-coverage             as for scan, for every site. Saves coverage in
+                                each inventory. Use fleet coverage DIR to read it.
+  --max-wp-cli-age=AGE          age limit for all activation lists (default 7d)
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
@@ -180,7 +182,7 @@ The summary shows coverage for both directories.
   `LABEL<TAB>DIR<TAB>--core-dir=wp --content-dir=content`. Each line needs both tabs; with spaces
   the options become part of the directory, and the error then says that they must follow a tab
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
-  A site takes `--client=ID`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE` and
+  A site takes `--client=ID`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE`, `--plugin-coverage` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
   `--client=ID` follows the [scan rules](scan.md#details).
   It groups sites without changing labels or file names.
@@ -191,7 +193,11 @@ The summary shows coverage for both directories.
   and 32 MiB across all inputs per run. In a directory only `checksums-*.json`
   count. A site with no matching file has a partial inventory.
   See [compare core files](../../guides/core-checksums.md).
+- `--plugin-coverage` applies to one site on its line or to all sites
+  on the command line. Supply a WordPress dataset with `--advisories`.
+  Read the results with [`fleet coverage`](fleet.md#coverage).
 - [`--wp-cli=FILE`](scan.md#wp-cli-lists) belongs on the site line only.
+  Set `--max-wp-cli-age` on the command line for all sites.
   Keep the file outside every site. Distinct paths are checked before
   creating `--out`. Together they can have up to 32 MiB and 100,000 rows.
   A line with `--copy-failed` needs no list. Neither `--dry-run` nor

@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/model"
 )
@@ -125,7 +126,7 @@ func CoverageGaps(inv *model.Inventory) []string {
 
 func (o Options) coverageLines(inv *model.Inventory) []string {
 	c := coverageOf(inv)
-	if len(c.gaps) == 0 && c.mustUse == 0 && o.MissingRecords.Plugins == nil && o.MissingRecords.Themes == nil {
+	if len(c.gaps) == 0 && c.mustUse == 0 && inv.PluginCoverage == nil && inv.WPCLI == nil {
 		return nil
 	}
 	inventory := "complete"
@@ -192,14 +193,43 @@ func (o Options) coverageLines(inv *model.Inventory) []string {
 	}
 	lines := []string{"Inventory: " + inventory, "Versions: " + versions,
 		"Vulnerability data: " + data + "."}
-	return append(lines, o.PluginCoverage(inv)...)
+	if note := ActivationList(inv); note != "" {
+		lines = append(lines, note)
+	}
+	return append(lines, PluginCoverage(inv)...)
+}
+
+// ActivationList uses the collection time even after a rematch.
+func ActivationList(inv *model.Inventory) string {
+	m := inv.WPCLI
+	if m == nil {
+		return ""
+	}
+	collected, _ := ParseTime(inv.CollectedAt)
+	exported, _ := ParseTime(m.ExportedAt)
+	days := (collected.Unix() - exported.Unix()) / 86400
+	if collected.Before(exported.AddDate(0, 0, int(days))) {
+		days--
+	}
+	age := plural(int(days), "day", "days") + " old"
+	if exported.After(collected) {
+		age = "after the scan"
+	}
+	line := "activation list from " + exported.Format(time.DateOnly) + " (" + age + "); " + plural(m.Unmatched, "name", "names") + " did not match"
+	if m.Stale {
+		line += " (stale)"
+	}
+	if deref(m.Warning) == model.WPCLIDropPHP {
+		line += ". For a single-file plugin, drop .php from the name"
+	}
+	return line + "."
 }
 
 // PluginCoverage is shared by scan and scan-all. The absence of a
 // finding does not establish that the dataset had no record for a slug.
-func (o Options) PluginCoverage(inv *model.Inventory) []string {
-	missing := o.MissingRecords
-	if missing.Plugins == nil && missing.Themes == nil {
+func PluginCoverage(inv *model.Inventory) []string {
+	missing := inv.PluginCoverage
+	if missing == nil {
 		return nil
 	}
 	var lines []string
@@ -214,42 +244,37 @@ func (o Options) PluginCoverage(inv *model.Inventory) []string {
 		}
 		lines = append(lines, s+".")
 	}
-	if inv.ReleaseData == nil {
-		if missing.Plugins != nil {
-			list("Plugin slugs with no advisory record", missing.Plugins)
-		}
-		if missing.Themes != nil {
-			list("Theme slugs with no advisory record", missing.Themes)
-		}
+	if missing.Plugins != nil {
+		list("Plugin slugs with no advisory record", missing.Plugins)
+	}
+	if missing.Themes != nil {
+		list("Theme slugs with no advisory record", missing.Themes)
+	}
+	if missing.NotListed == nil {
 		return append(lines, "Public directories were not checked. Add --releases to narrow the list. A slug alone cannot identify the software.")
 	}
 
 	// An extra file in a listed folder says nothing about the publisher.
 	// Keep an explicit custom source separate from a missing directory row.
-	states := map[string]string{}
+	customSource := map[string]bool{}
 	for x := range inv.Installations() {
-		if x.Release == nil || x.Type != model.ComponentPlugin && x.Type != model.ComponentTheme {
-			continue
-		}
-		name := x.Type + " " + x.Slug
-		if x.Release.State == model.ReleaseNotListed || deref(x.Release.Reason) == model.ReleaseCustom {
-			states[name] = x.Release.State
+		if x.Release != nil && deref(x.Release.Reason) == model.ReleaseCustom {
+			customSource[x.Type+" "+x.Slug] = true
 		}
 	}
 	var absent, custom []string
-	add := func(typ string, slugs []string) {
+	add := func(typ string, slugs, notListed []string) {
+		for _, slug := range notListed {
+			absent = append(absent, typ+" "+slug)
+		}
 		for _, slug := range slugs {
-			name := typ + " " + slug
-			switch states[name] {
-			case model.ReleaseNotListed:
-				absent = append(absent, name)
-			case model.ReleaseOwnSource:
+			if name := typ + " " + slug; customSource[name] {
 				custom = append(custom, name)
 			}
 		}
 	}
-	add(model.ComponentPlugin, missing.Plugins)
-	add(model.ComponentTheme, missing.Themes)
+	add(model.ComponentPlugin, missing.Plugins, missing.NotListed.Plugins)
+	add(model.ComponentTheme, missing.Themes, missing.NotListed.Themes)
 	list("Missing from the public directory and advisory data", absent)
 	if len(custom) > 0 {
 		list("Custom update source and no advisory record", custom)

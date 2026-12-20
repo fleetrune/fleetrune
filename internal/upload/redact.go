@@ -32,7 +32,7 @@ import (
 // and paths that only a checksum file can list, under wp-admin/, wp-includes/
 // and the named files at the core root. Without it the site could look safer.
 //
-// The local client name and known activation states are always removed.
+// The client ID, activation states, list metadata and coverage stay local.
 // Nothing else changes, and nothing unknown is sent: the report is decoded
 // strictly, every field of the format is known, and the bytes that are sent
 // must decode to the original with exactly the removed values changed.
@@ -54,8 +54,9 @@ type Removal struct {
 // which it sums up in one line; and composer_development_left_out, which it
 // names. It also counts advisory records to check by hand. Removing Composer
 // removes these records with the rest of composer_advisories. Format 1.3
-// adds a client name and activation. Neither goes to Cloud. Oldest first.
-var knownSchemas = []string{"1.0", "1.1", "1.2", "1.3"}
+// adds a client ID and activation. Format 1.4 adds plugin coverage and
+// activation list metadata. None of these go to Cloud. Oldest first.
+var knownSchemas = []string{"1.0", "1.1", "1.2", "1.3", "1.4"}
 
 // Errors of Redact, besides those of report.Decode.
 var (
@@ -92,7 +93,7 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	want := *inv
 	e := &editor{data: data}
 	top := e.object(span{0, len(data)})
-	if inv.SchemaVersion == model.SchemaVersionSite {
+	if model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionSite) {
 		// Cloud reads through 1.2. Keep all six checks and the advice.
 		want.SchemaVersion = model.SchemaVersionAdvice
 		e.set(top["schema_version"], `"`+want.SchemaVersion+`"`)
@@ -103,23 +104,9 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 			e.clearActivation(top["themes"], len(inv.Themes), func(i int) **bool { return &want.Themes[i].Active })
 		}
 	}
-	if inv.Client != "" {
-		// Remove the member with its preceding comma, or the following
-		// comma if first. Use decoded keys even for escaped field names.
-		want.Client = ""
-		client := top["client"]
-		start := 0
-		for _, member := range top {
-			if member.end < client.start {
-				start = max(start, member.end)
-			}
-		}
-		end := client.end
-		if start == 0 {
-			start = bytes.IndexByte(data, '{') + 1
-			end += bytes.IndexByte(data[end:], ',') + 1
-		}
-		e.set(span{start, end}, "")
+	if inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil {
+		want.Client, want.WPCLI, want.PluginCoverage = "", nil, nil
+		e.removeLocal(top)
 	}
 	if r.Label && inv.Label != nil {
 		want.Label = nil
@@ -147,6 +134,38 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 		return nil, nil, errRedact
 	}
 	return out, got, nil
+}
+
+// removeLocal cuts each run of adjacent local fields in one edit, with
+// the preceding comma or, at the beginning, the following comma. Keys
+// have already been decoded, including escaped spellings.
+func (e *editor) removeLocal(top map[string]span) {
+	var keys []string
+	for key := range top {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b string) int { return top[a].start - top[b].start })
+	previous, end := 0, 0
+	for _, key := range keys {
+		switch key {
+		case "client", "plugin_coverage", "wp_cli":
+			end = top[key].end
+			continue
+		}
+		if end != 0 {
+			start := previous
+			if start == 0 {
+				start = bytes.IndexByte(e.data, '{') + 1
+				end += bytes.IndexByte(e.data[end:], ',') + 1
+			}
+			e.set(span{start, end}, "")
+			end = 0
+		}
+		previous = top[key].end
+	}
+	if end != 0 {
+		e.set(span{previous, end}, "")
+	}
 }
 
 // clearActivation restores the required null in each entry with a known state.

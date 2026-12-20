@@ -160,7 +160,10 @@ func Messages(v any, failOn bool) []Message {
 			}
 		}
 	}
+	add(false, listNotes(v)...)
 	switch x := displayOrder(v).(type) {
+	case CoverageList:
+		add(true, x.gaps()...)
 	case ClientViews:
 		for _, c := range x.ByClient {
 			for _, m := range Messages(c.View, failOn) {

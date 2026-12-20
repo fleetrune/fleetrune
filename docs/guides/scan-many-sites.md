@@ -223,13 +223,17 @@ fleetrune scan-all --out="$demo/inventories/2026-12-15" --advisories=testdata/ad
 
 `cat -A` (`cat -et` on macOS) shows a tab as `^I`. With spaces instead of the tabs, the options
 become part of the directory and the site ends with "the scan directory does not exist", with a
-hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`, `--core-checksums`, `--wp-cli` and
+hint that they must follow a tab. Only `--client`, `--core-dir`, `--content-dir`, `--core-checksums`, `--wp-cli`, `--plugin-coverage` and
 `--copy-failed` can be given per site; the other flags apply to the whole run.
 
 To [compare core files](core-checksums.md) add `--core-checksums=FILE` to the site's options
 too, or give `scan-all` a directory with `--core-checksums=DIR`. A site with no matching release
 or locale has a partial scan (exit 1). A site without that option uses the file given to
 `scan-all`, if any.
+
+Use [`--plugin-coverage`](premium-and-custom-plugins.md) with a WordPress
+dataset for one site or the whole run. Read the lists with
+`fleet coverage DIR --by=client`.
 
 ### Add a saved WP-CLI list
 

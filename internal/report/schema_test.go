@@ -748,7 +748,7 @@ func TestClientSchema(t *testing.T) {
 
 func TestActivationSchema(t *testing.T) {
 	root := loadSchema(t)
-	for _, v := range []string{"1.0", "1.1", "1.2", "1.3"} {
+	for _, v := range []string{"1.0", "1.1", "1.2", "1.3", "1.4"} {
 		for _, tc := range []struct {
 			kind   string
 			active bool
@@ -762,6 +762,8 @@ func TestActivationSchema(t *testing.T) {
 				inv.Extend12()
 			} else if v == "1.3" {
 				inv.Extend13()
+			} else if v == "1.4" {
+				inv.Extend14()
 			}
 			if tc.kind == "theme" {
 				inv.Themes = []model.Theme{theme("example", "1")}
@@ -770,7 +772,7 @@ func TestActivationSchema(t *testing.T) {
 				inv.Plugins = []model.Plugin{plugin("example", "1")}
 				inv.Plugins[0].Kind, inv.Plugins[0].Active = tc.kind, &tc.active
 			}
-			valid := v == "1.3" && (tc.kind != "must_use" || tc.active)
+			valid := (v == "1.3" || v == "1.4") && (tc.kind != "must_use" || tc.active)
 			if err := Validate(inv); (err == nil) != valid {
 				t.Errorf("%s %+v Validate: %v", v, tc, err)
 			}
@@ -784,6 +786,34 @@ func TestActivationSchema(t *testing.T) {
 			if err := schemaValidate(t, root, data); (err == nil) != valid {
 				t.Errorf("%s %+v schema: %v", v, tc, err)
 			}
+		}
+	}
+}
+
+func TestInventory14Schema(t *testing.T) {
+	root := loadSchema(t)
+	base := string(render(t, advisedSite(), FormatJSON, Options{}))
+	base = strings.Replace(base, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1)
+	list := `{"file":"list.json","exported_at":"2026-12-01T10:00:00Z","unmatched":1,"warning":"unmatched","stale":true}`
+	for _, tc := range []struct{ from, to string }{
+		{"", ""},
+		{"list.json", "../list"},
+		{"list.json", `a\\b`},
+		{"2026-12-01T10:00:00Z", "x"},
+		{`"unmatched":1`, `"unmatched":5001`},
+		{`"unmatched":1`, `"unmatched":-1`},
+		{`"unmatched":1`, `"unmatched":0`},
+		{`"warning":"unmatched"`, `"warning":null`},
+		{`"warning":"unmatched"`, `"warning":"free text"`},
+		{list, "null"},
+	} {
+		doc := strings.Replace(base, "{", `{"wp_cli":`+strings.Replace(list, tc.from, tc.to, 1)+",", 1)
+		valid := tc.from == ""
+		if _, err := Decode(strings.NewReader(doc)); (err == nil) != valid {
+			t.Errorf("Decode %s: %v", tc.to, err)
+		}
+		if err := schemaValidate(t, root, []byte(doc)); (err == nil) != valid {
+			t.Errorf("schema %s: %v", tc.to, err)
 		}
 	}
 }

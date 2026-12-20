@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/safeopen"
@@ -33,24 +34,26 @@ func Read(path string, roots []string, max int64) (data []byte, resolved string,
 		}
 		return nil, "", err
 	}
-	return read(resolved, roots, max)
+	data, resolved, _, err = read(resolved, roots, max)
+	return data, resolved, err
 }
 
-// ReadNoFollow refuses a final link. On Unix check both the supplied
+// ReadNoFollow refuses a final link and returns the modification time
+// from the handle used to read the file. On Unix check both the supplied
 // directories and the resolved parent. A link below a site must not
 // lead back out to an option file. Windows checks each handle on open.
-func ReadNoFollow(path string, roots []string, max int64) ([]byte, string, error) {
+func ReadNoFollow(path string, roots []string, max int64) ([]byte, string, time.Time, error) {
 	if runtime.GOOS != "windows" {
 		dir, base := filepath.Split(path)
 		if dir == "" {
 			dir = "."
 		}
 		if base == "" || base == "." || base == ".." {
-			return nil, "", safeopen.ErrNotRegular
+			return nil, "", time.Time{}, safeopen.ErrNotRegular
 		}
 		real, err := outsideDir(dir, roots)
 		if err != nil {
-			return nil, "", err
+			return nil, "", time.Time{}, err
 		}
 		path = filepath.Join(real, base)
 	}
@@ -102,23 +105,23 @@ func outsideDir(dir string, roots []string) (string, error) {
 	return parent, nil
 }
 
-func read(resolved string, roots []string, max int64) ([]byte, string, error) {
+func read(resolved string, roots []string, max int64) ([]byte, string, time.Time, error) {
 	if err := CheckOutside(resolved, roots); err != nil {
-		return nil, "", err
+		return nil, "", time.Time{}, err
 	}
-	f, _, err := safeopen.Open(resolved, max)
+	f, info, err := safeopen.Open(resolved, max)
 	if err != nil {
-		return nil, "", err
+		return nil, "", time.Time{}, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {
-		return nil, "", safeopen.ErrUnreadable
+		return nil, "", time.Time{}, safeopen.ErrUnreadable
 	}
 	if int64(len(data)) > max {
-		return nil, "", safeopen.ErrTooLarge
+		return nil, "", time.Time{}, safeopen.ErrTooLarge
 	}
-	return data, resolved, nil
+	return data, resolved, info.ModTime().UTC(), nil
 }
 
 // CheckOutside returns an *InsideError when path lies inside one of the roots.
