@@ -279,8 +279,11 @@ The test suite runs the scripts of both templates in a shell, with test data and
 fetch: a clean site, findings, accepted findings, a partial scan, a failed fetch with and without
 earlier data, old data, with and without `composer.lock`.
 
-The GitHub template of 0.5.0 was also run on GitHub on 20 December 2026, in a
-private repository with a sample site and real data from all three sources:
+The GitHub template was also run on GitHub on 20 December 2026, in a
+private repository with a sample site and real data from all three sources,
+with `FLEETRUNE_REF: v0.5.0`. The first three rows used the template as
+released in 0.5.0. The other rows used this version of the template: in
+0.5.0, a job that failed on findings did not also name old data.
 
 | Case | Result |
 | --- | --- |
