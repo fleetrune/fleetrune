@@ -67,7 +67,12 @@ func TestHostileNamesEveryView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, s := range sites {
+		s.Inv.WPCLI = &model.WPCLIMeta{File: "list.json", ExportedAt: s.Inv.CollectedAt}
+		s.Inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"private"}, Themes: []string{}}
+	}
 	views := map[string]any{
+		"coverage":   Coverage(sites),
 		"summary":    Summary(sites, testNow),
 		"find":       Search(sites, q),
 		"components": Components(sites, false),
@@ -241,8 +246,13 @@ func TestAttributionTravelsWithAdvisoryContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	squash := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, "\\", "")), " ") }
+	for _, s := range sites {
+		s.Inv.WPCLI = &model.WPCLIMeta{File: "list.json", ExportedAt: s.Inv.CollectedAt}
+		s.Inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"private"}, Themes: []string{}}
+	}
 	views := map[string]any{
-		"summary": Summary(sites, testNow), "find": Search(sites, q), "components": Components(sites, false),
+		"coverage": Coverage(sites),
+		"summary":  Summary(sites, testNow), "find": Search(sites, q), "components": Components(sites, false),
 		"findings": Findings(sites, ""), "findings-high": Findings(sites, model.SeverityHigh), "diff": Diff(pair[0], pair[1]),
 		"fleetdiff": DiffSites(pair[0], pair[1], false), "fleetdiff-new": DiffSites(pair[0], pair[1], false).Filter("", true), "fleetdiff-fleet": DiffFleets(sites[:1], sites, false, nil),
 	}

@@ -161,6 +161,7 @@ type FleetDiffTotals struct {
 
 // FleetDiff compares two scans of many sites.
 type FleetDiff struct {
+	ActivationLists
 	MinSeverity string          `json:"min_severity"` // as in FindingList
 	NewOnly     bool            `json:"new_only"`
 	Totals      FleetDiffTotals `json:"totals"`
@@ -517,6 +518,7 @@ func newFleetDiff(sites []SiteDiff, notLoaded []string) FleetDiff {
 	t := &d.Totals
 	for i := range d.Sites {
 		s := &d.Sites[i]
+		d.ActivationLists.add(s.Site, s.after)
 		if s.Raised == nil {
 			s.Raised = []RaisedFinding{}
 		}

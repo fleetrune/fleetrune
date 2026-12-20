@@ -67,7 +67,16 @@ fleetrune scan snapshots/example.com --wp-cli=lists/shop.json --advisories=data/
 For just one list, pass `--wp-cli=lists/plugins.json` or
 `--wp-cli=lists/themes.json` directly. Keep each site's list private and
 separate. Refresh it with the copy. If the export fails, stop the job or
-leave the option out. FleetRune cannot check its age or which site it came from.
+leave the option out. FleetRune cannot check which site it came from.
+
+The inventory keeps the file name without its directories. Use a name
+you can share. The scan takes the file modification time as the export
+date. Copying can change it. Keep the time when you copy the file.
+A report can say “activation list from 2026-12-07 (8 days old); 2 names did not match”.
+Check the site and slug spelling. Only stderr lists the unmatched names,
+up to five. A list older than seven days at the scan is marked stale.
+Use `--max-wp-cli-age=2d` on `scan` or `scan-all` for a two-day limit.
+A rematch keeps the age at the scan.
 
 Try a [made-up list](../../testdata/wp-cli.json) in a source checkout.
 

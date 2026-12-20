@@ -65,6 +65,7 @@ const (
 	ExpiresSoonDays       = 30        // an acceptance that ends within this many days is named in advance
 	MaxReasonLen          = 500       // reason of an accepted finding
 	ScanDeadline          = 30 * time.Second
+	DefaultMaxWPCLIAge    = 7 * 24 * time.Hour
 	DefaultMaxAdvisoryAge = 7 * 24 * time.Hour
 	// DefaultMaxCollectionAge applies to saved component lists only.
 	DefaultMaxCollectionAge = 7 * 24 * time.Hour

@@ -36,6 +36,7 @@ func fleetFields() (string, error) {
 		{"updates", fleet.ReleaseList{}},
 		{"find", fleet.FindResult{}},
 		{"components", fleet.ComponentMatrix{}},
+		{"coverage", fleet.CoverageList{}},
 		{"findings", fleet.FindingList{}},
 		{"findings by site", fleet.FindingList{BySite: []fleet.SiteWork{}}},
 		{"diff for two files", fleet.DiffResult{}},
@@ -134,6 +135,8 @@ func fleetRow(b *strings.Builder, owner, name, link string) error {
 }
 
 var objectNames = map[string]string{
+	"CoverageRow":        "Slug without advisory data",
+	"ActivationLists":    "Saved activation lists",
 	"Activation":         "Activation filter",
 	"SiteWork":           "Work on a site",
 	"ComponentWork":      "Work on a component",
@@ -170,6 +173,11 @@ var objectNames = map[string]string{
 
 // Qualify a name when the same key means something else in another table.
 var fleetMeanings = map[string]string{
+	"activation_lists":                       "Only for sites with a saved list. Site, export date, age at the scan and names without a match, as a count. A stale list is marked.",
+	"CoverageList.checked":                   "Sites with saved plugin coverage.",
+	"CoverageList.without_coverage":          "Sites without a saved comparison. Their findings cannot answer this question.",
+	"CoverageList.components":                "One entry per type, slug and site with no advisory record.",
+	"directory":                              "With release data, not_listed for a slug missing from the directory and not_confirmed otherwise. Without release data, not_checked.",
 	"active":                                 "Only with an activation filter. True for --active, false for --inactive. Both leave out unknown entries.",
 	"advisory":                               "ID or CVE number given with --advisory. Absent without that filter.",
 	"by_site":                                "Sites with open findings shown, in priority order. Only with --by=site.",

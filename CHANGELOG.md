@@ -9,6 +9,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [Inventory 1.4](docs/reference/inventory-schema.md#what-14-adds) saves
+  `--plugin-coverage` for plugins and themes. Give the option to
+  `scan-all` or to individual sites. List slugs without records with
+  `fleet coverage DIR`, also with `--client` or `--by=client`.
+- `--wp-cli` saves the file name, modification time and unmatched count
+  with a warning code in 1.4. Reports and fleet views flag lists older
+  than `--max-wp-cli-age` at collection (default seven days).
+  [Upgrade readers first](docs/start/upgrade.md#from-05-to-the-next-release).
+
 - **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
@@ -16,7 +25,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `fleetrune-upload` previews each report in one or two lines. Use
   `--details` for the full preview. Both count findings once per advisory,
   component and site. The full preview gives the record count too when it differs. Uploads and
-  `--print-body` stay the same. No inventory format or exit code changed.
+  `--print-body` stay the same.
 - Full upload previews count the records to be sent.
 - `fleetrune-upload` can preview without `--url` and warns for each
   `SITE-ID` in a template. `--send` still needs an address and valid IDs.
@@ -33,9 +42,10 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `fleetrune-upload` together on `next`.
 - When FleetRune Cloud opens, the release archives and the Homebrew cask
   will hold three programs instead of two.
-- `fleetrune-upload` reads original scans through 1.3. FleetRune Cloud
-  accepts through 1.2. The uploader sends a 1.3 scan as 1.2 after
-  removing `client` and setting each `active` to `null`. The full preview
+- `fleetrune-upload` reads original scans through 1.4. FleetRune Cloud
+  accepts through 1.2. The uploader sends 1.3 and 1.4 scans as 1.2 after
+  removing `client`, `plugin_coverage` and `wp_cli` and setting each
+  `active` to `null`. The full preview
   counts plugin and theme activation states. They stay local.
   Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:

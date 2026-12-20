@@ -182,6 +182,11 @@ fleetrune: error: no WordPress core found: --core-dir=web/wp has no wp-includes/
   Keep warnings out of stdout. If a custom column or a repeated key
   causes trouble, export only `--fields=name,status --format=json`.
   Combine lists in one object. Do not concatenate two arrays.
+- **Stale activation list.** Export it again with the snapshot. Check
+  the file modification time and the clocks. By default the scan flags
+  lists older than seven days. A rematch keeps that result.
+- **No saved coverage.** Scan with `--plugin-coverage` and a WordPress
+  dataset. An earlier inventory cannot tell which slugs had no record.
 - **Truncated JSON.** The line and byte column mark the end of the
   file. Save the full export again and check that the copy finished.
 - **No match for `hello.php`.** Use the slug `hello` in the list. For a
@@ -488,7 +493,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
@@ -706,13 +711,13 @@ Usage errors (exit 2):
 
 | Message | Fix |
 | --- | --- |
-| `unknown fleet subcommand "bogus" (use summary, find, components, updates, findings, diff, brief or check-answer)` | |
-| `fleet needs a subcommand before flags: summary, find, components, updates, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
+| `unknown fleet subcommand "bogus" (use summary, find, components, coverage, updates, findings, diff, brief or check-answer)` | |
+| `fleet needs a subcommand before flags: summary, find, components, coverage, updates, findings, diff, brief or check-answer` | `fleetrune fleet summary DIR --format=csv`, not `fleetrune fleet --format=csv summary DIR` |
 | `fleet summary needs at least one inventory file or directory` | give files or a directory |
 | `fleet diff takes exactly two inventory files or two directories: OLD NEW` | the older one first |
 | `fleet diff compares two inventory files, or two directories, not one of each` | |
 | `fleet diff was given the same directory twice; give the older one first and then the newer one` | |
-| `fleet needs a subcommand: summary, find, components, updates, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
+| `fleet needs a subcommand: summary, find, components, coverage, updates, findings, diff, brief or check-answer` | `fleetrune fleet` alone; the help is printed on stderr |
 | `--min-severity must be informational, low, medium, high, critical or exploited, or a level and exploited, such as high,exploited` | |
 | `--format must be text, markdown, csv or json` | |
 | `fleet find: invalid type (use plugin, theme, composer, core or any)` | singular: `--type=plugin` |
@@ -763,7 +768,9 @@ They name the first field they do not know. For 1.2 that can be
 on a release comparison or `unknown field "composer_development_left_out"`
 on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
-A client name or a known state from `--wp-cli` needs 1.3.
+A client name or known activation state needs at least 1.3.
+Saved coverage and WP-CLI list details need 1.4.
+[Upgrade readers first](start/upgrade.md#from-05-to-the-next-release).
 Reading 1.3 needs FleetRune 0.5.0 or later.
 [Upgrade the reader](start/upgrade.md#from-04-to-05) before scanning again.
 
@@ -818,7 +825,7 @@ These exit 4.
 
 ## fleetrune validate, schema, help, version
 
-In 1.2 and 1.3, "inconsistent with format" means the named build is
+From 1.2 on, "inconsistent with format" means the named build is
 too old to have written the inventory. On a rematch check `matched_by`.
 "More than 24 hours after collected_at" means the file claims a scan
 with later advisory data. Check both clocks and use the original file.
@@ -917,7 +924,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
 - **"check the clocks"** next to the dataset date: the dataset's
   `fetched_at` is later than the scan time, by at most 24 hours: one of the
   clocks is wrong. Beyond 24 hours the dataset counts as stale in formats
-  1.0 and 1.1. A 1.2 or 1.3 scan refuses that fetch time (exit 2).
+  1.0 and 1.1. A scan in 1.2 or later refuses that fetch time (exit 2).
 - **"in the future by"** next to the collection date on a rematch means
   the collection clock was ahead. The difference is rounded up to whole hours.
 - **The sample dataset is stale** from 21 December 2026, 7 days after its

@@ -48,8 +48,8 @@
 # A relative path starts in the working directory. A missing override stops the run.
 #
 # With data/osv-packagist.json the automatic Composer check needs at least
-# inventory 1.2 for sites without composer.lock. A client name or a known
-# activation state needs 1.3. Upgrade readers before scanning.
+# inventory 1.2 for sites without composer.lock. A client name needs 1.3.
+# A WP-CLI list needs 1.4. Upgrade readers before scanning.
 #
 # DIR/accepted.json, if it is there, names the findings you have accepted.
 #

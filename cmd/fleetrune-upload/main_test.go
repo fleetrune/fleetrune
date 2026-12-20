@@ -1233,7 +1233,7 @@ func TestInvalidReportsStayHere(t *testing.T) {
 	dir, sites := fleet(t)
 	write(t, filepath.Join(dir, "acme.json"), `{"password": "\u001b[2J"}`)
 	b, _ := os.ReadFile(filepath.Join(dir, "blog.json"))
-	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.4"`, 1))
+	write(t, filepath.Join(dir, "blog.json"), strings.Replace(string(b), `"1.0"`, `"1.5"`, 1))
 	o := exec(t, dir, "--url="+s.URL, "--sites="+sites, "--send")
 	want(t, o, 1, "acme.json", "blog.json: not sent: the report has a newer format than this version of fleetrune-upload can describe", "1 stored", "2 not sent")
 	if s.requests() != 1 || strings.Contains(o.stderr, "\x1b") {
@@ -1889,5 +1889,32 @@ func TestUploadActivation(t *testing.T) {
 	want(t, body, 0, `"schema_version": "1.2"`, `"active": null`)
 	if strings.Contains(body.stdout, "private-team") || strings.Contains(body.stdout, `"active": false`) || strings.Contains(body.stdout, `"active": true`) {
 		t.Fatal(body)
+	}
+}
+
+func TestUploadInventory14(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.json")
+	inv := releaseReport(t, path, time.Hour)
+	inv.Extend14()
+	inv.Client = "private-team"
+	inv.Plugins[0].Active, inv.Themes[0].Active = new(false), new(true)
+	inv.WPCLI = &model.WPCLIMeta{File: "private-list.json", ExportedAt: inv.CollectedAt}
+	inv.Advisories = &model.AdvisoryMeta{Source: "wordfence", FetchedAt: inv.CollectedAt, Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
+	inv.Checks[4] = model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
+	inv.Findings = []model.Finding{}
+	inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"agency-tools"}, Themes: []string{}}
+	inv.PluginCoverage.NotListed = inv.MissingFromDirectory()
+	data, err := report.MarshalJSON(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, string(data))
+	want(t, details(t, path, "--site="+idA), 0, "WP-CLI list details and plugin coverage are not sent")
+	body := exec(t, path, "--print-body", "--remove-label")
+	want(t, body, 0, `"schema_version": "1.2"`, `"active": null`, `"release_data"`)
+	for _, local := range []string{"private-team", "private-list.json", "wp_cli", "plugin_coverage", `"active": false`, `"active": true`} {
+		if strings.Contains(body.stdout, local) {
+			t.Errorf("sent %s", local)
+		}
 	}
 }

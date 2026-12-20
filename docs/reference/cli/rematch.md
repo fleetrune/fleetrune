@@ -18,7 +18,8 @@ Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FILE [flags]
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
-A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2.
+A rematch keeps the client and activation states. It keeps WP-CLI list details
+and checks saved plugin coverage against the new data. It writes at least 1.2.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -99,8 +100,10 @@ that needed site files keeps its original result, including skipped entries,
 core differences and failures. With no saved packages, or no dataset for
 them, `composer_advisories` is null. A supplied file must still be valid.
 
-A rematch keeps plugin and theme activation from the collection.
-Use `scan --wp-cli=FILE` on a fresh copy to change it.
+Plugin and theme activation, the WP-CLI list date, the unmatched count
+and warnings stay as collected. Use `scan --wp-cli=FILE` on a fresh copy
+to change them. If the inventory has `plugin_coverage`, a rematch
+recalculates it with the new dataset.
 
 A rematch compares advisories only. It keeps `release_data` and every
 `release` object exactly as collected: they describe the
@@ -110,7 +113,7 @@ releases, scan again with `--releases`.
 
 ## Inputs and output
 
-- Give one inventory of format 1.0, 1.1, 1.2 or 1.3, or a directory with up
+- Give one inventory of format 1.0 through 1.4, or a directory with up
   to 5,000 of them. The limit is 8 MiB per inventory on input and output.
   Newer formats are refused. Each file passes [validation](validate-and-schema.md).
   The program cannot prove who made an inventory. Protect the originals.
@@ -124,8 +127,7 @@ releases, scan again with `--releases`.
 - With `--out-dir`, text gives one line per saved file with status and
   counts. Without it, text shows each full report. Markdown and JSON
   keep their full output either way. The directory holds individual
-  inventories in [1.2](../inventory-schema.md#what-12-adds) or
-  [1.3](../inventory-schema.md#what-13-adds). A rematch keeps the client
+  inventories in 1.2 through [1.4](../inventory-schema.md#what-14-adds). A rematch keeps the client
   and activation states from the original scan.
   An array on stdout is for a JSON reader.
   Give the individual files to `report`, `validate` and `fleet`.

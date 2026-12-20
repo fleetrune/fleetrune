@@ -40,9 +40,9 @@ Output:
                                 for tickets and maintenance reports
   --plugin-coverage             with --advisories, list plugin and theme slugs
                                 without WordPress advisory records. Add --releases
-                                to see only those missing from the public directory
-                                or with a custom update source. Up to 10 per list.
-                                Text and Markdown only. No effect on --fail-on.
+                                to flag slugs missing from the public directory.
+                                Text and Markdown show up to 10 per list. JSON
+                                keeps every slug in 1.4. No effect on --fail-on.
   --all-findings                text: detail every finding. By default at most 3
                                 per component, the worst first, and a line that
                                 counts the rest by severity. json and markdown
@@ -86,8 +86,11 @@ Plugin and theme activation:
                                 A warning counts names missing from the inventory
                                 and lists up to five. Must-use plugins count as
                                 active. The scanner never runs WP-CLI.
-                                Up to 2 MiB and 5,000 entries. Known states need
-                                format 1.3. Severity and --fail-on stay the same.
+                                Up to 2 MiB and 5,000 entries. Format 1.4 saves
+                                the file name, modification time, unmatched count
+                                and warning code. Severity and --fail-on stay the same.
+  --max-wp-cli-age=AGE          mark older lists stale at scan time (default 7d).
+                                Use a positive duration such as 36h or 14d.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -147,7 +150,7 @@ Vulnerability check:
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
                                 more than 24 hours after the scan counts as stale too.
                                 This applies to each dataset and the --exploited list.
-                                A 1.2 or 1.3 scan refuses WordPress or Composer data fetched
+                                A scan in 1.2 or later refuses WordPress or Composer data fetched
                                 more than 24 hours after the scan
 
 What to read:
@@ -218,16 +221,15 @@ See 'fleetrune help exit-codes'.
   dataset and [Composer packages](../../guides/check-composer-packages.md) with another. The
   Composer dataset needs `--include-composer`. A scan with only that one is partial, because
   core, plugins and themes were not checked.
-- **`--plugin-coverage`** needs `--advisories` and text or Markdown.
+- **`--plugin-coverage`** needs `--advisories`. JSON saves every slug in `plugin_coverage`.
   It counts plugin and theme slugs without a record in the WordPress
-  dataset, even for another version. Each list shows up to ten names.
+  dataset, even for another version. Text and Markdown show up to ten names per list.
   Without release data this includes free software. Add `--releases`
-  to list only slugs [missing from the public directory](../../guides/find-updates.md)
+  to flag slugs [missing from the public directory](../../guides/find-updates.md)
   (`not_listed`) and, separately, those with a custom update source.
   A directory snapshot can miss entries. Neither list proves a component
   is private. [Check the source](../../guides/premium-and-custom-plugins.md).
-  Saved inventories lack the record counts per slug needed to repeat
-  this check in `fleet`. A component with no findings can have records
+  Read saved lists with [`fleet coverage`](fleet.md#coverage). A component with no findings can have records
   for other versions.
 - **`--exploited`**: marks findings that attackers are
   [known to use](../../guides/known-exploited.md). It needs `--advisories`.
@@ -252,9 +254,9 @@ See 'fleetrune help exit-codes'.
   `--releases`, `--core-checksums` or `--no-composer-dev`, when
   `--include-composer=if-present` finds no lockfile, when the report
   lists advisories to check by hand, or instead of 1.1
-  when `update_advice` says more than `update_to`. A client name or any
-  known state from `--wp-cli` needs [1.3](../inventory-schema.md#what-13-adds).
-  A [rematch](rematch.md) keeps those fields and otherwise writes 1.2. A plain scan without data still gives 1.0.
+  when `update_advice` says more than `update_to`. A client name needs 1.3.
+  Saved coverage or `--wp-cli` needs [1.4](../inventory-schema.md#what-14-adds).
+  A [rematch](rematch.md) writes at least 1.2. A plain scan without data still gives 1.0.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
 
@@ -264,6 +266,11 @@ See 'fleetrune help exit-codes'.
 file outside every site. A final symlink is refused. The limit is 2 MiB
 and 5,000 rows. One bad row refuses the file (exit 2). The scanner
 never runs WP-CLI. See [how to save the lists](../../guides/scan-a-snapshot.md#plugin-and-theme-activation).
+
+The inventory keeps the file name without directories, modification time,
+unmatched count, warning code and whether the list was stale at the scan.
+`--max-wp-cli-age=AGE` sets the limit (default `7d`, positive, up to 3,650
+days). A list exactly that old still counts as current.
 
 A warning counts names with no match in the inventory and lists up to
 five. Check that the export came from this site and that the scan found

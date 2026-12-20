@@ -13,7 +13,7 @@
 # Format 1.2 after a rematch, with update advice, with core checksums, with both, with
 # --no-composer-dev, and with --no-composer-dev and core checksums together,
 # and what fleetrune-upload sends of them. Format 1.3 with a client,
-# activation or both, and the 1.2 reports sent to Cloud.
+# 1.4 with coverage, activation or both, and the 1.2 reports sent to Cloud.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -113,7 +113,8 @@ sed 's/cache-control/unused-plugin/g' "$ds" >"$work/known.json"
 scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --accepted="$work/accepted/scan.json"
 
 scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
-scan grouped 1 testdata/sites/standard --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
+scan coverage 1 testdata/sites/standard --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
+scan grouped 1 testdata/sites/standard --plugin-coverage --releases=testdata/advisories/sample-releases.json --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
 "$work/fleetrune" rematch "$work/docs/grouped.json" --advisories="$ds" --format=json >"$work/docs/grouped-rematch.json" || [[ $? == 1 ]]
 scan releases 0,1 testdata/sites/standard --releases=testdata/advisories/sample-releases.json --include-composer
 sed 's/"branches":{/"branches":{"6.7":"6.7.13",/' testdata/advisories/sample-releases.json >"$work/branches.json"
@@ -206,7 +207,7 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 }
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
-for name in activation client grouped; do
+for name in activation client coverage grouped; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --print-body >"$work/docs/upload-$name.json"
 done
 for name in core-differences wrong-release nodev branches; do
@@ -335,10 +336,10 @@ control(adv, "dataset record without affected ranges", ds, lambda d: d["records"
 
 marked = load(pathlib.Path(sys.argv[2]) / "accepted-11.json")
 activation = load(pathlib.Path(sys.argv[2]) / "activation.json")
-if (activation["schema_version"] != "1.3" or
+if (activation["schema_version"] != "1.4" or
         not any(p["active"] is False for p in activation["plugins"]) or
         not any(t["active"] is True for t in activation["themes"])):
-    sys.exit("schema-check: expected activation in 1.3")
+    sys.exit("schema-check: expected activation in 1.4")
 plain = load(pathlib.Path(sys.argv[2]) / "standard.json")
 for key in ("plugins", "themes"):
     for earlier in (plain, marked, unchecked):
@@ -351,15 +352,39 @@ control(inv, "inactive must-use plugin", activation,
 if marked["schema_version"] != "1.1":
     sys.exit("schema-check: expected a 1.1 inventory without manual checks")
 control(inv, "client in 1.2", unchecked, lambda d: d.update(client="north"))
+coverage = load(pathlib.Path(sys.argv[2]) / "coverage.json")
+if coverage["schema_version"] != "1.4" or not coverage["plugin_coverage"]["plugins"] or "not_listed" in coverage["plugin_coverage"]:
+    sys.exit("schema-check: expected saved plugin coverage alone")
+if activation["wp_cli"]["file"] != "wp-cli.json" or activation["wp_cli"]["unmatched"] != 0:
+    sys.exit("schema-check: expected activation list details")
+control(inv, "coverage in 1.3", coverage, lambda d: d.update(schema_version="1.3"))
+control(inv, "list in 1.3", activation, lambda d: d.update(schema_version="1.3"))
+control(inv, "coverage without data", coverage, lambda d: d.update(advisories=None))
+control(inv, "repeated slug", coverage, lambda d: d["plugin_coverage"]["plugins"].append(d["plugin_coverage"]["plugins"][0]))
+control(inv, "bad slug", coverage, lambda d: d["plugin_coverage"]["themes"].append("../x"))
+control(inv, "no releases", coverage, lambda d: d["plugin_coverage"].update(not_listed=dict(plugins=[], themes=[])))
+for key, value in (("file", "../list.json"), ("exported_at", "today"), ("unmatched", -1), ("warning", "unmatched"), ("stale", 1)):
+    control(inv, "invalid list " + key, activation, lambda d: d["wp_cli"].update({key: value}))
+control(inv, "free text warning", activation, lambda d: d["wp_cli"].update(unmatched=1, warning="extra"))
 released = Draft202012Validator(load("schemas/inventory-v1.2.json"), format_checker=checker)
+released13 = Draft202012Validator(load("schemas/inventory-v1.3.json"), format_checker=checker)
+old = copy.deepcopy(activation)
+old.pop("wp_cli")
+old["schema_version"] = "1.3"
+released13.validate(old)
+inv.validate(old)
 for path in pathlib.Path(sys.argv[2]).glob("*.json"):
     report = load(path)
-    if report["schema_version"] != "1.3":
-        released.validate(report)
-for name in ("activation", "client", "grouped"):
+    if report["schema_version"] != "1.4":
+        released13.validate(report)
+        if report["schema_version"] != "1.3":
+            released.validate(report)
+for name in ("activation", "client", "coverage", "grouped"):
     original = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
     sent = load(pathlib.Path(sys.argv[2]) / ("upload-" + name + ".json"))
     original.pop("client", None)
+    original.pop("wp_cli", None)
+    original.pop("plugin_coverage", None)
     original["schema_version"] = "1.2"
     for entry in original["plugins"] + original["themes"]:
         entry["active"] = None
@@ -367,7 +392,9 @@ for name in ("activation", "client", "grouped"):
         sys.exit("schema-check: unexpected change in upload of " + name)
 for name in ("grouped", "grouped-rematch"):
     report = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
-    if report["schema_version"] != "1.3" or report["client"] != "North_2" or not any(p["active"] is False for p in report["plugins"]):
+    if "not_listed" not in report["plugin_coverage"] or report["wp_cli"] != activation["wp_cli"]:
+        sys.exit("schema-check: missing coverage or changed list in " + name)
+    if report["schema_version"] != "1.4" or report["client"] != "North_2" or not any(p["active"] is False for p in report["plugins"]):
         sys.exit("schema-check: missing client or activation in " + name)
 control(inv, "client in 1.1", marked, lambda d: d.update(client="north"))
 control(inv, "details before 1.2", marked,

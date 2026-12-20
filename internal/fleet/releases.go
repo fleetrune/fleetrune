@@ -11,6 +11,7 @@ import (
 )
 
 type ReleaseList struct {
+	ActivationLists
 	Activation
 	Coverage     report.ReleaseCoverage `json:"coverage"`
 	Components   []ComponentRelease     `json:"components"`
@@ -63,6 +64,7 @@ func (filter Activation) SelectUpdates(sites, previous []Site, all bool) Release
 	list := filter.releaseList(fresh, previous, all)
 	if len(stale) > 0 {
 		excluded := filter.releaseList(stale, nil, all)
+		list.ActivationLists = listsOf(sites)
 		list.excluded = excluded.Components
 		list.excludedUpdates, _ = excluded.Coverage.UpdateCounts()
 		list.PartialSites += excluded.PartialSites
@@ -92,7 +94,7 @@ func (filter Activation) releaseList(sites, previous []Site, all bool) ReleaseLi
 		behind map[string]bool
 	}
 	groups := map[[7]string]*group{}
-	list := ReleaseList{Activation: filter, all: all, markNew: len(previous) > 0, Components: []ComponentRelease{}}
+	list := ReleaseList{ActivationLists: listsOf(sites), Activation: filter, all: all, markNew: len(previous) > 0, Components: []ComponentRelease{}}
 	for i := range sites {
 		site := &sites[i]
 		list.Coverage.AddSelected(site.Inv, filter.Active)

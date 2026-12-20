@@ -65,9 +65,9 @@ Output:
                                 for tickets and maintenance reports
   --plugin-coverage             with --advisories, list plugin and theme slugs
                                 without WordPress advisory records. Add --releases
-                                to see only those missing from the public directory
-                                or with a custom update source. Up to 10 per list.
-                                Text and Markdown only. No effect on --fail-on.
+                                to flag slugs missing from the public directory.
+                                Text and Markdown show up to 10 per list. JSON
+                                keeps every slug in 1.4. No effect on --fail-on.
   --all-findings                text: detail every finding. By default at most 3
                                 per component, the worst first, and a line that
                                 counts the rest by severity. json and markdown
@@ -111,8 +111,11 @@ Plugin and theme activation:
                                 A warning counts names missing from the inventory
                                 and lists up to five. Must-use plugins count as
                                 active. The scanner never runs WP-CLI.
-                                Up to 2 MiB and 5,000 entries. Known states need
-                                format 1.3. Severity and --fail-on stay the same.
+                                Up to 2 MiB and 5,000 entries. Format 1.4 saves
+                                the file name, modification time, unmatched count
+                                and warning code. Severity and --fail-on stay the same.
+  --max-wp-cli-age=AGE          mark older lists stale at scan time (default 7d).
+                                Use a positive duration such as 36h or 14d.
 
 Core files:
   --core-checksums=FILE|DIR     compare listed core files with local MD5 checksums.
@@ -172,7 +175,7 @@ Vulnerability check:
                                 the scan (default 7d; e.g. 36h, 14d). A dataset dated
                                 more than 24 hours after the scan counts as stale too.
                                 This applies to each dataset and the --exploited list.
-                                A 1.2 or 1.3 scan refuses WordPress or Composer data fetched
+                                A scan in 1.2 or later refuses WordPress or Composer data fetched
                                 more than 24 hours after the scan
 
 What to read:
@@ -261,7 +264,8 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=NAME (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
-                                --wp-cli=FILE (only here, one list per site)
+                                --wp-cli=FILE (only here, one list per site),
+                                --plugin-coverage (also available for all sites)
                                 and --copy-failed, from a script that copies the
                                 sites first: the copy failed, so the site is
                                 reported as not scanned without opening DIR.
@@ -272,8 +276,9 @@ The status line names stale data even on a complete scan.
                                 Up to 256 files and 32 MiB outside every site.
                                 A site with no matching file is partial (1).
   --advisories=FILE             as for scan, also twice; checked again for every site
-  --plugin-coverage             as for scan, below each site on stdout. Add
-                                --releases to narrow the list. JSON stays the same.
+  --plugin-coverage             as for scan, for every site. Saves coverage in
+                                each inventory. Use fleet coverage DIR to read it.
+  --max-wp-cli-age=AGE          age limit for all activation lists (default 7d)
   --exploited=FILE              as for scan; read once, and outside every site
   --accepted=FILE               as for scan; one file for the whole run, and it must
                                 be outside every site. An entry is reported as unused
@@ -363,6 +368,8 @@ For find, components, findings and updates, add --active or --inactive
 to show only plugins and themes in that state. Both leave out unknowns,
 core and Composer packages. Collect states with scan --wp-cli=FILE.
 The filter never narrows --fail-on. Leave it out for client reports.
+A saved activation list gives its date, age at the scan and unmatched count.
+The scan marks lists older than --max-wp-cli-age (default 7d) as stale.
 
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
@@ -389,6 +396,9 @@ Commands:
                                       a fresh update is new. An empty DIR starts
                                       the first run.
                                       Later, * marks each site with a new update.
+  coverage   FILES...                 plugin and theme slugs without advisory
+                                      records, by site. Needs saved --plugin-coverage.
+                                      Names sites without a saved comparison.
   components FILES...                 every component and the versions in use.
                                       Counts sites with a matching component.
                --client=NAME          select one client by exact name
@@ -452,7 +462,7 @@ Common flags: --format=text|markdown|csv|json  --no-color
 
 If --client matches nothing, the error lists up to ten known names.
 
-For summary, findings and updates:
+For summary, coverage, findings and updates:
   --client=NAME            select sites by the exact client name in the inventory.
                            This also selects which sites --fail-on checks.
   --by=client              one section and totals per client. Sites without a
@@ -671,7 +681,8 @@ const helpRematch = `Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FI
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
-A rematch keeps the client and activation states in 1.3. Otherwise it writes 1.2.
+A rematch keeps the client and activation states. It keeps WP-CLI list details
+and checks saved plugin coverage against the new data. It writes at least 1.2.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -795,6 +806,9 @@ Flags:
                            for less -R
   --no-color               no ANSI colour
 
+Format 1.4 can show saved plugin coverage and the age of an activation list
+at scan time, with the number of names that did not match.
+
 "Update to" names the version that a scan found to clear all findings of a
 component that have a fix, and to bring no other known vulnerability. An
 inventory of schema 1.2 or later holds what the scan said also when that is not the
@@ -824,9 +838,9 @@ when a dataset was given). A directory stands for the *.json files directly in i
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
 
-This build reads inventories through 1.3. Reading 1.3 needs FleetRune 0.5.0
-or later. In 1.2 and 1.3 a numbered writer must be from the 0.3.1 line or
-later. On a rematch that is matched_by. A scan in either format cannot have
+This build reads inventories through 1.4. Reading 1.3 needs FleetRune 0.5.0
+or later. In 1.2 or later a numbered writer must be from the 0.3.1 line or
+later. On a rematch that is matched_by. A scan in these formats cannot have
 advisory data fetched more than 24 hours after collected_at.
 
 An accepted vulnerabilities file (for --accepted) is recognised by its format
@@ -848,7 +862,7 @@ Examples:
 const helpSchema = `Usage: fleetrune schema inventory|advisories|exploited|accepted|brief|answer
 
 Prints the JSON Schema (draft 2020-12) built into this binary:
-  inventory    the output of fleetrune scan --format=json, versions 1.0 through 1.3
+  inventory    the output of fleetrune scan --format=json, versions 1.0 through 1.4
   advisories   a dataset written by fleetrune-advisories
   exploited    the list of known exploited vulnerabilities, also written by it
   accepted     the file of accepted findings you write for --accepted
@@ -944,7 +958,7 @@ or =14d. Advisories published after the fetch are missing whatever the
 threshold. A dataset dated more than 24 hours after the scan counts as stale
 as well, because its age cannot be known: check the clock, or recreate the
 dataset. Up to 24 hours is reported as a clock difference only. A scan
-that writes format 1.2 or 1.3 refuses a fetch date more than 24 hours ahead.
+that writes format 1.2 or later refuses a fetch date more than 24 hours ahead.
 Use --fail-on=incomplete for exit 6 on stale data, also with a severity.
 
 What a finding means: the installed version of a component with that slug
@@ -963,8 +977,8 @@ Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium
 bundles and manual uploads do, misses advisories under the original slug.
 Use --plugin-coverage with scan or scan-all and a WordPress dataset.
-A record for another version still counts. Saved inventories lack this
-information. Add --releases to narrow the list of plugins and themes.
+A record for another version still counts. Read saved results with
+fleet coverage DIR. Add --releases to flag missing directory entries.
 For a local advisory file, use fleetrune schema advisories and check the
 file with fleetrune-advisories inspect FILE. Run a separate scan with it.
 Only one WordPress dataset can be used at a time. Local records also
@@ -1603,7 +1617,9 @@ opens a network connection and never asks a question.
    for the findings you accept. With --releases, the file name, age,
    directory counts, latest versions, requirements, the newest release
    on the installed core branch and reasons for unchecked sources.
-   With --wp-cli, activation where known. With --core-checksums, the release, counts
+   With --wp-cli, activation where known, file name, modification time,
+   unmatched count and warning code. With --plugin-coverage, slugs with
+   no advisory record. With --core-checksums, the release, counts
    and relative paths of exceptions. Expected exclusions count together.
    For fleet diff, whether all eligible paths were examined and one digest
    of those paths together. Each check has a stable
@@ -1810,7 +1826,7 @@ func planSite(b *strings.Builder, width int, p scanner.PlanInfo) {
 		}
 	}
 	if x := p.WPCLI; x != nil {
-		line := "WP-CLI list: " + displayPath(x.Path) + ", refused above " + mibText(policy.MaxWPCLIBytes) + ". Read activation only. Never run WP-CLI."
+		line := "WP-CLI list: " + displayPath(x.Path) + ", refused above " + mibText(policy.MaxWPCLIBytes) + ". Read activation and list details. Never run WP-CLI."
 		if x.InsideRoot {
 			line = "WP-CLI list: " + displayPath(x.Path) + " is inside the scan directory. The scan would refuse it (exit code 2)."
 		}

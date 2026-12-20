@@ -39,7 +39,10 @@ const (
 var decisions = map[string]string{
 	"schema_version": out, "scanner_version": out, "collected_at": used,
 	"matched_at": out, "matched_by": out, "rematched": out, "collection_stale": out,
-	"client": out,
+	"client":          out,
+	"plugin_coverage": out, "plugin_coverage.plugins": out, "plugin_coverage.themes": out,
+	"plugin_coverage.not_listed": out, "plugin_coverage.not_listed.plugins": out, "plugin_coverage.not_listed.themes": out,
+	"wp_cli": out, "wp_cli.file": out, "wp_cli.exported_at": out, "wp_cli.unmatched": out, "wp_cli.warning": out, "wp_cli.stale": out,
 	"label":  used, // only: do two inventories have the same one
 	"status": used, "wordpress": used, "wordpress.layout": out, "wordpress.version": version,
 	// Components without a finding are counted. Their names can be private.

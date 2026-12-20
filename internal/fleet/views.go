@@ -171,6 +171,7 @@ func CoverageLine(sites []Site) string {
 
 // FleetSummary is the overview of all loaded sites.
 type FleetSummary struct {
+	ActivationLists
 	staleReleases   []string
 	ReleaseCoverage *report.ReleaseCoverage `json:"release_coverage"`
 	Sites           []SiteSummary           `json:"sites"`
@@ -271,7 +272,7 @@ func intp(n int) *int { return &n }
 // clean sites, because unknown is not safe; then by name. now decides which
 // acceptances end soon; AsOf has to take care of those that have ended.
 func Summary(sites []Site, now time.Time) FleetSummary {
-	s := FleetSummary{missed: missedOf(sites), Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
+	s := FleetSummary{ActivationLists: listsOf(sites), missed: missedOf(sites), Expiring: expiring(sites, now), Sites: []SiteSummary{}, TopComponents: []ComponentExposure{}, CoreVersions: []VersionCount{}}
 	if slices.ContainsFunc(sites, func(s Site) bool { return s.Inv.ReleaseData != nil }) {
 		s.ReleaseCoverage = &report.ReleaseCoverage{}
 	}
@@ -616,6 +617,7 @@ type NotChecked struct {
 
 // FindResult is the answer to a query.
 type FindResult struct {
+	ActivationLists
 	Query      Query        `json:"query"`
 	Hits       []Hit        `json:"hits"`
 	NotChecked []NotChecked `json:"not_checked"`
@@ -640,7 +642,7 @@ func Find(sites []Site, q Query) []Hit { return Search(sites, q).Hits }
 
 // Search is Find plus the sites where the answer is unknown.
 func Search(sites []Site, q Query) FindResult {
-	res := FindResult{missed: missedOf(sites), Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
+	res := FindResult{ActivationLists: listsOf(sites), missed: missedOf(sites), Query: q, Hits: []Hit{}, NotChecked: []NotChecked{}, Attribution: []string{}, IncompleteLists: []IncompleteList{}}
 	want := func(t string) bool {
 		if q.Active != nil && t != model.ComponentTheme && t != model.ComponentPlugin {
 			return false
@@ -804,6 +806,7 @@ func (c ComponentUsage) Drift() bool { return len(c.Versions) > 1 }
 
 // ComponentMatrix is every distinct plugin and theme in the fleet.
 type ComponentMatrix struct {
+	ActivationLists
 	Activation
 	DriftOnly  bool             `json:"drift_only"`
 	SiteCount  int              `json:"site_count"`
@@ -857,7 +860,7 @@ func (filter Activation) Components(sites []Site, driftOnly bool) ComponentMatri
 			note(name, model.ComponentTheme, t.Slug, t.Version)
 		}
 	}
-	m := ComponentMatrix{Activation: filter, missed: missedOf(sites), DriftOnly: driftOnly, Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
+	m := ComponentMatrix{ActivationLists: listsOf(sites), Activation: filter, missed: missedOf(sites), DriftOnly: driftOnly, Components: []ComponentUsage{}, NotChecked: []NotChecked{}, IncompleteLists: []IncompleteList{}}
 	for _, s := range sites {
 		missing, incomplete := listGaps(s, true, true, false)
 		m.NotChecked, m.IncompleteLists = append(m.NotChecked, missing...), append(m.IncompleteLists, incomplete...)
@@ -900,6 +903,7 @@ type MissingSoftware struct {
 // FindingList is every finding across the fleet at or above a severity, and
 // those known to be exploited whatever their severity.
 type FindingList struct {
+	ActivationLists
 	Activation
 	Advisory    string         `json:"advisory,omitempty"`
 	BySite      []SiteWork     `json:"by_site,omitzero"`
@@ -998,7 +1002,7 @@ func (filter Activation) SelectFindings(sites []Site, minSeverity, id string, by
 	if minSeverity == "" {
 		minSeverity = model.SeverityUnknown
 	}
-	l := FindingList{Activation: filter, Attribution: []string{}, Advisory: id, MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
+	l := FindingList{ActivationLists: listsOf(sites), Activation: filter, Attribution: []string{}, Advisory: id, MinSeverity: minSeverity, Findings: []FleetFinding{}, NotChecked: []string{}, ComposerNotChecked: []string{}, ExploitedNotChecked: []string{}, ComposerUnchecked: []string{}, Accepted: []FleetFinding{},
 		PartlyChecked: partlyChecked(sites), MissingSoftware: []MissingSoftware{}, sites: map[string]*model.Inventory{}}
 	shown := func(f model.Finding) bool { return matchesID(f, id) && showsSeverity(minSeverity, f) }
 	for _, s := range sites {
@@ -1075,6 +1079,7 @@ type Change struct {
 
 // DiffResult compares two scans of one site.
 type DiffResult struct {
+	ActivationLists
 	CoreFiles []CoreChange `json:"core_files"`
 	Site      string       `json:"site"`
 	BeforeAt  string       `json:"before_collected_at"`
@@ -1235,7 +1240,7 @@ func Diff(before, after Site) DiffResult {
 	if after.Inv.Label != nil {
 		name = SafeName(*after.Inv.Label) // Load may have suffixed a duplicate label
 	}
-	d := DiffResult{
+	d := DiffResult{ActivationLists: listsOf([]Site{after}),
 		CoreFiles: coreChanges(name, b.CoreChecksums, a.CoreChecksums),
 		Site:      name, BeforeAt: b.CollectedAt, AfterAt: a.CollectedAt,
 		Added: []Change{}, Removed: []Change{}, Updated: []Change{}, Spellings: []Change{}, NotSeen: []Change{}, NotKnown: []Change{},

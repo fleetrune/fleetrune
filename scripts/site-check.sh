@@ -440,7 +440,7 @@ GOOD = {
     "i.svg": '<svg xmlns="http://www.w3.org/2000/svg"><style>a{}</style><symbol id="icon"/></svg>',
     "sitemap.xml": "<urlset><url><loc>https://docs.fleetrune.com/guides/ci/</loc></url></urlset>",
     "schemas/inventory-v1.json": SCHEMAS["inventory"].decode(),
-    "schemas/inventory-v1.3.json": SCHEMAS["inventory"].decode(),
+    "schemas/inventory-v1.4.json": SCHEMAS["inventory"].decode(),
     "schemas/advisories-v1.json": SCHEMAS["advisories"].decode(),
     "schemas/accepted-v1.json": SCHEMAS["accepted"].decode(),
     "schemas/exploited-v1.json": SCHEMAS["exploited"].decode(),
@@ -501,7 +501,8 @@ BREAK = [
     ("changed brief schema", "schemas/brief-v1.1.json", " ", "schema differs from `fleetrune schema brief`"),
     ("changed released brief", "schemas/brief-v1.json", " ", "schema differs from schemas/brief-v1.json"),
     ("changed schema", "schemas/inventory-v1.json", " ", "schema differs from `fleetrune schema inventory`"),
-    ("changed fixed copy", "schemas/inventory-v1.3.json", " ", "inventory-v1.3.json: schema differs from `fleetrune schema inventory`"),
+    ("changed fixed copy", "schemas/inventory-v1.4.json", " ", "inventory-v1.4.json: schema differs from `fleetrune schema inventory`"),
+    ("changed released inventory 1.3", "schemas/inventory-v1.3.json", " ", "schema differs from schemas/inventory-v1.3.json"),
     ("changed released inventory 1.2", "schemas/inventory-v1.2.json", " ", "schema differs from schemas/inventory-v1.2.json"),
     ("changed released inventory", "schemas/inventory-v1.1.json", " ", "schema differs from schemas/inventory-v1.1.json"),
     ("changed fixed copy of an older format", "schemas/inventory-v1.0.json", "{}", "schema differs from schemas/inventory-v1.0.json"),
@@ -517,6 +518,8 @@ BREAK = [
 
 
 def self_test(tmp, base, repo):
+    with open(os.path.join(repo, "schemas/inventory-v1.3.json"), encoding="utf-8") as f:
+        GOOD["schemas/inventory-v1.3.json"] = f.read()
     with open(os.path.join(repo, "schemas/inventory-v1.2.json"), encoding="utf-8") as f:
         GOOD["schemas/inventory-v1.2.json"] = f.read()
     with open(os.path.join(repo, "schemas/inventory-v1.1.json"), encoding="utf-8") as f:

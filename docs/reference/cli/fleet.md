@@ -1,6 +1,6 @@
 ---
 title: "fleetrune fleet"
-description: "Questions across saved inventories: summary, updates, find, components, findings and diff, and a brief without names of sites for an AI assistant."
+description: "Questions across saved inventories: summary, updates, find, components, coverage, findings and diff, and a brief without names of sites for an AI assistant."
 weight: 30
 ---
 
@@ -25,6 +25,8 @@ For find, components, findings and updates, add --active or --inactive
 to show only plugins and themes in that state. Both leave out unknowns,
 core and Composer packages. Collect states with scan --wp-cli=FILE.
 The filter never narrows --fail-on. Leave it out for client reports.
+A saved activation list gives its date, age at the scan and unmatched count.
+The scan marks lists older than --max-wp-cli-age (default 7d) as stale.
 
 Commands:
   summary    FILES...                 one row per site: WordPress, counts, findings, status
@@ -51,6 +53,9 @@ Commands:
                                       a fresh update is new. An empty DIR starts
                                       the first run.
                                       Later, * marks each site with a new update.
+  coverage   FILES...                 plugin and theme slugs without advisory
+                                      records, by site. Needs saved --plugin-coverage.
+                                      Names sites without a saved comparison.
   components FILES...                 every component and the versions in use.
                                       Counts sites with a matching component.
                --client=NAME          select one client by exact name
@@ -114,7 +119,7 @@ Common flags: --format=text|markdown|csv|json  --no-color
 
 If --client matches nothing, the error lists up to ten known names.
 
-For summary, findings and updates:
+For summary, coverage, findings and updates:
   --client=NAME            select sites by the exact client name in the inventory.
                            This also selects which sites --fail-on checks.
   --by=client              one section and totals per client. Sites without a
@@ -306,7 +311,7 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 ## Client groups
 
-`summary`, `findings` and `updates` take `--client=NAME`
+`summary`, `coverage`, `findings` and `updates` take `--client=NAME`
 and `--by=client`. Use the [name saved by the scan](../../guides/scan-many-sites.md#group-sites-by-client).
 `components` also accepts `--client=NAME`. A name that matches nothing
 gives exit 4 and a list of up to ten names from the inventories.
@@ -320,7 +325,28 @@ not change that match.
 order. JSON and CSV use byte order. Sites without a client form one
 last group, “No client”, with an empty name in JSON and CSV.
 
+## coverage
+
+`fleetrune fleet coverage DIR` lists each plugin or theme slug with no
+record in that site's WordPress dataset. It uses
+[saved coverage](../../guides/premium-and-custom-plugins.md). A slug can
+appear for one site even if another site's dataset has a record for it.
+Rows are ordered by type, slug and site. Add `--client=NAME` or
+`--by=client`. All four output formats work.
+
+With release data, `not_listed` means the slug was also missing from the
+public directory snapshot. `not_confirmed` covers the rest, including
+custom update sources. Without release data the value is `not_checked`.
+A site without saved coverage has no rows. Text and Markdown name it.
+JSON lists it in `without_coverage`. CSV and JSON also give a warning
+on stderr. No matches or missing coverage alone leave the exit code at 0.
+
 ## Activation
+
+For a saved list in 1.4, the views show its date, age at the scan and
+number of unmatched names, even with a filter. The scan marks stale lists.
+JSON includes `activation_lists`. CSV keeps the same columns and gives
+the notes on stderr. A comparison uses the later scan.
 
 Give `--active` or `--inactive` to `find`, `components`, `findings` or
 `updates`. Both require a known state in the [saved inventory](../inventory-schema.md#what-13-adds).
@@ -1012,6 +1038,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | `release_coverage` | Fleet counts, null without release data. [Release coverage](#release-coverage) |
 | `sites[]` | One row per inventory. [Site summary](#site-summary) |
 | `totals` | Counts across the fleet. [Summary totals](#summary-totals) |
@@ -1042,6 +1069,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | All fields of [Activation filter](#activation-filter) | In this same object |
 | `coverage` | Counts across all sites. [Release coverage](#release-coverage) |
 | `components[]` | Entries grouped by component, release data and coverage. [Release comparison](#release-comparison) |
@@ -1066,6 +1094,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | `query` | Component and version filters. [Search terms](#search-terms) |
 | `hits[]` | Matches, including entries whose version could not be tested. [Search result](#search-result) |
 | `not_checked[]` | Requested lists unavailable to the scan. [Missing list](#missing-list) |
@@ -1089,10 +1118,29 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | All fields of [Activation filter](#activation-filter) | In this same object |
 | `drift_only` | Whether only components with more than one release were requested. |
 | `site_count` | Sites with at least one component shown after filtering. |
 | `components[]` | Plugins and themes grouped by type and slug. [Component in use](#component-in-use) |
+| `not_checked[]` | Requested lists unavailable to the scan. [Missing list](#missing-list) |
+| `incomplete_lists[]` | Lists that were searched but may lack entries. [Incomplete list](#incomplete-list) |
+
+### Fields of coverage
+
+| CSV column | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `site` | Site name. |
+| `directory` | With release data, not_listed for a slug missing from the directory and not_confirmed otherwise. Without release data, not_checked. |
+
+| JSON field | Meaning |
+| --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
+| `checked` | Sites with saved plugin coverage. |
+| `without_coverage[]` | Sites without a saved comparison. Their findings cannot answer this question. |
+| `components[]` | One entry per type, slug and site with no advisory record. [Slug without advisory data](#slug-without-advisory-data) |
 | `not_checked[]` | Requested lists unavailable to the scan. [Missing list](#missing-list) |
 | `incomplete_lists[]` | Lists that were searched but may lack entries. [Incomplete list](#incomplete-list) |
 
@@ -1133,6 +1181,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | All fields of [Activation filter](#activation-filter) | In this same object |
 | `advisory` | ID or CVE number given with --advisory. Absent without that filter. |
 | `by_site[]` | Sites with open findings shown, in priority order. Only with --by=site. [Work on a site](#work-on-a-site) |
@@ -1216,6 +1265,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | `core_files[]` | Groups of core file differences. [Core file change](#core-file-change) |
 | `site` | Site name. |
 | `before_collected_at` | Collection time of the earlier inventory. |
@@ -1274,6 +1324,7 @@ installed release. JSON groups those releases under `versions`.
 
 | JSON field | Meaning |
 | --- | --- |
+| All fields of [Saved activation lists](#saved-activation-lists) | In this same object |
 | `min_severity` | Filter applied to findings. |
 | `new_only` | Whether the view was limited to changes needing attention. |
 | `totals` | Counts across the fleet before filtering. [Comparison totals](#comparison-totals) |
@@ -1281,6 +1332,12 @@ installed release. JSON groups those releases under `versions`.
 | `sites[]` | Comparison results by site. [Changes on a site](#changes-on-a-site) |
 | `files_not_loaded[]` | Files that could not be used. |
 | `attribution[]` | Source notices to keep with the results. |
+
+### Saved activation lists
+
+| JSON field | Meaning |
+| --- | --- |
+| `activation_lists[]` | Only for sites with a saved list. Site, export date, age at the scan and names without a match, as a count. A stale list is marked. |
 
 ### Release coverage
 
@@ -1459,6 +1516,15 @@ installed release. JSON groups those releases under `versions`.
 | `slug` | Component slug, wordpress for core or vendor/package for Composer. |
 | `sites` | Distinct sites with the component, across all versions. |
 | `versions[]` | Installed releases with their sites. [Installed release](#installed-release) |
+
+### Slug without advisory data
+
+| JSON field | Meaning |
+| --- | --- |
+| `component_type` | Core, plugin, theme or Composer package. |
+| `slug` | Component slug, wordpress for core or vendor/package for Composer. |
+| `site` | Site name. |
+| `directory` | With release data, not_listed for a slug missing from the directory and not_confirmed otherwise. Without release data, not_checked. |
 
 ### Work on a site
 

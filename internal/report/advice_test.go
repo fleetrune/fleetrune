@@ -212,7 +212,7 @@ func TestAdviceVersions(t *testing.T) {
 		"1.2 fields in a 1.1 file":     {strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.1"`, 1), false},
 		"1.2 file without its field":   {strings.Replace(v11, `"schema_version": "1.1"`, `"schema_version": "1.2"`, 1), false},
 		"1.2 fields in a 1.0 file":     {strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.0"`, 1), false},
-		"1.4":                          {strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1), false},
+		"1.5":                          {strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.5"`, 1), false},
 		"advice with an unknown field": {strings.Replace(v12, `"state": "clean"`, `"state": "clean", "why": "x"`, 1), false},
 		"advice without its state": {strings.Replace(v12, `,
         "state": "clean"`, "", 1), false},
@@ -235,11 +235,11 @@ func TestAdviceVersions(t *testing.T) {
 // this program does not know.
 func TestNewerVersion(t *testing.T) {
 	v12 := string(render(t, advisedSite(), FormatJSON, Options{}))
-	for _, v := range []string{"1.4", "1.10", "2.0"} {
+	for _, v := range []string{"1.5", "1.10", "2.0"} {
 		doc := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "`+v+`", "new_field": 1`, 1)
 		_, err := Decode(strings.NewReader(doc))
 		var ve *ValidationError
-		want := "schema_version: " + v + " is newer than this FleetRune reads (up to 1.3); update FleetRune"
+		want := "schema_version: " + v + " is newer than this FleetRune reads (up to 1.4); update FleetRune"
 		if !errors.As(err, &ve) || ve.Error() != want {
 			t.Errorf("%s: %v", v, err)
 		}
@@ -260,6 +260,18 @@ func TestNewerVersionFor040(t *testing.T) {
 	model.SchemaVersions = enumOf(at(parseSchema(t, schemas.InventoryV12), "properties/schema_version"))
 	_, err := Decode(strings.NewReader(`{"schema_version":"1.3","client":"north"}`))
 	if err == nil || err.Error() != "schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune" {
+		t.Fatal(err)
+	}
+}
+
+// FleetRune 0.5.0 reads through 1.3. It reports a newer version before
+// checking the first field it does not know.
+func TestNewerVersionFor050(t *testing.T) {
+	versions := model.SchemaVersions
+	defer func() { model.SchemaVersions = versions }()
+	model.SchemaVersions = enumOf(at(parseSchema(t, schemas.InventoryV13), "properties/schema_version"))
+	_, err := Decode(strings.NewReader(`{"schema_version":"1.4","wp_cli":{}}`))
+	if err == nil || err.Error() != "schema_version: 1.4 is newer than this FleetRune reads (up to 1.3); update FleetRune" {
 		t.Fatal(err)
 	}
 }

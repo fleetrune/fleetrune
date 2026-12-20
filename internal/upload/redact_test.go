@@ -756,12 +756,12 @@ func TestRedactNewerFormat(t *testing.T) {
 	v12 := string(advisedSample(t, nil))
 	v10 := string(sample(t, nil))
 	for name, in := range map[string]string{
-		"1.4":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1),
-		"1.4, 1.0 body":  strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "1.4"`, 1),
+		"1.5":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.5"`, 1),
+		"1.5, 1.0 body":  strings.Replace(v10, `"schema_version": "1.0"`, `"schema_version": "1.5"`, 1),
 		"1.10":           strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.10"`, 1),
 		"2.0":            strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "2.0"`, 1),
-		"escaped 1.4":    strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1\u002e4"`, 1),
-		"1.4 with a key": strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4", "new": {"x": [1]}`, 1),
+		"escaped 1.5":    strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1\u002e5"`, 1),
+		"1.5 with a key": strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.5", "new": {"x": [1]}`, 1),
 	} {
 		if out, inv, err := Redact([]byte(in), Removal{Label: true}); !errors.Is(err, ErrSchema) || out != nil || inv != nil {
 			t.Errorf("%s: %v", name, err)
@@ -773,15 +773,15 @@ func TestRedactNewerFormat(t *testing.T) {
 		"1.3.0":     strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.3.0"`, 1),
 		"01.3":      strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "01.3"`, 1),
 		"a number":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": 1.3`, 1),
-		"not JSON":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4",,`, 1),
-		"no object": `"1.4"`,
+		"not JSON":  strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.5",,`, 1),
+		"no object": `"1.5"`,
 	} {
 		if _, _, err := Redact([]byte(in), Removal{}); err == nil || errors.Is(err, ErrSchema) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// The size limit comes first.
-	big := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1) + strings.Repeat(" ", policy.MaxOutputBytes)
+	big := strings.Replace(v12, `"schema_version": "1.2"`, `"schema_version": "1.5"`, 1) + strings.Repeat(" ", policy.MaxOutputBytes)
 	if _, _, err := Redact([]byte(big), Removal{}); !errors.Is(err, report.ErrTooLarge) {
 		t.Errorf("9 MiB: %v", err)
 	}
@@ -899,6 +899,25 @@ func TestRedact13(t *testing.T) {
 			if err != nil || got.SchemaVersion != "1.2" || !bytes.Equal(out, want) {
 				t.Fatalf("client %q, %+v: %v\n%s", client, r, err, out)
 			}
+		}
+	}
+}
+
+func TestRedact14(t *testing.T) {
+	original := string(advisedSample(t, nil))
+	local := `"client":"north","wp_cli":{"file":"private.json","exported_at":"2026-12-01T10:00:00Z","unmatched":1,"warning":"unmatched","stale":true},"plugin_coverage":{"plugins":[],"themes":[]}`
+	client, lists, _ := strings.Cut(local, ",")
+	escaped := strings.Replace(lists, "wp_cli", `wp_\u0063li`, 1)
+	for _, doc := range []string{
+		strings.Replace(strings.Replace(original, "{", "{"+client+",", 1), "\n}", ","+escaped+"\n}", 1),
+		strings.Replace(original, "{", "{"+local+",", 1),
+		strings.Replace(original, `"schema_version": "1.2"`, `"schema_version": "1.2",`+local, 1),
+		strings.Replace(original, "\n}", ","+local+"\n}", 1),
+	} {
+		doc = strings.Replace(doc, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1)
+		out, inv, err := Redact([]byte(doc), Removal{})
+		if err != nil || inv.SchemaVersion != "1.2" || string(out) != original {
+			t.Errorf("redact 1.4: %v, original bytes restored: %v", err, string(out) == original)
 		}
 	}
 }

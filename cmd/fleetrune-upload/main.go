@@ -107,7 +107,8 @@ Preview:
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
   Cloud reads through format 1.2. The uploader leaves out the local client
-  field and activation states and sends a 1.3 scan as 1.2.
+  field, activation states, WP-CLI list details and plugin coverage.
+  It sends 1.3 and 1.4 scans as 1.2.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment

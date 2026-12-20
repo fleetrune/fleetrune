@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
-	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/checksums"
 	"github.com/fleetrune/fleetrune/internal/exploited"
@@ -39,7 +38,7 @@ type siteArg struct {
 	where string // "argument 2" or "line 7", for messages
 	// Options of this site only, from --sites-file: see siteOptions.
 	client, coreDir, contentDir, checksumsPath, wpCLIPath string
-	copyFailed                                            bool
+	copyFailed, pluginCoverage                            bool
 }
 
 // scanAllRequest is a validated scan-all command line.
@@ -67,6 +66,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	releaseLimit := fs.String("max-release-age", "7d", "")
 	exploitedPath := fs.String("exploited", "", "")
 	failOn := fs.String("fail-on", "", "")
+	wpLimit := fs.String("max-wp-cli-age", "7d", "")
 	maxAge := fs.String("max-advisory-age", "7d", "")
 	var sitesFiles listFlag
 	fs.Var(&sitesFiles, "sites-file", "")
@@ -90,7 +90,7 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	for name, v := range map[string]string{"releases": *releasePath, "max-release-age": *releaseLimit, "out": *out, "core-checksums": *checksumPath, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge} {
+	for name, v := range map[string]string{"releases": *releasePath, "max-release-age": *releaseLimit, "out": *out, "core-checksums": *checksumPath, "accepted": *acceptedPath, "exploited": *exploitedPath, "fail-on": *failOn, "max-advisory-age": *maxAge, "max-wp-cli-age": *wpLimit} {
 		if set[name] && strings.TrimSpace(v) == "" {
 			return req, false, fmt.Errorf("--%s needs a value (--%s=VALUE)", name, name)
 		}
@@ -141,6 +141,10 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 	if err != nil {
 		return req, false, err
 	}
+	wpAge, err := parseAge(*wpLimit)
+	if err != nil {
+		return req, false, errors.New(wpCLIAgeError)
+	}
 	age, err := parseAge(*maxAge)
 	if err != nil {
 		return req, false, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
@@ -179,6 +183,9 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, fmt.Errorf("too many sites: at most %s per run", report.FormatInt(policy.MaxSitesFileLines))
 	}
 	for i := range req.sites {
+		if !*missing && req.sites[i].pluginCoverage && len(advisories) == 0 {
+			return req, false, fmt.Errorf("%s: --plugin-coverage needs --advisories", req.sites[i].where)
+		}
 		if req.sites[i].checksumsPath == "" {
 			req.sites[i].checksumsPath = *checksumPath
 		}
@@ -187,7 +194,12 @@ func parseScanAll(args []string) (scanAllRequest, bool, error) {
 		return req, false, errors.New(failOnNeedsChecksums)
 	}
 	req.out, req.composer, req.dryRun, req.missing = *out, composer, *dryRun, *missing
-	req.opts = scanner.Options{ReleasesPath: *releasePath, MaxReleaseAge: releaseAge, IncludeComposer: composer, ComposerIfPresent: optional, NoComposerDev: *noDev, AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath, MaxAdvisoryAge: age, Version: buildinfo.Version}
+	req.opts = scanner.Options{
+		MaxWPCLIAge: wpAge, ReleasesPath: *releasePath, MaxReleaseAge: releaseAge,
+		IncludeComposer: composer, ComposerIfPresent: optional, NoComposerDev: *noDev,
+		AdvisoryPaths: advisories, AcceptedPath: *acceptedPath, ExploitedPath: *exploitedPath,
+		MaxAdvisoryAge: age, Version: buildinfo.Version,
+	}
 	return req, false, nil
 }
 
@@ -294,7 +306,7 @@ func readSitesFile(path, name string, hosting bool) ([]siteArg, error) {
 
 // siteOptions sets the options of one site of --sites-file, the words after
 // LABEL<TAB>DIR<TAB>: --client=NAME, --core-dir=PATH and --content-dir=PATH as for scan, and
-// --core-checksums=FILE, --wp-cli=FILE or --copy-failed. Nothing else, and each once. Errors name the line, never content.
+// --core-checksums=FILE, --wp-cli=FILE, --plugin-coverage or --copy-failed. Nothing else, and each once. Errors name the line, never content.
 func (s *siteArg) siteOptions(text string) error {
 	seen := map[string]bool{}
 	for _, w := range strings.Fields(text) {
@@ -309,6 +321,8 @@ func (s *siteArg) siteOptions(text string) error {
 				return fmt.Errorf("%s: --client needs a name of 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore", s.where)
 			}
 			s.client = value
+		case name == "--plugin-coverage" && !hasValue:
+			s.pluginCoverage = true
 		case name == "--wp-cli":
 			if value == "" || strings.HasPrefix(value, "-") || tilde(value) {
 				return fmt.Errorf("%s: --wp-cli needs a file (--wp-cli=FILE)", s.where)
@@ -331,7 +345,7 @@ func (s *siteArg) siteOptions(text string) error {
 				s.contentDir = value
 			}
 		default:
-			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE and --copy-failed", s.where)
+			return fmt.Errorf("%s: unknown option after the directory; a site takes only --client=NAME, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --plugin-coverage and --copy-failed", s.where)
 		}
 	}
 	return nil
@@ -344,7 +358,7 @@ func optionAfterSpace(dir string) bool {
 	words := strings.Split(dir, " ")
 	for _, w := range words[1:] {
 		name, _, _ := strings.Cut(w, "=")
-		if name == "--client" || name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--copy-failed" {
+		if name == "--client" || name == "--core-dir" || name == "--content-dir" || name == "--core-checksums" || name == "--wp-cli" || name == "--plugin-coverage" || name == "--copy-failed" {
 			return true
 		}
 	}
@@ -649,10 +663,7 @@ func cmdScanAll(args []string, e env) int {
 		opts.WPCLIPath, opts.WPCLI = j.wpCLIPath, lists[j.wpCLIPath]
 		opts.CoreChecksumsPath, opts.CoreChecksums = j.checksumsPath, files[j.checksumsPath]
 		opts.Now = e.now()
-		var missing advisory.MissingRecords
-		if req.pluginCoverage {
-			opts.MissingRecords = &missing
-		}
+		opts.PluginCoverage = req.pluginCoverage || j.pluginCoverage
 		inv, err := scanner.Run(opts)
 		if err != nil {
 			var se *scanner.Error
@@ -701,7 +712,7 @@ func cmdScanAll(args []string, e env) int {
 		if !say("%s: %s -> %s\n", subject, siteLine(inv), j.file) {
 			return exitFatal
 		}
-		for _, line := range (report.Options{MissingRecords: missing}).PluginCoverage(inv) {
+		for _, line := range report.PluginCoverage(inv) {
 			if !say("  %s\n", line) {
 				return exitFatal
 			}

@@ -43,7 +43,10 @@ export the list separately on a trusted host. WP-CLI can run PHP. Never
 install it or mount database credentials in the scan container. Mount
 only the saved file, read-only and outside every snapshot. For a file
 mounted at `/list.json`, add `--wp-cli=/list.json`. The scan needs no
-network. Protect the list and the states in the resulting inventory.
+network. Use a neutral mount name. The inventory saves that name and
+the file modification time. Preserve the time when copying the export.
+Protect the list, inventory and warnings. A warning can name unmatched
+plugins or themes.
 
 For [release comparisons](../guides/find-updates.md), fetch the public
 directories on machine A without a key. Check the counts there with
@@ -502,7 +505,7 @@ by hand. Treat the output as private. Preview an upload outside the
 scanner with no token or destination. The preview needs no network
 access. Use `--details` in private to review package names and acceptance
 reasons. The preview can count activation states. The upload leaves
-them and the client field out. Only `--send` contacts the service.
+them, the client field, WP-CLI list details and saved plugin coverage out. Only `--send` contacts the service.
 
 - **The content of the output.** Isolation stops the scanner from writing or
   sending anything, but the inventory it prints goes wherever you redirect

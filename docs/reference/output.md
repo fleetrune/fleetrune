@@ -86,8 +86,9 @@ when there is a gap or a must-use plugin lacks a version header.
 [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md)
 also lists plugin and theme slugs without WordPress advisory records.
 `scan-all` prints the lists after each site. With `--releases` both
-commands narrow the lists to possible premium or custom software.
-Only the live scan knows which slugs had no record.
+commands flag slugs missing from the public directories too.
+Read the saved results with `report` or [`fleet coverage`](cli/fleet.md#coverage).
+With `--wp-cli`, reports show the list date and unmatched count.
 They show a [work list](../start/read-a-report.md#the-work-list)
 when there are open vulnerabilities. The JSON inventory keeps the individual
 checks and findings. The flag `--fail-on=incomplete` changes the exit code
