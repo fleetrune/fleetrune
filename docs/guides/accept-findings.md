@@ -194,15 +194,11 @@ fleetrune: --fail-on=high: none open at or above high; 2 accepted and not counte
 
 The two entries cover two findings. The headline and `--fail-on` message
 count the advisory on `agency-tools` once. The inventory JSON keeps a record
-for each of the two plugin files. An entry names a type and a slug, so it covers every
-installed component that has both, and a warning lists them. Check that your reason
-is true for each:
-
-```console
-$ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d --accepted="$accepted" --format=json > /dev/null
-[...]
-fleetrune: warning: acme: accepted file: entry 1 (plugin agency-tools, 00000000-0000-4000-8000-000000000010) covers 2 installed components: agency-tools/agency-tools-cli.php 2.0.0, agency-tools/agency-tools.php 2.0.0
-```
+for each of the two plugin files. An entry names a type and a slug, so it
+covers every installed component that has both. Several entry files in one
+plugin folder are one plugin and give no warning. When the slug matches
+separate installations, such as a plugin in two places, the scan warns and
+lists them: check that your reason is true for each.
 
 The exit code is 1 here, not 5: the scan is partial because of a plugin without a
 version. Accepting changes nothing about that. A component that

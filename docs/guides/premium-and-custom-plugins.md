@@ -41,11 +41,15 @@ the sample first. Its dates are fixed. Use the long age limit only here.
 ```console
 $ fleetrune scan testdata/sites/standard --plugin-coverage --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
 [...]
-Plugin slugs with no advisory record (5): agency-loader, akismet, contact-form-7, hello, woocommerce. Check with the publishers.
+  Plugin slugs with no advisory record (5): agency-loader, akismet, contact-form-7, hello,
+    woocommerce.
+  Theme slugs with no advisory record (1): twentytwentyfive.
+  Public directories were not checked. Add --releases to narrow the list. A slug alone cannot
+    identify the software.
 [...]
 ```
 
-The count is for this site's listed plugins in this WordPress dataset.
+The counts are for this site's listed plugins and themes in this WordPress dataset. With `--releases`, components listed on WordPress.org are left out, so the list points at premium and custom software.
 It counts each installed slug once and names up to ten. A record for
 another version counts as a record. So does an informational notice.
 Zero cannot tell you whether the publisher disclosed every issue.
