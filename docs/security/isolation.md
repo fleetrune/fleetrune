@@ -160,9 +160,15 @@ For [accept](../reference/cli/accept.md), leave sites unmounted.
 On Linux or macOS give the editor one private, writable directory for
 the accepted file. The temporary file and the final one share that
 directory. Mount the inventory for `--from-report` read-only. Mount the
-accepted file read-only for a scan. A monthly client report needs only
-read-only copies of that client's inventories and stdout. Keep the
-network off for all three steps.
+accepted file read-only for a scan. Keep the network off.
+
+For [client reports](../guides/client-report.md), leave sites unmounted
+and mount the inventories read-only. One report needs only stdout.
+For `--out-dir=/out/reports` on Linux or macOS, give the container
+one private writable directory at `/out`. Keep networking disabled.
+A client name selects sites in a report. Anyone with access to the
+mounted directory can still read every client's inventories. Mount
+only one client's files when that matters.
 
 For [rematch](../reference/cli/rematch.md), leave all sites unmounted.
 Mount just the inventories and data files read-only. Keep networking off.

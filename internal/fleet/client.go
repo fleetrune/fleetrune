@@ -47,8 +47,15 @@ func (r *clientReport) finish() []byte {
 
 // Report describes a single saved site with acceptances as of the caller's day.
 func (h ClientHeader) Report(s Site) []byte {
+	return h.Reports([]Site{s})
+}
+
+// Reports shares one heading and one set of credits across the client's sites.
+func (h ClientHeader) Reports(sites []Site) []byte {
 	r := h.start("Website maintenance report")
-	r.site(SiteDiff{Site: s.Name, after: s.Inv})
+	for _, s := range clientSites(sites) {
+		r.site(SiteDiff{Site: s.Name, after: s.Inv})
+	}
 	return r.finish()
 }
 
@@ -324,13 +331,17 @@ func clientFinding(names report.ComponentNames, f model.Finding) [7]string {
 // plugin with the same name never share a version.
 func (h ClientHeader) Updates(sites []Site, all bool) []byte {
 	r := h.start("Website updates")
-	sites = slices.Clone(sites)
-	slices.SortStableFunc(sites, func(a, b Site) int { return tf.NaturalCompare(a.Name, b.Name) })
-	for _, s := range sites {
+	for _, s := range clientSites(sites) {
 		r.WriteString("\n## " + md(s.Name) + "\n\nScanned on " + report.FormatTime(s.Inv.CollectedAt) + ".\n")
 		r.updates(s.Inv, all)
 	}
 	return r.finish()
+}
+
+func clientSites(sites []Site) []Site {
+	sites = slices.Clone(sites)
+	slices.SortStableFunc(sites, func(a, b Site) int { return tf.NaturalCompare(a.Name, b.Name) })
+	return sites
 }
 
 func (r *clientReport) updates(inv *model.Inventory, all bool) {

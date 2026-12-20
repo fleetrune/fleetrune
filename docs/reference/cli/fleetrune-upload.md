@@ -86,6 +86,7 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
+  The local client field is always left out, even when sending the label.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -142,6 +143,9 @@ A finding counts once per advisory, component and site. When several
 entry files match, the full preview also gives the number of records
 in the upload. It counts advisory records to check by hand, including the
 IDs, severity, affected versions and fixes that would be sent.
+
+The local `client` field always stays out of the upload and `--print-body`.
+Check the site label separately. It can name the same client.
 
 A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages

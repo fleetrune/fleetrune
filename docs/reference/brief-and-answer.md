@@ -553,7 +553,8 @@ nothing anywhere: you decide who gets the brief.
 
 fleet brief prints the findings of saved inventories in a small document:
   - Sites are site-01, site-02 and so on, in an order that says nothing about
-    their names. No label, file name, path or reason of an accepted finding.
+    their names. No client name, label, file name, path or reason of an
+    accepted finding.
   - Only components with a finding are named, by the name in the public
     vulnerability data. The others are counted.
   - No release comparisons or update_advice. To see which sites are behind,

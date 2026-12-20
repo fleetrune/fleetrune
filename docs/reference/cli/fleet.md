@@ -105,15 +105,27 @@ Commands:
 
 Common flags: --format=text|markdown|csv|json  --no-color
 
+For summary, findings and updates:
+  --client=NAME            select sites by the exact client name in the inventory.
+                           This also selects which sites --fail-on checks.
+  --by=client              one section and totals per client. Sites without a
+                           client come last. JSON has by_client, CSV starts with
+                           the client and the counts for that group.
+
 For a client (updates and diff only):
   --audience=client        write Markdown without command hints. With updates,
                            list releases by site. Add --all to include every
                            entry. Leave out --since. With diff OLD NEW, make
                            one monthly report of fixes, open findings, accepted
                            risks, items to check by hand and updates. Give two
-                           files or two directories for one client.
+                           files or two directories. Leave out --by.
                            Leave out --new-only, --min-severity
                            and --fail-on. Keep the attribution and links.
+  --client=NAME            one client, also with diff. Selects both months.
+  --out-dir=DIR            one Markdown file per named client on Linux and macOS.
+                           Give a new or empty directory outside all sites.
+                           Leave out --client and --client-name. Sites without
+                           a client are skipped with a warning.
   --client-name=TEXT       name in the heading, up to 100 printable characters
   --agency-name=TEXT       who prepared it, same limit. Neither selects sites.
                            A file that fails to load stops the report (exit 4).
@@ -277,6 +289,20 @@ pass ([exit codes](../exit-codes.md#fleetrune-fleet)).
 
 - When you give a directory that has no inventories itself but holds dated folders, such as
   `inventories`, the message names the newest of them.
+
+## Client groups
+
+On `next`, `summary`, `findings` and `updates` take `--client=NAME`
+and `--by=client`. Use the [name saved by the scan](../../guides/scan-many-sites.md#group-sites-by-client).
+Case matters. A filter selects the sites before counting or checking
+`--fail-on`. Files that cannot be read still count as failures.
+With `--since` and either option, both the site and client must match
+the earlier scan. A site in another group with the same label does
+not change that match.
+
+`--by=client` groups the selected sites. Text and Markdown use natural
+order. JSON and CSV use byte order. Sites without a client form one
+last group, “No client”, with an empty name in JSON and CSV.
 
 ## summary
 
@@ -485,13 +511,24 @@ checked for vulnerabilities. Inventories made by an earlier version with
 Use `--audience=client` with `updates` or `diff`. This selects Markdown.
 A different format is an error. The optional names `--client-name` and
 `--agency-name` take one line each. Markdown characters are escaped.
-The names do not filter sites.
+The names do not filter sites. Use `--client=NAME` for one group.
+With mixed groups, select one or use `--out-dir=DIR` to save each
+named group separately. Leave out `--by`. Use `--agency-name` for a
+shared credit. Leave out `--client-name` when writing several files.
+
+On Linux and macOS, `--out-dir` needs a new or empty directory under
+the [same permission rules as scan-all](scan-all.md#the-output-directory).
+No symbolic links. Files are private (0600), one per client in byte
+order, for example `0001-north.md`. Sites without a client are skipped
+with a warning. A bad inventory stops the command before writing.
+A later error can leave earlier reports in the directory.
 
 For [one monthly report](../../guides/client-report.md), give `diff` two
-files for the same site or two directories for the same client. It uses
+files for the same site or two directories. Each client gets only the
+scans that named it, including sites seen in just one directory. It uses
 the decisions as of each scan. A site with only one scan gets no claims
 about fixes. A file that fails to load, ambiguous site labels or a pair
-in reverse date order stops the report (exit 4). Leave out filters and
+in reverse date order stops the report (exit 4). Leave out `--new-only`, `--min-severity` and
 `--fail-on`. For updates only, use `updates` without `--since`.
 
 ## updates
@@ -865,7 +902,16 @@ object. `[]` after a name marks a list. Follow the links for the fields of
 each item. A finding on a site has `site` alongside the finding fields.
 A finding with a raised severity has `previous_severity` alongside them.
 
-The summary CSV has 38 columns. The site counts for updates and core files
+With `--by=client`, JSON has one array, `by_client`. Each object has
+`client`, `sites` and `view` (the usual JSON for that group). `open` and
+`accepted` count rated findings shown, once per advisory, component and
+site. `updates` counts components behind on each site. A count outside
+the view or without data is omitted. CSV adds `client`, `client_sites`,
+`client_open`, `client_accepted` and `client_updates` before the usual
+columns. The counts repeat on every row. Without matches, one row has
+just the group and its counts. Missing counts are blank.
+
+Without grouping the summary CSV has 38 columns. The site counts for updates and core files
 are blank without those results. Fleet counts repeat on each row and are
 blank if no site supplied the data. In `updates`, CSV has one row per
 installed release. JSON groups those releases under `versions`.

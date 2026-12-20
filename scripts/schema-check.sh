@@ -124,6 +124,7 @@ scan releases-packages 0,1 testdata/sites/bedrock --releases=testdata/advisories
 # makes it 1.1 first.
 advice=testdata/advisories/sample-update-advice.json
 sums=testdata/checksums/checksums-6.7.1-en_US.json
+scan client 0 testdata/sites/bedrock --client=North_2
 scan optional 0 testdata/sites/standard --include-composer=if-present
 scan checksums 0 testdata/sites/standard --core-checksums="$sums"
 "$work/fleetrune" rematch "$work/docs/checksums.json" --advisories="$ds" --format=json >"$work/docs/rematched.json" || [[ $? == 1 ]]
@@ -296,6 +297,12 @@ control(inv, "inventory with an unknown field", doc, lambda d: d.update(extra=1)
 control(inv, "inventory with a bad timestamp", doc, lambda d: d.update(collected_at="2026-13-45T99:00:00Z"))
 control(inv, "finding without fixed_version_branch_dependent", doc,
         lambda d: d["findings"][0].pop("fixed_version_branch_dependent"))
+client = load(pathlib.Path(sys.argv[2]) / "client.json")
+if client["schema_version"] != "1.2" or client["client"] != "North_2":
+    sys.exit("schema-check: expected a client in 1.2")
+for value in (None, "", "../x", "x\n", "x" * 101):
+    control(inv, f"invalid client {value!r}", client, lambda d: d.update(client=value))
+control(inv, "client in 1.0", load(pathlib.Path(sys.argv[2]) / "bedrock.json"), lambda d: d.update(client="north"))
 optional = load(pathlib.Path(sys.argv[2]) / "optional.json")
 if optional["schema_version"] != "1.2" or optional["checks"][3]["reason"] != "optional_not_found":
     sys.exit("schema-check: expected a missing optional composer.lock")
@@ -321,6 +328,7 @@ control(adv, "dataset record without affected ranges", ds, lambda d: d["records"
 marked = load(pathlib.Path(sys.argv[2]) / "accepted-11.json")
 if marked["schema_version"] != "1.1":
     sys.exit("schema-check: expected a 1.1 inventory without manual checks")
+control(inv, "client in 1.1", marked, lambda d: d.update(client="north"))
 control(inv, "details before 1.2", marked,
         lambda d: d["advisories"].update(undetermined=unchecked["advisories"]["undetermined"]))
 index = {k: next((i for i, f in enumerate(marked["findings"]) if f[k]), None) for k in ("accepted", "expired_acceptance")}

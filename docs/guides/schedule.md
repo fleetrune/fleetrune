@@ -80,6 +80,22 @@ including those left out by the alert level. The work list gives the version
 checked against all open findings when the scan saved one. A finding
 below the alert level can call for a later version.
 
+## Client sections
+
+On `next`, [tag each site](scan-many-sites.md#group-sites-by-client)
+in `sites.txt`. Set `BY_CLIENT=1` to add the current fleet summary
+by client to a mail. The default is `0`.
+
+<!-- docs-check: skip (your nightly job and local data) -->
+```sh
+BY_CLIENT=1 examples/nightly.sh "$HOME/fleetrune"
+```
+
+The sections include all levels and only this run's scans. Sites without
+a name appear under “No client”. The alert level, the comparison with the
+last run and quiet nights stay the same. Keep this mail within your team.
+For separate files use [client reports](client-report.md).
+
 ## Fetch releases once a day
 
 `--source=all` fetches the three vulnerability files. For

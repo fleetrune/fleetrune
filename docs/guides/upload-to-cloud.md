@@ -213,6 +213,9 @@ fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --re
 
 ## 4. Leave things out
 
+The uploader always removes the [client group](scan-many-sites.md#group-sites-by-client)
+field. A site label can still name the client. Check it in the preview.
+
 | Flag | What the service gets |
 | --- | --- |
 | `--remove-label` | no label (`null`). Your upload list still checks the label in the file |

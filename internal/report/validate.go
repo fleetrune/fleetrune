@@ -211,6 +211,9 @@ func ValidDate(s string) bool {
 // ValidTimestamp reports whether s is an RFC 3339 time in UTC.
 func ValidTimestamp(s string) bool { return validTimestamp(s) }
 
+// ValidClient reports whether s is a client name.
+func ValidClient(s string) bool { return matchLen(reIdentifier, s, policy.MaxLabelLen) }
+
 // ValidLabel reports whether s can be a site label.
 func ValidLabel(s string) bool { return validLabel(s) }
 
@@ -274,6 +277,9 @@ func Validate(inv *model.Inventory) error {
 	}
 	if inv.Advised() && reBefore12.MatchString(inv.MatcherVersion()) {
 		return bad(pick(inv.Rematched, "matched_by", "scanner_version"), "inconsistent with format 1.2: this FleetRune version predates 0.3.1")
+	}
+	if inv.Client != "" && (!inv.Advised() || !ValidClient(inv.Client)) {
+		return bad("client", "expected a client name in format 1.2")
 	}
 	if inv.Label != nil && !validLabel(*inv.Label) {
 		return bad("label", "invalid label (1 to 100 printable characters)")

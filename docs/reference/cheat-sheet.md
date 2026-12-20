@@ -32,6 +32,7 @@ the page with the details. For `jq` over saved results, see the
 | List packages if there is a lockfile | `fleetrune scan DIR --include-composer=if-present` |
 | [Leave out development packages](../guides/check-composer-packages.md) | `fleetrune scan DIR --include-composer --no-composer-dev` |
 | [Also Composer packages](../guides/check-composer-packages.md) and [exploited](../guides/known-exploited.md) | `fleetrune scan DIR --include-composer --advisories="$D/wordfence.json" --advisories="$D/osv-packagist.json" --exploited="$D/cisa-kev.json"` |
+| [Name the client](../guides/scan-many-sites.md#group-sites-by-client) | `fleetrune scan DIR --label=shop --client=north --format=json > shop.json` |
 | Save the result | `fleetrune scan DIR --label=NAME --advisories="$D/wordfence.json" --format=json > NAME.json` |
 | A report in Markdown | `fleetrune scan DIR --advisories="$D/wordfence.json" --format=markdown` |
 | [Require complete coverage](../guides/ci.md#require-complete-coverage) (exit 6 on a gap) | `fleetrune scan DIR --advisories=FILE --fail-on=high,incomplete` |
@@ -62,14 +63,18 @@ the page with the details. For `jq` over saved results, see the
 | Task | Command |
 | --- | --- |
 | [Every site at a glance](cli/fleet.md) | `fleetrune fleet summary INV` |
+| Totals by client | `fleetrune fleet summary INV --by=client` |
+| Findings for one client | `fleetrune fleet findings INV --client=north` |
+| Updates by client | `fleetrune fleet updates INV --by=client` |
+| [One report per client](../guides/client-report.md#one-directory-for-all-clients) | `fleetrune report INV --audience=client --out-dir=reports` |
 | [Which sites are behind](../guides/find-updates.md#which-sites-to-update-first) | `fleetrune fleet updates INV` |
 | [Stop on serious findings or gaps](../guides/ci.md#require-complete-coverage) | `fleetrune fleet findings INV --fail-on=high,incomplete` |
 | Serious findings on all sites | `fleetrune fleet findings INV --min-severity=high,exploited` |
 | [For a spreadsheet](../guides/export-data.md) | `fleetrune fleet findings INV --format=csv > findings.csv` |
 | [Which sites run a plugin](../guides/find-affected-sites.md), at which version | `fleetrune fleet find akismet INV --version='<5.4'` |
 | Plugins with more than one version in use | `fleetrune fleet components INV --drift` |
-| [Monthly client report](../guides/client-report.md) | `fleetrune fleet diff OLD NEW --audience=client --client-name=Gallery --agency-name="Web team"` |
-| Updates for a client | `fleetrune fleet updates INV --audience=client` |
+| [Monthly client report](../guides/client-report.md) | `fleetrune fleet diff OLD NEW --audience=client --client=gallery --client-name=Gallery --agency-name="Web team"` |
+| Updates for a client | `fleetrune fleet updates INV --audience=client --client=north` |
 | What changed on one site | `fleetrune fleet diff OLD.json NEW.json` |
 | [What is new](../guides/scan-many-sites.md#see-what-is-new) on all sites, and fail for it | `fleetrune fleet diff OLD-INV NEW-INV --new-only --min-severity=high,exploited --fail-on=high,exploited` |
 | Is a file valid? | `fleetrune validate FILE` (inventories and accepted files) |

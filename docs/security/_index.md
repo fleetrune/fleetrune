@@ -90,7 +90,9 @@ client's server; Wordfence's terms forbid sharing it
   with the same permissions as for `--out`.
 - [`fleetrune accept`](../reference/cli/accept.md) edits the named file
   outside every site (0600). Listing writes nothing.
-- `fleetrune fleet`, `report`, `validate` and `schema` write no files.
+- `fleetrune fleet` and `report` write files only for [client reports](../guides/client-report.md)
+  with `--out-dir`. Give a new or empty directory outside all sites.
+- `validate` and `schema` write no files.
 
 ## How that is enforced and tested
 
@@ -105,7 +107,7 @@ client's server; Wordfence's terms forbid sharing it
 
 The Windows job checks the reader and scanner fixtures on local NTFS.
 The reader was cross-compiled on macOS. A Windows run has yet to be verified.
-Windows refuses `scan-all`, `rematch --out-dir` and edits with `accept`.
+Windows refuses `scan-all`, `--out-dir` in the scanner and edits with `accept`.
 
 The black-box tests are in [tests/integration](../../tests/integration), the
 adversarial ones in [tests/security](../../tests/security/README.md), the rest

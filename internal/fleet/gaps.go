@@ -161,6 +161,12 @@ func Messages(v any, failOn bool) []Message {
 		}
 	}
 	switch x := displayOrder(v).(type) {
+	case ClientViews:
+		for _, c := range x.ByClient {
+			for _, m := range Messages(c.View, failOn) {
+				add(m.Warning, c.heading()+": "+m.Text)
+			}
+		}
 	case FleetSummary:
 		add(true, missedText(x.missed, someNames))
 	case FindResult:

@@ -1,5 +1,5 @@
 // Package outdir is the only code in the fleetrune binary that writes files.
-// It saves inventories for 'scan-all' and 'rematch' and replaces the file
+// It saves client reports and inventories and replaces the file
 // for 'accept'. 'fleetrune scan' never calls it.
 //
 // On Windows Check and Open refuse with errors.ErrUnsupported. Checking
@@ -161,21 +161,46 @@ func hold(path string, roots []string) (*os.Root, os.FileInfo, error) {
 // Open runs Check, creates path (0700) when missing and proves it is
 // writable with a temporary file that is removed again.
 func Open(path string, roots []string) (*Dir, error) {
-	return openDir(path, roots, false)
+	return openDir(path, roots, inventories)
 }
 
 // OpenEmpty is Open for a rematch. There is no site root. The directory
 // must be new or empty so a label cannot overwrite an input or another file.
 func OpenEmpty(path string) (*Dir, error) {
-	return openDir(path, nil, true)
+	return openDir(path, nil, rematch)
 }
 
-func openDir(path string, roots []string, empty bool) (*Dir, error) {
+// OpenReports requires a new or empty directory outside recognisable
+// sites. As for accept, refuse symbolic links in the path.
+func OpenReports(path string) (*Dir, error) {
+	return openDir(path, nil, reports)
+}
+
+type purpose int
+
+const (
+	inventories purpose = iota
+	rematch
+	reports
+)
+
+func openDir(path string, roots []string, use purpose) (*Dir, error) {
 	exists, err := Check(path, roots)
 	if err != nil {
 		return nil, err
 	}
 	path = normalize(path)
+	if use == reports && !exists {
+		// Keep the original components. Cleaning link/.. would check
+		// a different parent from the one used by Mkdir.
+		parent, _ := filepath.Split(path)
+		if parent == "" {
+			parent = "."
+		}
+		if err := checkReportDir(parent, nil); err != nil {
+			return nil, err
+		}
+	}
 	if !exists {
 		if err := os.Mkdir(path, 0o700); err != nil {
 			return nil, ErrNotWritable
@@ -193,8 +218,14 @@ func openDir(path string, roots []string, empty bool) (*Dir, error) {
 		}
 		return nil, err
 	}
+	if use == reports {
+		if err := checkReportDir(path, held); err != nil {
+			root.Close()
+			return nil, err
+		}
+	}
 	d := &Dir{root: root}
-	if empty {
+	if use != inventories {
 		st, err := os.Lstat(path)
 		if err != nil || !os.SameFile(st, held) || !d.empty() {
 			root.Close()
@@ -251,7 +282,11 @@ const MaxNameLen = 120
 // identifier grammar ([A-Za-z0-9_][A-Za-z0-9._-]*) followed by ".json".
 // It cannot name a hidden file, a directory or a path.
 func ValidName(name string) bool {
-	if len(name) <= len(".json") || len(name) > MaxNameLen || filepath.Ext(name) != ".json" {
+	return validName(name, ".json")
+}
+
+func validName(name, ext string) bool {
+	if len(name) <= len(ext) || len(name) > MaxNameLen || filepath.Ext(name) != ext {
 		return false
 	}
 	for i := 0; i < len(name); i++ {
@@ -271,6 +306,18 @@ func (d *Dir) Write(name string, data []byte) error {
 	if !ValidName(name) {
 		return ErrBadName
 	}
+	return d.write(name, data)
+}
+
+// WriteReport writes one client report with the same rules as Write.
+func (d *Dir) WriteReport(name string, data []byte) error {
+	if !validName(name, ".md") {
+		return ErrBadName
+	}
+	return d.write(name, data)
+}
+
+func (d *Dir) write(name string, data []byte) error {
 	tmp, f, err := d.createTemp(".fleetrune-")
 	if err != nil {
 		return ErrWrite

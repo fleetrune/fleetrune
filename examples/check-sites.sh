@@ -29,6 +29,7 @@
 # take only the letters a to z, digits, '.', '_', '-' and '/'. Nothing in
 # the file is run. sites.txt is read as `fleetrune scan-all --sites-file` reads
 # it: there the options come after the directory and a tab.
+# To group sites, use LABEL<TAB>DIR<TAB>--client=NAME in sites.txt.
 #
 # Use fetch --source=all for vulnerability data and a separate fetch
 # --source=releases for releases.json, both with --out-dir=DIR/data:

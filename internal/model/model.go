@@ -20,7 +20,7 @@ import (
 // writes SchemaVersionExtended, which adds the fields tagged since:"1.1" below.
 // Such a scan writes SchemaVersionAdvice instead when update_to cannot
 // say which version to update to: the highest fix is vulnerable itself, or no
-// version is known to be clean. A scan with a core checksums file, or one that
+// version is known to be clean. A scan with a client name or core checksums, or one that
 // leaves out the development packages of composer.lock, writes it too. All of
 // them include the fields tagged since:"1.2".
 const (
@@ -160,6 +160,7 @@ type Inventory struct {
 	MatchedBy       string            `json:"matched_by,omitempty" since:"1.2" optional:"true"`
 	Rematched       bool              `json:"rematched,omitempty" since:"1.2" optional:"true"`
 	CollectionStale bool              `json:"collection_stale,omitempty" since:"1.2" optional:"true"`
+	Client          string            `json:"client,omitempty" since:"1.2" optional:"true"`
 	Label           *string           `json:"label"` // opaque, user-supplied via --label; null if not given
 	Status          string            `json:"status"`
 	ReleaseData     *ReleaseMeta      `json:"release_data,omitempty" since:"1.2" optional:"true"`

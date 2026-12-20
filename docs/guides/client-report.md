@@ -6,6 +6,45 @@ weight: 90
 
 # Client maintenance report
 
+## One directory for all clients
+
+On `next`, [give sites a client name](scan-many-sites.md#group-sites-by-client)
+in `sites.txt` or use `--client` on a single scan. Keep the inventories
+together. Try it with two clients and three site labels.
+
+```sh
+work=$(mktemp -d)
+mkdir -m 700 "$work/scans"
+fleetrune scan testdata/sites/bedrock --label=shop --client=north --format=json > "$work/scans/shop.json"
+fleetrune scan testdata/sites/standard --label=news --client=north --format=json > "$work/scans/news.json"
+fleetrune scan testdata/sites/standard --label=gallery --client=south --format=json > "$work/scans/gallery.json"
+fleetrune report "$work/scans" --audience=client --client=north --client-name="North team"
+```
+
+Only `shop` and `news` appear. `--client` matches the stored name exactly.
+`--client-name` changes the heading only. Without advisory or release
+data these scans have no findings or updates to report.
+
+To save one file for each named client on Linux or macOS, use `--out-dir`
+in place of `--client` and `--client-name`.
+
+```sh
+fleetrune report "$work/scans" --audience=client --out-dir="$work/reports"
+ls "$work/reports"
+```
+
+This writes `0001-north.md` and `0002-south.md`. Numbers follow the
+names in byte order and can change when the list changes. Check the
+heading and every site before sending a file. Anyone who can edit an
+inventory can change its client.
+
+Give a new or empty directory outside all sites. Keep its parent private.
+Each file is written separately. If the run fails, check for missing
+reports and try again with a new directory. Sites without a client are
+skipped with a warning. A run with none named fails. With neither option
+the command refuses mixed groups, including a named group mixed with
+unnamed sites. A directory of untagged sites still works as one group.
+
 ## One monthly report
 
 On `next`, compare two saved scans with `--audience=client`. You get one
@@ -22,15 +61,26 @@ lists. The lists changed too. A finding that disappears from a list on
 unchanged software is no proof of a fix. Neither is a finding the later
 scan could not check. Both stay apart from fixes.
 
-For a client with several sites, keep just that client's inventories in
-two directories. Give each site the same unique label both times.
+Give each site the same unique label both times. With named clients,
+select one or save all the reports. Each month is split by client
+before the sites are paired. If a site changes hands, neither client
+gets the other client's scan.
+
+<!-- docs-check: skip (two monthly fleet directories) -->
+```sh
+fleetrune fleet diff november december --audience=client --client=north > north.md
+fleetrune fleet diff november december --audience=client --out-dir=monthly
+```
+
+Without client names in the inventories, keep just that client's sites
+in the two directories.
 
 <!-- docs-check: skip (two monthly directories for one client) -->
 ```sh
 fleetrune fleet diff november december --audience=client --client-name="Gallery" > monthly.md
 ```
 
-The names are optional plain text. They appear in the heading and never
+`--client-name` and `--agency-name` are optional plain text. They appear in the heading and never
 select sites. Check the directories before sharing the file. The report
 names sites with only one scan. It cannot say what changed there.
 
@@ -162,7 +212,8 @@ paragraph and the links are still there.
 ## Still to update
 
 If the later scan used [release data](find-updates.md), list the updates
-still available. Give only this client's inventory to the command.
+still available. `fleet updates --audience=client` takes the same
+`--client` and `--out-dir` options. For one file, give just that site.
 
 <!-- docs-check: skip (uses the saved report and directory above) -->
 ```sh

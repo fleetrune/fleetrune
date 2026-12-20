@@ -38,11 +38,7 @@ func EditJSON(path string, limit int64, edit func([]byte) ([]byte, error)) error
 	if !sameDir(dir, held) {
 		return ErrNotWritable
 	}
-	safe := false
-	if !walkUp(parent, func(fd, level int, st *unix.Stat_t) bool {
-		safe = (level != 0 || sameDir(st, held)) && !fsread.PossibleSite(fd)
-		return safe
-	}) || !safe {
+	if !outsideSites(parent, held) {
 		return errors.New("keep the accepted file outside every site directory")
 	}
 	lock, err := root.Open(".")
@@ -89,6 +85,32 @@ func EditJSON(path string, limit int64, edit func([]byte) ([]byte, error)) error
 		return errors.New("the file changed during the edit")
 	}
 	return (&Dir{root: root}).Write(name, out)
+}
+
+func outsideSites(path string, held os.FileInfo) bool {
+	safe := false
+	return walkUp(path, func(fd, level int, st *unix.Stat_t) bool {
+		safe = (level != 0 || sameDir(st, held)) && !fsread.PossibleSite(fd)
+		return safe
+	}) && safe
+}
+
+// Check the parent before creation and the held directory before writing.
+func checkReportDir(path string, held os.FileInfo) error {
+	dir, err := editParent(path)
+	if err != nil {
+		return err
+	}
+	if held == nil {
+		held, err = os.Stat(path)
+		if err != nil {
+			return ErrNotWritable
+		}
+	}
+	if !sameDir(dir, held) || !outsideSites(path, held) {
+		return errors.New("keep client reports outside every site directory")
+	}
+	return nil
 }
 
 // editParent checks every part without following a link, including

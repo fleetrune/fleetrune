@@ -48,6 +48,15 @@ func cmdReport(args []string, e env) int {
 		return usageErr(e, fmt.Sprintf("report shows exactly one inventory, got %d arguments; for several sites use: fleetrune fleet summary", len(pos)), "report")
 	}
 	path := pos[0]
+	if client.enabled() {
+		sites, code := clientInputs(e, pos)
+		if code != exitOK {
+			return code
+		}
+		return client.write(e, nil, fleet.AsOf(sites, e.now()), func(h fleet.ClientHeader, _, group []fleet.Site) ([]byte, error) {
+			return h.Reports(group), nil
+		})
+	}
 	if isDir(path) {
 		return fail(e, exitFatal, displayPath(path)+" is a directory; report shows one inventory file",
 			"For every site in it: fleetrune fleet summary "+shellArg(path))
@@ -65,9 +74,6 @@ func cmdReport(args []string, e env) int {
 			}
 		}
 		return fail(e, exitFatal, displayPath(path)+": "+reason, hints...)
-	}
-	if client.enabled() {
-		return e.write(client.header.Report(fleet.AsOf(sites, e.now())[0]))
 	}
 	opts := report.Options{AllFindings: *all, AsOf: e.now()}
 	vars := e

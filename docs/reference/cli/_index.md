@@ -24,7 +24,8 @@ FleetRune Cloud is not publicly available yet.
 | [`fleetrune scan-all --out=OUT DIR...`](scan-all.md) | Scan several sites, save `OUT/LABEL.json` each, print a fleet summary | each `DIR` (read-only), the dataset files, release file, the exploited list, the accepted file, the sites file; writes only into `OUT` |
 | [`fleetrune rematch DIR --advisories=FILE`](rematch.md) | Compare saved versions with new data | inventories and local data files, writes only into an optional `--out-dir` |
 | [`fleetrune accept --file=FILE`](accept.md) | Add, list or remove a decision | the accepted file and optional inventory, writes only the accepted file |
-| [`fleetrune report FILE`](report.md) | Show one saved inventory as a report | that file |
+| [`fleetrune report FILE`](report.md) | Show a saved inventory as a report | that file |
+| [`--audience=client`](fleet.md#client-markdown) with `report`, `fleet updates` or `fleet diff` | Markdown for one client or all of them | saved inventories, writes files only with `--out-dir` |
 | [`fleetrune fleet summary\|find\|components\|updates\|findings\|diff`](fleet.md) | Questions across saved inventories | the inventory files you name |
 | [`fleetrune fleet brief`](fleet.md#brief), [`check-answer`](fleet.md#check-answer) | Findings without names of sites for an AI assistant, and a check of its answer | the inventory files, the brief and the answer you name |
 | [`fleetrune validate FILE`](validate-and-schema.md#fleetrune-validate) | Check inventory files and accepted files | those files |
@@ -400,6 +401,8 @@ The boundary
     anything. scan-all writes only the inventories, only into its --out
     directory, which must be outside every site. rematch reads saved inventories
     and local data. Give it a new or empty --out-dir outside every site.
+    Client reports with --out-dir save Markdown under the same rules on
+    Linux and macOS. Check each site's client name before sharing a report.
     accept edits only --file on Linux and macOS. Leave sites unmounted.
     Give it a private directory outside the sites. It cannot know custom
     site roots. Reasons and reviewer names can appear in reports.

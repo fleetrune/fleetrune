@@ -38,7 +38,7 @@
 #      with ALERT_ON=updates
 #   2  the check could not run or could not be compared, or DIR cannot be written;
 #      also a failed coverage check, an unknown option or a wrong ALERT_ON, FAIL_ON_INCOMPLETE,
-#      ALERT_COPY_WARNINGS, REMATCH_FAILED or WAIT_MINUTES
+#      ALERT_COPY_WARNINGS, BY_CLIENT, REMATCH_FAILED or WAIT_MINUTES
 # When several are true, the order is 5, 4, 6, 3, 2.
 # 1 is not used.
 #
@@ -77,6 +77,7 @@
 #   FAIL_ON_INCOMPLETE  1 to report changes in coverage, including all gaps
 #              on the first run. Sites without a new inventory are listed
 #              separately. Skipped entries have counts only. Default: 0.
+#   BY_CLIENT  1 to add a summary per client to the mail (default: 0)
 #   ALERT_COPY_WARNINGS  1 to report copy warnings even on an otherwise
 #              quiet night. Default: 0 (include them in other reports only).
 #   REMATCH_FAILED  1 to check the last scan after a failed copy against
@@ -124,6 +125,10 @@ esac
 case "${FAIL_ON_INCOMPLETE:-0}" in
   0 | 1) ;;
   *) echo "nightly.sh: FAIL_ON_INCOMPLETE must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${BY_CLIENT:-0}" in
+  0 | 1) ;;
+  *) echo "nightly.sh: BY_CLIENT must be 0 or 1" >&2; exit 2 ;;
 esac
 case "${ALERT_COPY_WARNINGS:-0}" in
   0 | 1) ;;
@@ -727,6 +732,11 @@ report() {
   show_warnings
   echo
   printf '%s\n' "$news$rematches"
+  if [ "${BY_CLIENT:-0}" = 1 ]; then
+    echo
+    echo "Current scans by client (all levels):"
+    "$scanner" fleet summary "$new" --by=client 2>&1 || echo "Could not summarise every inventory."
+  fi
   case "$compare" in
     0 | 1 | 3 | 5) ;;
     *) echo

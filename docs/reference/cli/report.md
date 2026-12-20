@@ -1,6 +1,6 @@
 ---
 title: "fleetrune report"
-description: "Show one saved inventory as the report that the scan printed, in text or Markdown."
+description: "Show a saved inventory in text or Markdown. Make a Markdown report for each client."
 weight: 25
 ---
 
@@ -8,16 +8,20 @@ weight: 25
 
 Shows one saved inventory as a readable report, without scanning again. Use it to look
 at one site after a [`scan-all`](scan-all.md) run, or to make the Markdown for a ticket
-from a file you already have.
+from a file you already have. On `next`, you can also turn a directory of
+inventories into [one report per client](#for-a-client).
 
 <!-- BEGIN GENERATED: help report -->
 
 ```text {class=flow}
 Usage: fleetrune report FILE [flags]
+       fleetrune report DIR --audience=client [--client=NAME | --out-dir=DIR]
 
-Shows one saved inventory from scan, scan-all or rematch. It reads that file
-only and checks nothing again. For a rematch it gives both dates and names
-the builds that collected and compared the versions. As in scan, each list
+Shows saved inventories from scan, scan-all or rematch. A directory needs
+--audience=client. Select a client or give an output directory if the
+inventories have different client names. Nothing is checked again.
+For a rematch it gives both dates and names the builds that collected
+and compared the versions. As in scan, each list
 of core paths shows up to 20 names and the number left out. The JSON
 inventory keeps the full lists.
 Coverage shows gaps at scan time and notes must-use plugins without a
@@ -34,7 +38,13 @@ Flags:
   --audience=client        Markdown with findings, accepted risks, items to
                            check by hand, available updates and dates. For
                            changes too, use fleet diff OLD NEW --audience=client
-  --client-name=TEXT       client heading with --audience=client
+  --client=NAME            with --audience=client, select this exact client
+  --out-dir=DIR            with --audience=client, save one Markdown file per
+                           named client. Linux and macOS only. Give a new or
+                           empty directory outside every site. Leave out
+                           --client and --client-name. Sites without a client
+                           are skipped with a warning.
+  --client-name=TEXT       client heading only, with --audience=client
   --agency-name=TEXT       who prepared it. Both names take up to 100 printable
                            characters on one line
   --all-findings           text: detail every finding, as for scan
@@ -79,6 +89,13 @@ reasons for accepted risks. An expired decision counts as open today.
 For a [monthly report](../../guides/client-report.md) with the changes
 since an earlier scan, use `fleet diff OLD NEW --audience=client`.
 
+With `--audience=client` you can also give one directory of inventories.
+Use `--client=NAME` to select one group or `--out-dir=DIR` to write
+[one file per named client](../../guides/client-report.md#one-directory-for-all-clients).
+`--client-name` changes the heading only. `--agency-name` works for
+one report or all of them. The same [rules for client Markdown](fleet.md#client-markdown)
+apply to all three commands.
+
 ## How it differs from the scan
 
 The report has the same sections, the same order and the same date as the one `scan` printed. Two
@@ -118,7 +135,7 @@ script, use `fleet findings FILE --fail-on=incomplete`. A successful
 
 | Given | Result |
 | --- | --- |
-| A directory | exit 4, with a pointer to `fleetrune fleet summary` |
+| A directory without `--audience=client` | exit 4, with a pointer to `fleetrune fleet summary` |
 | A missing file, or one that is not a valid inventory | exit 4, nothing on stdout |
 | `--format=json` | exit 2: the file itself is the JSON |
 

@@ -32,6 +32,7 @@ import (
 // and paths that only a checksum file can list, under wp-admin/, wp-includes/
 // and the named files at the core root. Without it the site could look safer.
 //
+// The local client name is always removed, even when keeping the label.
 // Nothing else changes, and nothing unknown is sent: the report is decoded
 // strictly, every field of the format is known, and the bytes that are sent
 // must decode to the original with exactly the removed values changed.
@@ -81,6 +82,24 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	want := *inv
 	e := &editor{data: data}
 	top := e.object(span{0, len(data)})
+	if inv.Client != "" {
+		// Remove the member with its preceding comma, or the following
+		// comma if first. Use decoded keys even for escaped field names.
+		want.Client = ""
+		client := top["client"]
+		start := 0
+		for _, member := range top {
+			if member.end < client.start {
+				start = max(start, member.end)
+			}
+		}
+		end := client.end
+		if start == 0 {
+			start = bytes.IndexByte(data, '{') + 1
+			end += bytes.IndexByte(data[end:], ',') + 1
+		}
+		e.set(span{start, end}, "")
+	}
 	if r.Label && inv.Label != nil {
 		want.Label = nil
 		e.set(top["label"], "null")

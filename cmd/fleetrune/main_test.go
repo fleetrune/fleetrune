@@ -336,6 +336,11 @@ func TestHelpPages(t *testing.T) {
 
 func TestHelpOptions(t *testing.T) {
 	for _, tc := range []struct{ topic, want string }{
+		{"scan", "--client=NAME"},
+		{"scan-all", "--client=NAME"},
+		{"fleet", "--by=client"},
+		{"report", "--client=NAME"},
+		{"report", "--out-dir=DIR"},
 		{"scan-all", "--offline"},
 		{"scan-all", "--no-color"},
 		{"scan-all", "1.2 needs FleetRune 0.4.0 or later"},
@@ -396,7 +401,7 @@ func TestListDataFieldsVersions(t *testing.T) {
 	fields := runCmd("scan", "--list-data-fields").stdout
 	_, fields, _ = strings.Cut(fields, "schema_version")
 	version, _, _ := strings.Cut(fields, "scanner_version")
-	for _, trigger := range []string{"--releases", "--core-checksums", "--no-composer-dev", "--include-composer=if-present", "update_advice", "rematch"} {
+	for _, trigger := range []string{"--client", "--releases", "--core-checksums", "--no-composer-dev", "--include-composer=if-present", "update_advice", "rematch"} {
 		if !strings.Contains(version, trigger) {
 			t.Errorf("missing %s in %s", trigger, version)
 		}

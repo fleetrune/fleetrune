@@ -858,3 +858,19 @@ func TestRedactInconsistentScan(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactClient(t *testing.T) {
+	original := string(advisedSample(t, nil))
+	for _, data := range []string{
+		strings.Replace(original, "{", `{"client":"private-team",`, 1),
+		strings.Replace(original, `"label":`, `"clie\u006et":"private-team","label":`, 1),
+		strings.TrimSuffix(strings.TrimSpace(original), "}") + `,"client":"private-team"}`,
+	} {
+		for _, remove := range []bool{false, true} {
+			out, _, err := Redact([]byte(data), Removal{Label: remove})
+			if err != nil || strings.Contains(string(out), "private-team") {
+				t.Fatalf("client in upload or error: %v", err)
+			}
+		}
+	}
+}
