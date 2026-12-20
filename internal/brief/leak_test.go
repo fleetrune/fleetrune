@@ -345,6 +345,11 @@ func FuzzBrief(f *testing.F) {
 			return s
 		}, numbers)
 		inv.Advisories.Attribution, inv.ComposerAdvisories.Attribution = "Licence.", "Licence."
+		// The attribution is the one free text and comes out verbatim (see
+		// brief.go), so it is no fuzz input: that holds for every dataset.
+		for i := range inv.AdditionalAdvisories {
+			inv.AdditionalAdvisories[i].Attribution = "Licence."
+		}
 		out := outputs(t, fleet.Site{Path: marker, Name: marker, Inv: inv})
 		for _, line := range strings.Split(out, "\n") {
 			if strings.ContainsFunc(line, func(r rune) bool { return r < 0x20 || r > 0x7e }) {
