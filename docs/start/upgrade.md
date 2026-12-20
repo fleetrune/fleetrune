@@ -12,8 +12,9 @@ FleetRune has no database to migrate or background process to restart.
 The [uploader](install.md#the-program-for-fleetrune-cloud) is only on `next`.
 No release includes it yet. FleetRune Cloud is not publicly available yet.
 FleetRune Cloud accepts original scans through 1.2. The
-[uploader](../guides/upload-to-cloud.md#report-formats) sends 1.3 and 1.4 scans
-as 1.2 without the client ID, activation states, list details or plugin coverage. Check the label
+[uploader](../guides/upload-to-cloud.md#report-formats) sends 1.3 and 1.4 site scans
+as 1.2 without the client ID, activation states, list details, plugin coverage
+or marks for branches checked by hand. It refuses component scans. Check the label
 separately. It can name a client.
 
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
@@ -66,7 +67,8 @@ version may be refused by the older one (below).
 
 ## From 0.5 to the next release
 
-Upgrade readers before scanning with `--wp-cli` or `--plugin-coverage`.
+Upgrade readers before scanning with `--wp-cli`, `--plugin-coverage`,
+`--component` or `--composer-unversioned`.
 These options can now write [inventory 1.4](../reference/inventory-schema.md#what-14-adds).
 FleetRune 0.5.0 reports
 `schema_version: 1.4 is newer than this FleetRune reads (up to 1.3); update FleetRune`.

@@ -23,7 +23,8 @@ import (
 // version is known to be clean. A scan with core checksums, or one that
 // leaves out the development packages of composer.lock, writes it too. All of
 // them include the fields tagged since:"1.2". A client ID or a known
-// plugin or theme state needs SchemaVersionSite.
+// plugin or theme state needs SchemaVersionSite. Saved coverage, WP-CLI
+// list details, a component scan or a branch checked by hand need SchemaVersionCoverage.
 const (
 	SchemaVersion         = "1.0"
 	SchemaVersionExtended = "1.1"
@@ -245,8 +246,8 @@ type Inventory struct {
 	// the findings were compared with; null when none was given, which means
 	// that nothing is known about it.
 	KnownExploited *ExploitedMeta `json:"known_exploited" since:"1.1"`
-	// AcceptedFile is true when the scan was given an accepted
-	// vulnerabilities file, whether or not it matched anything.
+	// AcceptedFile is true when the scan was given an accepted file,
+	// whether or not it matched anything.
 	AcceptedFile              bool           `json:"accepted_file" since:"1.1"`
 	Findings                  []Finding      `json:"findings"`
 	MismatchedChecksumVersion *string        `json:"mismatched_checksum_version" since:"1.2"`
@@ -299,9 +300,10 @@ func (x *CoreChecksums) Changes() int {
 
 // WordPress holds core metadata.
 type WordPress struct {
-	Release *CoreRelease `json:"release,omitempty" since:"1.2" optional:"true"`
-	Layout  string       `json:"layout"`
-	Version *string      `json:"version"`
+	Component bool         `json:"component,omitempty" since:"1.4" optional:"true"`
+	Release   *CoreRelease `json:"release,omitempty" since:"1.2" optional:"true"`
+	Layout    string       `json:"layout"`
+	Version   *string      `json:"version"`
 }
 
 // Plugin is one plugin entry point (a PHP file with a Plugin Name header).
@@ -380,6 +382,7 @@ type AdvisoryMeta struct {
 
 // ComponentRef points at one inventory component.
 type ComponentRef struct {
+	CheckedByHand bool    `json:"checked_by_hand,omitempty" since:"1.4" optional:"true" within:"composer_advisories"`
 	ComponentType string  `json:"component_type"`
 	Slug          string  `json:"slug"`     // "wordpress" for core
 	EntryID       *string `json:"entry_id"` // plugins only
@@ -569,6 +572,11 @@ func (inv *Inventory) Extended() bool { return HasFieldsOf(inv.SchemaVersion, Sc
 // Advised reports whether inv has the fields tagged since:"1.2".
 func (inv *Inventory) Advised() bool { return HasFieldsOf(inv.SchemaVersion, SchemaVersionAdvice) }
 
+// HasBranchReview reports whether this comparison includes a branch checked by hand.
+func (inv *Inventory) HasBranchReview() bool {
+	return inv.ComposerAdvisories != nil && slices.ContainsFunc(inv.ComposerAdvisories.Undetermined, func(r ComponentRef) bool { return r.CheckedByHand })
+}
+
 // ChecksumsRequested includes a comparison prevented by lack of a matching file.
 func (inv *Inventory) ChecksumsRequested() bool {
 	for _, c := range inv.Checks {
@@ -613,7 +621,7 @@ func (inv *Inventory) Extend12() {
 	inv.Checks = append(inv.Checks, Check{ID: CheckCoreChecksums, Status: CheckSkipped, Reason: Str(ReasonNotEnabled), Skipped: []SkippedCount{}})
 }
 
-// Extend13 adds the fields of format 1.3 for a client or a known state.
+// Extend13 adds the fields of format 1.3 for a client ID or a known state.
 func (inv *Inventory) Extend13() {
 	inv.Extend12()
 	if !HasFieldsOf(inv.SchemaVersion, SchemaVersionSite) {
@@ -621,7 +629,7 @@ func (inv *Inventory) Extend13() {
 	}
 }
 
-// Extend14 adds the fields for saved coverage or an activation list.
+// Extend14 adds the fields for coverage, activation lists, components and branch reviews.
 func (inv *Inventory) Extend14() {
 	inv.Extend13()
 	inv.SchemaVersion = SchemaVersionCoverage

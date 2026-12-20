@@ -96,3 +96,18 @@ func TestManualChecksOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestManualChecksKeepReviewedBranch(t *testing.T) {
+	branch := model.ComponentRef{
+		ComponentType: model.ComponentComposer, Slug: "demo/tool",
+		InstalledVersion: ptr("dev-main"), CheckedByHand: true,
+		Details: []model.UncheckedAdvisory{{AdvisoryID: "test", Severity: model.SeverityHigh}},
+	}
+	other := branch
+	other.InstalledVersion, other.CheckedByHand = ptr("unknown"), false
+	names := NamesIn(baseInventory())
+	checks := names.ManualChecks([]model.ComponentRef{branch, other, other}, "", "")
+	if len(checks) != 2 || !checks[0].CheckedByHand || checks[1].CheckedByHand {
+		t.Errorf("items to check by hand: %+v", checks)
+	}
+}

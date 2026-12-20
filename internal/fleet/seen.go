@@ -32,6 +32,10 @@ func hasList(inv *model.Inventory, typ string) bool {
 // listComplete reports whether a component that is not in the list of the scan
 // was not on the site either.
 func listComplete(inv *model.Inventory, typ string) bool {
+	// A repository cannot prove the removal of another installed component.
+	if inv.WordPress.Component && typ != TypeComposer {
+		return false
+	}
 	return hasList(inv, typ) && listGap(inv, checkOf[typ]) == ""
 }
 

@@ -102,7 +102,12 @@ func (r *textReport) header(asOf time.Time) {
 		when = "rematched " + FormatTime(inv.MatchedAt)
 		build = comparisonBuilds(inv)
 	}
-	r.para(wp+" · "+inv.WordPress.Layout+" layout · "+when+" · "+build, "", "", tf.Plain)
+	if inv.WordPress.Component {
+		wp = "Component repository"
+	} else {
+		wp += " · " + inv.WordPress.Layout + " layout"
+	}
+	r.para(wp+" · "+when+" · "+build, "", "", tf.Plain)
 
 	incomplete := IncompleteChecks(inv)
 	if len(incomplete) == 0 {
@@ -206,12 +211,13 @@ func (r *textReport) vulnerabilities() {
 	}
 
 	for _, a := range Datasets(inv) {
-		n := len(a.Undetermined)
+		pending := pendingChecks(a.Undetermined)
+		n := len(pending)
 		if n == 0 {
 			continue
 		}
 		labels := make([]string, 0, min(n, maxListedUndetermined))
-		for i, u := range displayUndetermined(a.Undetermined) {
+		for i, u := range displayUndetermined(pending) {
 			if i == maxListedUndetermined {
 				break
 			}
@@ -227,7 +233,7 @@ func (r *textReport) vulnerabilities() {
 			head += " (" + FormatInt(n) + ")"
 		}
 		r.para(head+": "+list+". "+undeterminedText(a.Composer, n), "  ", "  ", tf.Plain)
-		for _, line := range uncheckedLines(names, a.Undetermined) {
+		for _, line := range uncheckedLines(names, pending) {
 			r.para(line, "  - ", "    ", tf.Plain)
 		}
 	}
@@ -508,6 +514,9 @@ func (r *textReport) unavailable(check string) {
 func (r *textReport) plugins() {
 	inv := r.inv
 	if inv.Plugins == nil {
+		if inv.WordPress.Component {
+			return
+		}
 		r.heading("PLUGINS")
 		r.unavailable(model.CheckPlugins)
 		if s := MovedContentHint(inv); s != "" {
@@ -568,6 +577,9 @@ func (r *textReport) versionCell(v *string) tf.Cell {
 func (r *textReport) themes() {
 	inv := r.inv
 	if inv.Themes == nil {
+		if inv.WordPress.Component {
+			return
+		}
 		r.heading("THEMES")
 		r.unavailable(model.CheckThemes)
 		return

@@ -533,7 +533,9 @@ func versionOrder(typ, a, b string, newestFirst bool) int {
 func coreVersions(sites []Site) []VersionCount {
 	var pairs [][2]*string
 	for i := range sites {
-		pairs = append(pairs, [2]*string{&sites[i].Name, sites[i].Inv.WordPress.Version})
+		if !sites[i].Inv.WordPress.Component {
+			pairs = append(pairs, [2]*string{&sites[i].Name, sites[i].Inv.WordPress.Version})
+		}
 	}
 	return countVersions(model.ComponentCore, pairs)
 }
@@ -714,7 +716,7 @@ func Search(sites []Site, q Query) FindResult {
 			}
 			res.Hits = append(res.Hits, h)
 		}
-		if want(model.ComponentCore) {
+		if want(model.ComponentCore) && !inv.WordPress.Component {
 			add(model.ComponentCore, "wordpress", nil, inv.WordPress.Version, "")
 		}
 		if want(model.ComponentPlugin) {

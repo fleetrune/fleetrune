@@ -42,6 +42,10 @@ should show those files are never opened.
 `source.url` and a `notification-url`. The lockfile is read when Composer is
 opted in, but these fields must never reach the output.
 
+The [component fixtures](../components/) have no core. `acme-theme`
+has a theme header and a lockfile. `forms` has one plugin header in
+`start.php`. Use `--slug=acme-forms` to match the sample dataset.
+
 ## Fixtures
 
 ### `standard/`

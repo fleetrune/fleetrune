@@ -103,6 +103,10 @@ func load(path string, r upload.Removal) (loaded, error) {
 	if before.Label != nil {
 		l.label = *before.Label
 	}
+	if before.WordPress.Component {
+		l.inv = before
+		return l, upload.ErrComponent
+	}
 	if before.Rematched {
 		// Keep the identity for the duplicate label checks, even for a skipped report.
 		l.inv = before
@@ -221,7 +225,11 @@ func whyExtended(inv *model.Inventory, more int) string {
 		return "it records a new comparison of a saved inventory"
 	}
 	if inv.SchemaVersion == model.SchemaVersionCoverage {
-		return "Cloud reads through 1.2. The client ID, activation states, WP-CLI list details and plugin coverage are not sent"
+		why := "Cloud reads through 1.2. The client ID, activation states, WP-CLI list details and plugin coverage are not sent"
+		if inv.HasBranchReview() {
+			why += ". Marks for branches checked by hand stay local"
+		}
+		return why
 	}
 	if inv.SchemaVersion == model.SchemaVersionSite {
 		return "Cloud reads through 1.2. The client ID and activation states are not sent"

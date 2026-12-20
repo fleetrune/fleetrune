@@ -393,7 +393,12 @@ When nothing was compared, it says why, such as
 
 FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
 The uploader reads original scans through [1.4](../reference/inventory-schema.md#what-14-adds).
-Use the same scan for local reports and upload.
+It refuses component scans because Cloud has no site for them.
+
+A Composer branch checked by hand stays in the inventory. With
+`--include-composer` the uploader sends the records without the
+`checked_by_hand` mark. The advisory check becomes partial again.
+With `--remove-composer` it leaves out the packages and their records.
 
 A client ID needs 1.3. A [saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
 or saved plugin coverage needs 1.4. The uploader removes `client`,
@@ -442,7 +447,7 @@ plugin or theme keeps its own. It also sets `composer_development_left_out` to `
 scan without `--include-composer`, unless the check of `composer.lock` had a problem: that check
 stays, and so does what the field says about it. The report keeps format 1.2, also when the only
 thing that needed it was about a package. A newer format than this version of `fleetrune-upload`
-knows, such as 1.4, is not sent: it says that the report has a newer format than it can describe.
+knows, such as 1.5, is not sent: it says that the report has a newer format than it can describe.
 
 If the service answers `the service refused the report as invalid`, the lines below it say
 why, and nothing of that report was stored. Only a reason about the format has to do with

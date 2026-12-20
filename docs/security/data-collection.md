@@ -40,6 +40,12 @@ or file changes them. Nine flags decide what they are applied to:
 - [`--core-checksums`](../guides/core-checksums.md) adds a local file or directory of responses and the
   listed files allowed below. A dry run shows the rules without opening the response.
 - `--include-composer` adds one file, `composer.lock`.
+- [`--component`](../reference/cli/scan.md#component-repositories) lists
+  the repository root only. It checks the two core paths by type and
+  reads the headers below and `composer.lock` if present. The slug
+  comes from `--slug` or the directory name. Header names stay private.
+- `--composer-unversioned` records a branch review. It adds no reads.
+  The scanner never reads a commit from the lockfile for this decision.
 - `--advisories` adds the dataset, which is outside the site; given twice, one for WordPress
   components and one for Composer packages.
 - `--exploited` adds the list of [known exploited
@@ -121,7 +127,9 @@ layouts, `web/wp` and `web/app` for Bedrock, or your `--core-dir` and
 | `CONTENT/themes/*/style.css` | type checked, then read | first 8 KiB each | theme headers |
 | `CONTENT/themes/*/` | list, only when that folder has no `style.css` | shares the budget | grouped themes |
 | `CONTENT/themes/*/*/style.css` | read, only where `*/style.css` is missing | first 8 KiB each | grouped theme headers |
-| `composer.lock` (scan root) | read whole, **only with `--include-composer`** | refused above 16 MiB | Composer packages |
+| `.` (only with `--component`) | list | 10,000 entries | find header files |
+| `style.css` and `*.php` (only with `--component`) | read regular files at the root, excluding hidden files and `wp-config.php` in any letter case | first 8 KiB each | theme and plugin headers |
+| `composer.lock` (scan root) | read whole with `--include-composer` or `--component` | refused above 16 MiB | Composer packages |
 | the `--advisories` files, at most two (must be outside the scan directory) | streamed | each refused above 256 MiB or 500,000 records | vulnerability matching |
 | `--releases` outside every site | stream once before scanning | 32 MiB and 150,000 directory entries | public release data |
 | `--wp-cli` outside every site | whole file | 2 MiB and 5,000 entries | plugin and theme names and statuses, file name and modification time |
@@ -287,12 +295,14 @@ Where the values come from:
 | `matched_by` | build that rematched the inventory. Absent on scans |
 | `collected_at` | the local clock at collection. Kept on rematch |
 | `matched_at`, `rematched`, `collection_stale` | on rematch only, the local clock, the command and the age test |
-| `client` | you (`--client` or a per-site option in `--sites-file`). Absent unless given |
+| `client` | the client ID you give (`--client` or a per-site option in `--sites-file`). Absent unless given |
 | `label` | you (`--label` or `--sites-file`); in `scan-all` without one, names from the path you gave. Never the site's files |
 | `checks[].reason_detail` | fixed name of an unreadable content subdirectory. A custom path is never copied |
+| `wordpress.component` | `--component` on a repository scan |
+| `composer_advisories.undetermined[].checked_by_hand` | `--composer-unversioned` for that package on this scan or site |
 | `wordpress.layout` | which of the two layouts was found, or your flags |
 | `wordpress.version` | `version.php` |
-| `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names |
+| `plugins[].slug`, `entry_id`, `kind`; `themes[].slug` | file and folder names or, for a repository, the slug given with `--slug` |
 | `plugins[].version`, `requires_php`, `requires_wordpress`, `origin_hint`; `themes[].version`, `parent`, `requires_php`, `requires_wordpress` | the headers listed above |
 | `composer[]` | `composer.lock` |
 | `advisories.source`, `feed_updated_at`, `fetched_at`, `records`, `attribution`; the same in `composer_advisories` | the datasets |
@@ -317,9 +327,11 @@ schema_version  (string)
     writes 1.2 with --releases, --core-checksums or --no-composer-dev, when a check names an
     unreadable directory, when --include-composer=if-present finds no lockfile, when there are
     advisory records to check by hand, or instead of 1.1 when update_advice says more than
-    update_to. A scan writes 1.3 with --client and 1.4 with --wp-cli or saved --plugin-coverage. A
-    rematch keeps the list metadata and recalculates saved coverage. It writes at least 1.2. The
-    number in parentheses is the first format with that field.
+    update_to. A client ID from --client needs 1.3. A scan writes 1.4 with --wp-cli, saved
+    --plugin-coverage, --component or a Composer branch checked by hand. A rematch keeps the
+    component scope, client ID, activation states and list details. It recalculates saved coverage,
+    drops branch reviews and writes at least 1.2. The number in parentheses is the first format with
+    that field.
 
 scanner_version  (string)
     FleetRune version that collected the components. A rematch keeps it, even for an older scan.
@@ -423,6 +435,9 @@ release_data.themes.results  (integer)
 wordpress  (object)
     WordPress core.
 
+wordpress.component  (boolean)
+    (1.4) True for one plugin or theme repository. Absent for a site.
+
 wordpress.release  (object)
     (1.2) Published release comparison, only with --releases.
 
@@ -442,7 +457,7 @@ wordpress.release.requires_php  (string|null)
     PHP version required by the listed release, if known. No PHP version is detected.
 
 wordpress.layout  (string)
-    "standard", "bedrock" or "custom" (--core-dir/--content-dir given).
+    "standard", "bedrock" or "custom" (--core-dir, --content-dir or --component).
 
 wordpress.version  (string|null)
     Literal $wp_version from wp-includes/version.php; null when unknown. Self-reported, not proof of
@@ -543,8 +558,8 @@ themes[].active  (boolean|null)
     Format 1.3 or later can give the state from --wp-cli. Otherwise null.
 
 composer  (array|null)
-    Packages from composer.lock; null unless --include-composer was given and the file could be
-    read.
+    Packages from composer.lock. Null unless --include-composer or --component was given and the
+    file could be read.
 
 composer[].release  (object)
     (1.2) Published release comparison, only with --releases.
@@ -681,6 +696,9 @@ composer_advisories.attribution  (string)
 composer_advisories.undetermined  (array)
     Packages that have advisories but whose version has no place in Composer's version order, such
     as dev-main, or whose advisory could not be read completely: check them by hand. [] if none.
+
+composer_advisories.undetermined[].checked_by_hand  (boolean)
+    (1.4) True when the operator checked this branch by hand for this scan. Otherwise absent.
 
 composer_advisories.undetermined[].component_type  (string)
     Always "composer".
@@ -1096,8 +1114,10 @@ service that is not publicly available yet, sends nothing either until you add
 `--send`. Then each request holds:
 
 - one inventory with the [fields listed above](#output-field-by-field).
-  The uploader sends 1.3 and 1.4 scans as 1.2. It removes `client`,
-  `wp_cli` and `plugin_coverage` and sets
+  The uploader refuses component scans. It sends 1.3 and 1.4 site scans
+  as 1.2. It removes `client`, `wp_cli`, `plugin_coverage` and
+  `checked_by_hand`. If the branch stays, the advisory check becomes
+  partial again. The uploader sets
   `active` to `null` for every plugin and theme. The site label can also name a client
   or an account. The label, the Composer packages with the findings about them, and the
   reasons of accepted findings can be left out. The last two are not sent before you
@@ -1162,6 +1182,11 @@ FleetRune parses a few small, fixed files below DIR as text and prints an
 inventory. It never runs PHP or anything else, never writes to DIR, never
 opens a network connection and never asks a question.
 
+With --component, check both core paths below by type and refuse core.
+List DIR only. Read the first 8 KiB of style.css and eligible *.php files
+except wp-config.php. Require one Theme Name or Plugin Name. Use the
+directory name or --slug for matching. Read composer.lock if present.
+
 1. Which WordPress (nothing is read for this, only file types are checked)
    Standard layout: DIR/wp-includes/version.php, content in DIR/wp-content.
    Bedrock layout:  DIR/web/wp/wp-includes/version.php, content in DIR/web/app.
@@ -1184,7 +1209,7 @@ opens a network connection and never asks a question.
    CONTENT/themes/*/style.css        first 8 KiB: theme headers (one level
                                      deeper only where a theme folder has none;
                                      a folder with no style.css is not a theme)
-   DIR/composer.lock                 only with --include-composer, whole file up to
+   DIR/composer.lock                 with --include-composer or --component, up to
                                      16 MiB: package name, version, group
    The --wp-cli file                outside DIR, at most 2 MiB and 5,000 entries.
                                     Read names and statuses. Never run WP-CLI.

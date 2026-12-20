@@ -1,0 +1,28 @@
+# Use a private, disposable runner with FleetRune from next on PATH.
+# Supply fresh datasets outside the checkout. No feed key is needed here.
+name: Check the theme
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: [self-hosted, linux, fleetrune]
+    env:
+      SLUG: sample-theme
+      DATA: /srv/fleetrune/data
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the theme and any locked packages
+        run: |
+          fleetrune scan --component . --slug="$SLUG" \
+            --advisories="$DATA/wordfence.json" \
+            --advisories="$DATA/osv-packagist.json" \
+            --exploited="$DATA/cisa-kev.json" \
+            --fail-on=high,exploited,incomplete

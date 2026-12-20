@@ -28,6 +28,8 @@ import (
 )
 
 type scanFlags struct {
+	component                                                                          bool
+	slugs, unversioned                                                                 listFlag
 	client                                                                             string
 	releasePath, releaseAge, wpCLIAge                                                  string
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
@@ -54,6 +56,9 @@ func composerFlag(fs *flag.FlagSet, enabled, optional *bool) {
 
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs := newFlags("scan")
+	fs.BoolVar(&f.component, "component", false, "")
+	fs.Var(&f.slugs, "slug", "")
+	fs.Var(&f.unversioned, "composer-unversioned", "")
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.Var(&f.advisories, "advisories", "")
 	fs.StringVar(&f.accepted, "accepted", "", "")
@@ -200,6 +205,15 @@ func parseScan(args []string) (scanRequest, error) {
 	if f.exploited != "" && len(f.advisories) == 0 {
 		return req, errors.New(exploitedNeedsDataset)
 	}
+	if len(f.slugs) > 1 || f.slugs.blank() {
+		return req, errors.New("give --slug once with a plugin or theme slug")
+	}
+	if f.component && !f.set["include-composer"] {
+		f.includeComposer, f.composerIfPresent = true, true
+	}
+	if f.component && !f.includeComposer {
+		return req, errors.New("--component reads composer.lock when present")
+	}
 	if f.noComposerDev && !f.includeComposer {
 		return req, errors.New(noDevNeedsComposer)
 	}
@@ -216,10 +230,14 @@ func parseScan(args []string) (scanRequest, error) {
 	}
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
+		Component: f.component, ComposerUnversioned: f.unversioned,
 		PluginCoverage: f.pluginCoverage, MaxWPCLIAge: wpAge, ReleasesPath: f.releasePath, MaxReleaseAge: releaseAge,
 		Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, ComposerIfPresent: f.composerIfPresent, NoComposerDev: f.noComposerDev,
 		AdvisoryPaths: f.advisories, MaxAdvisoryAge: req.maxAge, Label: f.label, Client: f.client, Version: buildinfo.Version,
 		CoreChecksumsPath: f.checksums, AcceptedPath: f.accepted, ExploitedPath: f.exploited,
+	}
+	if len(f.slugs) == 1 {
+		req.opts.Slug = f.slugs[0]
 	}
 	if len(f.wpCLI) == 1 {
 		req.opts.WPCLIPath = f.wpCLI[0]
@@ -704,6 +722,9 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 			"Inspect a dataset with: fleetrune-advisories inspect FILE; see 'fleetrune help advisories'.")
 		return f(exitUsage, reason, hints...)
 	case scanner.KindUnsupported:
+		if req.opts.Component {
+			return f(exitLayout, se.Reason, "Give a directory without WordPress core and with one Theme Name in style.css or one Plugin Name in a top-level PHP file.")
+		}
 		if req.opts.CoreDir != "" {
 			return f(exitLayout, fmt.Sprintf("no WordPress core found: --core-dir=%s has no wp-includes/version.php", report.Sanitize(req.opts.CoreDir)),
 				"--core-dir is the directory that contains wp-includes/ and wp-admin/, relative to the scan directory.",
@@ -725,6 +746,7 @@ func scanFailureFor(e env, req scanRequest, err error, subject string) int {
 		}
 		hints := []string{
 			"Looked for wp-includes/version.php in . (standard layout) and in web/wp (Bedrock).",
+			"For a single theme or plugin repository, use fleetrune scan --component DIR.",
 			"It must be a regular file: a symbolic link there is not followed and does not count.",
 			"A Bedrock or other Composer site has no WordPress until composer install has run: run it (it installs what composer.lock lists), or scan the deployed copy.",
 			"If WordPress lives in a subdirectory, say where core and wp-content are, for example:",

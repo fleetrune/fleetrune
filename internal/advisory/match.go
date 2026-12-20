@@ -16,8 +16,9 @@ const MaxUncheckedVersions = maxKeptRanges
 
 // Options configures Match.
 type Options struct {
-	Now    time.Time     // zero = time.Now()
-	MaxAge time.Duration // 0 = policy.DefaultMaxAdvisoryAge
+	ComposerUnversioned []string      // branch packages reviewed for this scan
+	Now                 time.Time     // zero = time.Now()
+	MaxAge              time.Duration // 0 = policy.DefaultMaxAdvisoryAge
 	// Deadline, when set, bounds matching by the real clock (the scan's
 	// deadline). Past it, matching stops and the advisories check fails
 	// closed with reason deadline_exceeded: no findings are reported rather
@@ -146,6 +147,10 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			missing[compKey{model.ComponentTheme, t.Slug}] = true
 		}
 	}
+	reviewed := make(map[string]bool, len(opts.ComposerUnversioned))
+	for _, name := range opts.ComposerUnversioned {
+		reviewed[model.LowerASCII(name)] = true
+	}
 	var stale, limited, incomplete bool
 	var findings []model.Finding
 	var known *knownRecords
@@ -189,7 +194,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 			// package to check. Leave composer_advisories null.
 			continue
 		}
-		if hdr.Covers == model.CoversWordPress {
+		if hdr.Covers == model.CoversWordPress && !inv.WordPress.Component {
 			// An unknown core version is undetermined whether or not the
 			// dataset has core records: core is always installed, so "no
 			// finding" would read as "core not affected".
@@ -201,7 +206,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 				}
 			}
 			incomplete = incomplete || inv.Plugins == nil || inv.Themes == nil
-		} else {
+		} else if hdr.Covers == model.CoversComposer {
 			incomplete = incomplete || composerUnread(inv)
 		}
 
@@ -210,12 +215,18 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		limited = limited || more
 		undetermined := make([]model.ComponentRef, 0, len(m.undetermined))
 		for _, r := range m.undetermined {
+			// Keep the records and every confirmed finding. Only a named
+			// branch with complete records can be marked as checked by hand.
+			if reviewed[model.LowerASCII(r.Slug)] && Reviewable(r) {
+				r.CheckedByHand = true
+			} else {
+				incomplete = true
+			}
 			undetermined = append(undetermined, r)
 		}
 		sort.Slice(undetermined, func(i, j int) bool {
 			return refLess(undetermined[i], undetermined[j])
 		})
-		incomplete = incomplete || len(undetermined) > 0
 		old := IsStale(hdr, now, maxAge)
 		stale = stale || old
 		metas[hdr.Covers] = &model.AdvisoryMeta{
@@ -299,6 +310,13 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		c.Reason = model.Str(reasons[0])
 	}
 	return c, nil
+}
+
+// Reviewable reports whether a dev branch can be marked as checked by hand.
+func Reviewable(r model.ComponentRef) bool {
+	return r.ComponentType == model.ComponentComposer && r.InstalledVersion != nil &&
+		composerBranch.MatchString(*r.InstalledVersion) && len(r.Details) > 0 &&
+		!slices.ContainsFunc(r.Details, func(d model.UncheckedAdvisory) bool { return d.Incomplete })
 }
 
 // composerUnread reports whether the site may have Composer packages that the
@@ -399,7 +417,9 @@ func buildIndex(inv *model.Inventory) map[compKey][]installed {
 	add := func(typ, slug string, entry *string, version *string, confidence string) {
 		addAs(typ, slug, slug, entry, version, confidence)
 	}
-	add(model.ComponentCore, "wordpress", nil, inv.WordPress.Version, model.ConfidenceSlugAndVersion)
+	if !inv.WordPress.Component {
+		add(model.ComponentCore, "wordpress", nil, inv.WordPress.Version, model.ConfidenceSlugAndVersion)
+	}
 	for _, p := range inv.Plugins {
 		conf := model.ConfidenceSlugAndVersion
 		if p.OriginHint == model.OriginCustomUpdateSource {

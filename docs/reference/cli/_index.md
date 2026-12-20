@@ -226,6 +226,8 @@ Composer packages (Bedrock and other sites with a composer.lock)
    Development packages are checked too and marked; they count for --fail-on.
    A package locked to a branch, such as dev-main, has no version to compare:
    when it has advisories it is listed as could not be checked.
+   After reviewing the commit and advisories, --composer-unversioned=vendor/name
+   keeps the item as checked by hand. Check again when either changes.
    WordPress core installed as a package (roots/wordpress, for example) is
    checked by its version with the Wordfence data, never as a package.
    A plugin installed through Composer can be in both datasets. The same
@@ -317,6 +319,8 @@ Use --fail-on=incomplete to stop on gaps in coverage (exit 6). Combine it
 with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
 Use --include-composer=if-present when a site need not have a lockfile.
+For a theme or plugin repository, use scan --component DIR --slug=NAME.
+It reads composer.lock if present. See examples/github-actions-component.yml.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,
 for example --fail-on=high,checksums. Use a trusted directory outside the site.

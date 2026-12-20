@@ -67,6 +67,9 @@ first. Keep data and reports outside the site. Start with a
 fleetrune scan /var/www/example.com --advisories="$HOME/fleetrune/data/wordfence.json"
 ```
 
+On `next`, use [`fleetrune scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
+to check a theme or plugin repository without installing WordPress.
+
 <a id="fleet-workflow-in-six-lines"></a>
 
 ## Scan a fleet nightly

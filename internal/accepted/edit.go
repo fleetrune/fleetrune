@@ -18,7 +18,7 @@ import (
 type Edit struct {
 	AdvisoryID, ComponentType, Slug string
 	Label, Reason, Expires          string
-	Remove                          bool
+	Remove, AcceptExploited         bool
 }
 
 // FromInventory fills in one component, even if several files in its
@@ -32,7 +32,8 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 	}
 	var match key
 	var spelling string
-	consider := func(id, typ, slug string) error {
+	var exploited bool
+	consider := func(id, typ, slug string, known bool) error {
 		k := keyOf(typ, slug, id)
 		if id != e.AdvisoryID || e.ComponentType != "" && keyOf(e.ComponentType, e.Slug, id) != k {
 			return nil
@@ -41,14 +42,15 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 			return problem("the advisory affects several components in the inventory", "Give --type and --slug to choose one.")
 		}
 		match, spelling = k, slug
+		exploited = exploited || known
 		return nil
 	}
 	for _, f := range inv.Findings {
-		if err := consider(f.AdvisoryID, f.ComponentType, f.Slug); err != nil {
+		if err := consider(f.AdvisoryID, f.ComponentType, f.Slug, f.KnownExploited != nil); err != nil {
 			return err
 		}
 		for _, r := range f.AlsoReported {
-			if err := consider(r.AdvisoryID, r.ComponentType, r.Slug); err != nil {
+			if err := consider(r.AdvisoryID, r.ComponentType, r.Slug, f.KnownExploited != nil); err != nil {
 				return err
 			}
 		}
@@ -59,6 +61,9 @@ func (e *Edit) FromInventory(inv *model.Inventory, all bool) error {
 			return problem(missing, hint)
 		}
 		return problem(missing)
+	}
+	if exploited && !e.Remove && !e.AcceptExploited {
+		return problem("this finding is known to be exploited", "Review the risk. To accept it anyway, add --accept-exploited.")
 	}
 	e.ComponentType, e.Slug = match.typ, spelling
 	return nil
@@ -124,7 +129,7 @@ func (e Edit) Apply(data []byte, now time.Time) ([]byte, error) {
 		if report.ValidDate(e.Expires) && e.Expires < now.UTC().Format(time.DateOnly) {
 			return nil, problem("--expires is before today in UTC")
 		}
-		x := entry{AdvisoryID: e.AdvisoryID, ComponentType: e.ComponentType, Slug: e.Slug, Reason: e.Reason, Expires: e.Expires}
+		x := entry{AdvisoryID: e.AdvisoryID, ComponentType: e.ComponentType, Slug: e.Slug, Reason: e.Reason, Expires: e.Expires, AcceptExploited: e.AcceptExploited}
 		if e.Label != "" {
 			x.Labels = []string{e.Label}
 		}

@@ -18,6 +18,9 @@ import (
 // hold millions of versions.
 var composerDate = regexp.MustCompile(`^([0-9]{4}(?:[.:-]?[0-9]{2}){1,6}(?:[.:-]?[0-9]{1,3}){0,2})(.*)$`)
 
+// Named branches and numeric branch aliases have no release order.
+var composerBranch = regexp.MustCompile("^dev-.+|^[0-9]+([.][0-9]+){0,2}[.]x-dev$")
+
 // normalizeComposer returns Composer's normal form of a version, such as
 // "1.2.0.0-beta1" for v1.2b1. ok is false for what has no place in the
 // order: a branch (dev-main, 2.x-dev) or anything Composer does not accept

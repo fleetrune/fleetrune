@@ -135,3 +135,38 @@ func TestAcceptedMainFiles(t *testing.T) {
 		t.Fatal(r.stderr)
 	}
 }
+
+func TestAcceptExploited(t *testing.T) {
+	scanSupported(t)
+	scan := runCmd(append(exploitedScan, "--label=shop", "--exploited="+exploitedData, "--format=json")...)
+	if scan.code != exitPartial {
+		t.Fatal(scan)
+	}
+	path := filepath.Join(t.TempDir(), "accepted.json")
+	from := []string{"accept", "--file=" + path, "--from-report=" + writeFile(t, "shop.json", scan.stdout), "--advisory=GHSA-0000-0000-0001"}
+	add := append(from, "--expires=2026-12-31", "--reason=Offline copy.")
+	if r := runCmd(add...); r.code != exitUsage || !strings.Contains(r.stderr, "--accept-exploited") {
+		t.Error(r)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("saved a refused decision")
+	}
+	if r := runCmd(append(add, "--accept-exploited")...); r.code != 0 {
+		t.Fatal(r)
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"accept_exploited": true`) {
+		t.Fatal(string(data), err)
+	}
+	if r := runCmd(append(from, "--remove", "--accept-exploited")...); r.code != exitUsage {
+		t.Error(r)
+	}
+	if r := runCmd(append(from, "--remove")...); r.code != 0 {
+		t.Fatal(r)
+	}
+	if r := runCmd("accept", "--file="+path, "--type=plugin", "--slug=forms", "--advisory=X", "--all-sites", "--expires=2026-12-31", "--reason=Offline copy.", "--accept-exploited"); r.code != 0 {
+		t.Fatal(r)
+	}
+	if r := runCmd("accept", "--file="+path, "--list"); !strings.Contains(r.stdout, "also if known to be exploited") {
+		t.Fatal(r)
+	}
+}

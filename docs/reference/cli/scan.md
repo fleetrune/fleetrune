@@ -13,10 +13,11 @@ known vulnerabilities. Read-only and offline.
 
 ```text {class=flow}
 Usage: fleetrune scan DIR [flags]
+       fleetrune scan --component DIR [--slug=NAME] [flags]
        fleetrune scan --explain | --list-checks | --list-data-fields
 
 Lists WordPress core, plugins, must-use plugins and themes found in DIR (and
-Composer packages if asked), and matches them against a local advisory
+Composer packages if asked or in component mode), and matches them against a local advisory
 dataset if one is given. DIR is the site directory itself: FleetRune never
 searches for installations and never reads outside DIR except the datasets,
 the list of exploited vulnerabilities, the accepted file, the WP-CLI list
@@ -118,7 +119,7 @@ Vulnerability check:
                                 file it leads to is checked. Without this flag no
                                 vulnerability check runs. Give it twice to check
                                 WordPress components with one dataset and Composer
-                                packages (needs --include-composer) with another
+                                packages with another (--include-composer or --component)
   --exploited=FILE              list of vulnerabilities known to be exploited, also
                                 written by fleetrune-advisories (needs --advisories;
                                 must be outside DIR). Findings on it are marked and
@@ -155,8 +156,20 @@ Vulnerability check:
                                 more than 24 hours after the scan
 
 What to read:
-  --include-composer            also read DIR/composer.lock (up to 16 MiB). Off by default:
-                                package names can reveal private code. To check them
+  --component                   scan one theme or plugin repository without core.
+                                Look for Theme Name in style.css or Plugin Name in
+                                one top-level PHP file. Read composer.lock if present.
+                                No layout, checksum, release or WP-CLI options.
+                                Writes inventory 1.4.
+  --slug=NAME                   with --component, use the installed slug if the
+                                repository directory has another name
+  --composer-unversioned=PACKAGE record a dev branch checked by hand for this scan.
+                                Give vendor/package once per reviewed package.
+                                Needs a Composer dataset and a lockfile scan.
+                                Keeps the work item and any findings (format 1.4).
+  --include-composer            also read DIR/composer.lock (up to 16 MiB).
+                                Off by default for sites. Package names can reveal
+                                private code. To check them
                                 for vulnerabilities, add a Composer dataset: see
                                 'fleetrune help advisories'
   --include-composer=if-present as above, but a missing composer.lock is no gap.
@@ -189,6 +202,7 @@ Examples:
     --advisories=$HOME/fleetrune/data/wordfence.json \
     --advisories=$HOME/fleetrune/data/osv-packagist.json \
     --exploited=$HOME/fleetrune/data/cisa-kev.json
+  fleetrune scan --component . --slug=sample-theme --advisories=../wordfence.json
   fleetrune scan ./project --core-dir=public/wp --content-dir=public/content
 
 Write output files outside DIR: scan itself writes nothing, but a shell
@@ -220,7 +234,7 @@ See 'fleetrune help exit-codes'.
 - **`--advisories`**: without it the vulnerability check is `skipped` with
   reason `no_dataset`. Give it twice, in any order, to check WordPress components with one
   dataset and [Composer packages](../../guides/check-composer-packages.md) with another. The
-  Composer dataset needs `--include-composer`. A scan with only that one is partial, because
+  Composer dataset needs `--include-composer` or `--component`. A scan with only that one is partial, because
   core, plugins and themes were not checked.
 - **`--plugin-coverage`** needs `--advisories`. JSON saves every slug in `plugin_coverage`.
   It counts plugin and theme slugs without a record in the WordPress
@@ -256,10 +270,39 @@ See 'fleetrune help exit-codes'.
   `--include-composer=if-present` finds no lockfile, when the report
   lists advisories to check by hand, or instead of 1.1
   when `update_advice` says more than `update_to`. A client ID needs 1.3.
-  Saved coverage or `--wp-cli` needs [1.4](../inventory-schema.md#what-14-adds).
+  Saved coverage, `--wp-cli`, component scans and
+  [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand) need [1.4](../inventory-schema.md#what-14-adds).
   A [rematch](rematch.md) writes at least 1.2. A plain scan without data still gives 1.0.
 - **`--core-dir`** and **`--content-dir`**: rules and examples are in
   [layouts](../layouts.md).
+
+## Component repositories
+
+Use `scan --component DIR` for a single theme or plugin. The scanner
+refuses a standard or Bedrock core. It lists only the top directory and
+requires one nonempty `Theme Name` in `style.css` or `Plugin Name` in
+a PHP file. It checks the first 8 KiB. No header or several candidates
+give exit 3. A missing or invalid version makes the scan partial.
+
+Use the installed directory name as the slug. By default the scanner
+takes the last part of `DIR`. Override it with `--slug=NAME`. Use 1 to
+200 ASCII letters, digits, underscores, dots or hyphens. A dot or hyphen
+cannot come first. The plugin entry ID including the slug must fit in
+200 bytes. A header name identifies the file and stays out of the report.
+
+```sh
+fleetrune scan --component testdata/components/forms --slug=acme-forms \
+  --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
+```
+
+With `--plugin-coverage` the saved list covers only the type found in
+the repository. [Cloud](../../guides/upload-to-cloud.md#report-formats)
+has no site for component scans. Keep these reports local.
+
+The scan reads `composer.lock` if present. Add a Composer dataset to
+check its packages. Use `--include-composer` to count a missing file as
+a gap. Leave out `--core-dir`, `--content-dir`, `--core-checksums`,
+`--releases` and `--wp-cli`. See [CI for a theme](../../guides/ci.md#theme-and-plugin-repositories).
 
 ## WP-CLI lists
 

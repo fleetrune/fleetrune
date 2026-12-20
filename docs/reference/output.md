@@ -13,7 +13,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document ([schema 1.0 through 1.4](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand. It writes [1.3](inventory-schema.md#what-13-adds) with `--client` and [1.4](inventory-schema.md#what-14-adds) with `--wp-cli` or saved `--plugin-coverage` | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document ([schema 1.0 through 1.4](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand. It writes [1.3](inventory-schema.md#what-13-adds) with `--client` and [1.4](inventory-schema.md#what-14-adds) with `--wp-cli`, saved `--plugin-coverage`, `--component` or a Composer branch checked by hand | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
 - `--format=md` is short for `--format=markdown` in `scan`, `report`,
@@ -204,7 +204,9 @@ wording of every reason code:
 <!-- BEGIN GENERATED: scan --list-checks -->
 
 ```text {class=flow}
-Checks, in output order (CORE and CONTENT are the detected or given directories)
+Checks, in output order (CORE and CONTENT are the detected or given directories). With --component,
+core and the other component type are skipped. Read DIR/style.css and DIR/*.php except
+wp-config.php.
 
   core        CORE/wp-includes/version.php, first 64 KiB.
               status: ok, partial, failed
@@ -218,8 +220,8 @@ Checks, in output order (CORE and CONTENT are the detected or given directories)
               8 KiB each. Shares the limits above.
               status: ok, partial, failed
 
-  composer    DIR/composer.lock, only with --include-composer; refused above 16 MiB. Shares the
-              component limit.
+  composer    DIR/composer.lock with --include-composer or --component. Refused above 16 MiB. Shares
+              the component limit.
               status: ok, partial, failed; skipped when not requested
 
   advisories  The --advisories datasets, outside DIR; each refused above 256 MiB or 500,000 records.

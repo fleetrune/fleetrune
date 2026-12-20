@@ -921,3 +921,46 @@ func TestRedact14(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactBranchReview(t *testing.T) {
+	for _, stale := range []bool{false, true} {
+		in := composerSample(t, func(inv *model.Inventory) {
+			inv.ScannerVersion = "0.5.0-dev"
+			inv.Extend14()
+			inv.Client = "north"
+			inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"example-booking"}, Themes: []string{}}
+			inv.WPCLI = &model.WPCLIMeta{File: "private.json", ExportedAt: inv.CollectedAt}
+			inv.Status = model.StatusComplete
+			inv.Checks[4].Status, inv.Checks[4].Reason = "ok", nil
+			if stale {
+				inv.Advisories.Stale = true
+				inv.Checks[4].Status, inv.Checks[4].Reason = "stale", model.Str("stale_dataset")
+			}
+			r := &inv.ComposerAdvisories.Undetermined[0]
+			r.CheckedByHand = true
+			r.Details = []model.UncheckedAdvisory{{AdvisoryID: "test", Severity: "high", Affected: []model.AffectedRange{}, AffectedVersions: []string{"1.0"}, FixedVersions: []string{}}}
+		})
+		for _, data := range [][]byte{in, bytes.Replace(in, []byte(`"checked_by_hand": true,`), []byte(`"checked_by_\u0068and": true,`), 1)} {
+			for _, remove := range []bool{false, true} {
+				out, inv, err := Redact(data, Removal{Composer: remove})
+				if err != nil || inv.SchemaVersion != "1.2" || inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil || inv.HasBranchReview() {
+					t.Fatalf("remove %v: %v\n%s", remove, err, out)
+				}
+				if remove {
+					if inv.ComposerAdvisories != nil || inv.Status != model.StatusComplete {
+						t.Fatal(string(out))
+					}
+					continue
+				}
+				reason := model.ReasonUndetermined
+				if stale {
+					reason = model.ReasonMultipleReasons
+				}
+				if inv.Status != model.StatusPartial || inv.Checks[4].Status != "partial" || deref(inv.Checks[4].Reason) != reason ||
+					len(inv.ComposerAdvisories.Undetermined[0].Details) != 1 || inv.ComposerAdvisories.Attribution != "made-up source" {
+					t.Fatal(string(out))
+				}
+			}
+		}
+	}
+}

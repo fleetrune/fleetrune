@@ -22,6 +22,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   every copy failed. Failed copies keep their client ID.
 - Set `NOTIFY_SITES=1` to include up to five site labels with client IDs
   in chat alerts for failed copies, new findings and stale data.
+- [`scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
+  checks one theme or plugin repository and reads `composer.lock` if
+  present. Use `--slug` when the checkout has a different name.
+- [`--composer-unversioned=vendor/package`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
+  records a branch checked by hand for one scan or one site in a list.
+  The item stays in the work list and no longer makes the scan partial.
+  Component scans and branch reviews use [inventory 1.4](docs/reference/inventory-schema.md#what-14-adds).
 - **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
@@ -56,6 +63,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `--verbose` for the full plan.
 - Reports say “plugin files” and explain when a release was missing
   from the saved directory or could not be checked.
+- [`accept --from-report`](docs/guides/accept-findings.md#known-exploited-vulnerabilities)
+  refuses to add a finding marked as exploited without `--accept-exploited`.
+  The flag sets the existing `accept_exploited` field.
 - The token file for `fleetrune-upload` must belong to the job user or root
   with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and
@@ -63,9 +73,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - When FleetRune Cloud opens, the release archives and the Homebrew cask
   will hold three programs instead of two.
 - `fleetrune-upload` reads original scans through 1.4. FleetRune Cloud
-  accepts through 1.2. The uploader sends 1.3 and 1.4 scans as 1.2 after
-  removing `client`, `plugin_coverage` and `wp_cli` and setting each
-  `active` to `null`. The full preview
+  accepts through 1.2. The uploader sends 1.3 and 1.4 site scans as 1.2 after
+  removing `client`, `plugin_coverage`, `wp_cli` and `checked_by_hand` and
+  setting each `active` to `null`. A branch kept without its mark makes
+  the advisory check partial. Cloud has no site for component scans.
+  The uploader refuses them. The full preview
   counts plugin and theme activation states. They stay local.
   Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
@@ -76,7 +88,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   plugin or theme keeps its own. `--remove-composer` sets `composer_development_left_out` to
   `false` together with the Composer check, as in a scan without `--include-composer`; a check
   that had a problem with `composer.lock` stays, and so does the field. A newer format, such as
-  1.4, is refused as one ("the report has a newer format than this version of fleetrune-upload
+  1.5, is refused as one ("the report has a newer format than this version of fleetrune-upload
   can describe"), not as an invalid report because of its first unknown field.
 - The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.

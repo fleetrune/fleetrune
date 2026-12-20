@@ -30,7 +30,9 @@ func coverageOf(inv *model.Inventory) coverage {
 			c.names = append(c.names, name)
 		}
 	}
-	if inv.WordPress.Version == nil {
+	if inv.WordPress.Component {
+		c.total--
+	} else if inv.WordPress.Version == nil {
 		add("WordPress core", false)
 	}
 	names := NamesOf(inv.Plugins)
@@ -100,7 +102,7 @@ func coverageOf(inv *model.Inventory) coverage {
 		}
 	}
 	if !c.used || inv.Advisories == nil {
-		c.gaps = append(c.gaps, "core/plugins/themes not checked")
+		c.gaps = append(c.gaps, pick(inv.WordPress.Component, "component not checked", "core/plugins/themes not checked"))
 	}
 	if len(inv.Composer) > 0 && (!c.used || inv.ComposerAdvisories == nil) {
 		for _, p := range inv.Composer {
@@ -183,7 +185,7 @@ func (o Options) coverageLines(inv *model.Inventory) []string {
 		}
 	}
 	if len(datasets) > 0 {
-		data += " — core/plugins/themes: " + wp + ", Composer: " + composer
+		data += " — " + pick(inv.WordPress.Component, "component", "core/plugins/themes") + ": " + wp + ", Composer: " + composer
 	}
 	if check := findCheck(inv, model.CheckAdvisories); check != nil && check.Status == model.CheckFailed {
 		data += " (check failed)"
@@ -267,6 +269,9 @@ func PluginCoverage(inv *model.Inventory) []string {
 	}
 	if missing.Themes != nil {
 		list("Theme slugs with no advisory record", missing.Themes)
+	}
+	if inv.WordPress.Component {
+		return append(lines, "A slug alone cannot identify the software. Check the installed slug against the repository.")
 	}
 	if missing.NotListed == nil {
 		return append(lines, "Public directories were not checked. Add --releases to narrow the list. A slug alone cannot identify the software.")

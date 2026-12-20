@@ -207,6 +207,8 @@ has no finding to accept.
 
 ### Checked by hand, and the scan stays partial
 
+For a Composer branch, see [checking a branch by hand](check-composer-packages.md#check-a-branch-by-hand).
+
 Here that plugin is `cache-control`, a must-use plugin without a `Version:` header, and the data has an
 advisory for a plugin with that slug. When you have checked it by hand and found nothing to do, the
 scan still cannot know that. There is no entry for it, and no flag that leaves one component out: every
@@ -246,6 +248,16 @@ without labels: [a command writes the entry](shared-hosting.md#the-finding-that-
 
 ## Known exploited vulnerabilities
 
+On `next`, `accept --from-report` stops before writing if the finding
+is marked as exploited (exit 2). Check the affected version and the
+reason again. Use a report made with `--exploited`. Without that mark,
+or with just an advisory ID, type and slug, `accept` cannot tell.
+
+If you still accept the risk, add `--accept-exploited` to the command
+that records the decision. It writes `"accept_exploited": true`.
+The same flag works when you give the component yourself. It covers
+later exploitation too. Leave it out when removing a decision.
+
 With `--exploited=FILE`, a scan knows which vulnerabilities attackers are
 [known to use](known-exploited.md). An entry does not cover such a finding: it counts, also
 when the vulnerability got on that list after you wrote the entry. The report and a warning
@@ -257,8 +269,9 @@ $ fleetrune scan testdata/sites/standard --label=acme --advisories=testdata/advi
 fleetrune: warning: acme: an accepted finding is known to be exploited, so it counts: plugin agency-tools, 00000000-0000-4000-8000-000000000010 (CVE-2026-90010)
 ```
 
-Look at it again. If you knew about the attacks and accept the finding all the same, add
-`"accept_exploited": true` to the entry. Without `--exploited` nothing changes.
+To change an existing decision, remove it and record it again with
+`--accept-exploited` after review. Keep the same scope. You can also set
+`"accept_exploited": true` in the file. Without `--exploited` nothing changes.
 
 ## When an entry expires or is no longer needed
 

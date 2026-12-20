@@ -156,6 +156,8 @@ one is affected.
 it is listed in `composer_advisories.undetermined`, with its version and group, never as safe. An advisory that covers every
 version still gives a finding. A package is also undetermined when one of its advisories could
 not be converted completely and does not clearly affect the installed version.
+A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
+stays in this list. Its mark affects completeness only. It cannot remove a finding.
 
 **One vulnerability in two datasets.** WordPress plugins and themes can be installed as
 Composer packages. A package provides the plugin with the name after the slash when that

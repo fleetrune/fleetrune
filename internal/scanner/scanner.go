@@ -47,6 +47,9 @@ import (
 // Options selects what one scan does.
 type Options struct {
 	Root, CoreDir, ContentDir string
+	Component                 bool
+	Slug                      string
+	ComposerUnversioned       []string
 	IncludeComposer           bool
 	ComposerIfPresent         bool // enable the check only where composer.lock exists
 	// NoComposerDev leaves the development packages of composer.lock out,
@@ -151,6 +154,24 @@ func ValidateOptions(opts Options) error {
 	if opts.Root == "" || strings.IndexByte(opts.Root, 0) >= 0 {
 		return usage(FieldRoot, "a scan directory is required")
 	}
+	if opts.Component {
+		if opts.CoreDir != "" || opts.ContentDir != "" || opts.CoreChecksumsPath != "" || opts.WPCLIPath != "" || opts.ReleasesPath != "" {
+			return usage("component", "cannot be combined with --core-dir, --content-dir, --core-checksums, --wp-cli or --releases")
+		}
+		if !advisory.ValidIdentifier(componentSlug(opts)) {
+			return usage("slug", "needs a plugin or theme slug. Give --slug=NAME if the directory name is unsuitable")
+		}
+	} else if opts.Slug != "" {
+		return usage("slug", "needs --component")
+	}
+	for _, name := range opts.ComposerUnversioned {
+		if !advisory.ValidPackageName(name) {
+			return usage("composer-unversioned", "needs vendor/package")
+		}
+		if !opts.IncludeComposer || len(opts.AdvisoryPaths) == 0 {
+			return usage("composer-unversioned", "needs --include-composer and --advisories")
+		}
+	}
 	if opts.Client != "" && !report.ValidClient(opts.Client) {
 		return usage(FieldClient, "use 1 to 100 letters A-Z or a-z, digits, dots, underscores or hyphens, starting with a letter, digit or underscore")
 	}
@@ -181,6 +202,17 @@ func ValidateOptions(opts Options) error {
 		return usage(FieldExploited, "needs --advisories=FILE: without a dataset there are no findings to mark")
 	}
 	return nil
+}
+
+func componentSlug(opts Options) string {
+	if opts.Slug != "" {
+		return opts.Slug
+	}
+	path, err := filepath.Abs(opts.Root)
+	if err != nil {
+		return ""
+	}
+	return filepath.Base(path)
 }
 
 // ValidOverride reports whether a --core-dir or --content-dir value is an
@@ -305,7 +337,15 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	defer root.Close()
 
-	wp, err := wordpress.Scan(root, wordpress.Options{CoreDir: opts.CoreDir, ContentDir: opts.ContentDir})
+	var wp wordpress.Result
+	if opts.Component {
+		wp, err = wordpress.ScanComponent(root, componentSlug(opts))
+		if err != nil {
+			return nil, &Error{Kind: KindUnsupported, Reason: "could not identify a single plugin or theme", Cause: err}
+		}
+	} else {
+		wp, err = wordpress.Scan(root, wordpress.Options{CoreDir: opts.CoreDir, ContentDir: opts.ContentDir})
+	}
 	if err != nil {
 		problem := layoutError(err, opts)
 		if problem.Kind == KindUnsupported && opts.CoreDir == "" && opts.ContentDir == "" {
@@ -374,7 +414,10 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 	}
 	// Matching shares the scan's deadline: a hostile site and
 	// dataset cannot make it run unbounded after the reads finished.
-	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates, PluginCoverage: opts.PluginCoverage})
+	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{
+		Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates,
+		PluginCoverage: opts.PluginCoverage, ComposerUnversioned: opts.ComposerUnversioned,
+	})
 	if err != nil {
 		i := 0
 		var fe *advisory.FileError
@@ -445,7 +488,7 @@ func finish(inv *model.Inventory, opts Options, now time.Time, updates []advisor
 	if inv.PluginCoverage != nil {
 		inv.PluginCoverage.NotListed = inv.MissingFromDirectory()
 	}
-	if inv.PluginCoverage != nil || inv.WPCLI != nil {
+	if inv.WordPress.Component || inv.HasBranchReview() || inv.PluginCoverage != nil || inv.WPCLI != nil {
 		inv.Extend14()
 	}
 	if inv.Extended() {
@@ -549,6 +592,9 @@ func checkCoverage(opts Options) error {
 			return &Error{Kind: KindDatasets, Reason: "an --advisories dataset covers Composer packages, but the scan does not read them",
 				Hints: []string{"Add --include-composer, so that the scan reads composer.lock."}}
 		}
+	}
+	if len(opts.ComposerUnversioned) > 0 && !seen[model.CoversComposer] {
+		return usage("composer-unversioned", "needs a Composer advisory dataset")
 	}
 	return nil
 }

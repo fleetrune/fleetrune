@@ -13,7 +13,8 @@
 # Format 1.2 after a rematch, with update advice, with core checksums, with both, with
 # --no-composer-dev, and with --no-composer-dev and core checksums together,
 # and what fleetrune-upload sends of them. Format 1.3 with a client,
-# 1.4 with coverage, activation or both, and the 1.2 reports sent to Cloud.
+# 1.4 with coverage, activation, a component or a Composer branch checked
+# by hand, and the 1.2 reports sent to Cloud.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -112,6 +113,12 @@ done
 sed 's/cache-control/unused-plugin/g' "$ds" >"$work/known.json"
 scan accepted-11 0,1 testdata/sites/standard --advisories="$work/known.json" --accepted="$work/accepted/scan.json"
 
+scan theme 0 --component testdata/components/acme-theme --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d
+scan plugin 0 --component testdata/components/forms --slug=acme-forms
+scan reviewed 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d --composer-unversioned=acme/private-toolkit
+scan combined 0 testdata/sites/bedrock --include-composer --advisories="$ds" --advisories="$packages" --max-advisory-age=3650d \
+	--composer-unversioned=acme/private-toolkit --client=north --plugin-coverage --wp-cli=testdata/wp-cli.json
+scan component-coverage 0 --component testdata/components/forms --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan activation 0 testdata/sites/standard --wp-cli=testdata/wp-cli.json
 scan coverage 1 testdata/sites/standard --plugin-coverage --advisories="$ds" --max-advisory-age=3650d
 scan grouped 1 testdata/sites/standard --plugin-coverage --releases=testdata/advisories/sample-releases.json --client=North_2 --wp-cli=testdata/wp-cli.json --advisories="$ds" --max-advisory-age=3650d
@@ -207,6 +214,7 @@ grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"
 }
 # The core comparison and --no-composer-dev go as they are. Without the
 # packages the report reads like a scan without --include-composer.
+"$work/fleetrune-upload" "$work/docs/combined.json" --include-composer --print-body >"$work/docs/upload-combined.json"
 for name in activation client coverage grouped; do
 	"$work/fleetrune-upload" "$work/docs/$name.json" --print-body >"$work/docs/upload-$name.json"
 done
@@ -290,6 +298,30 @@ for schema_path, directory in (sys.argv[1:3], sys.argv[3:5], sys.argv[5:7], sys.
         bad += bool(errs)
 
 inv, adv, acc, kev = (validators[sys.argv[i]] for i in (1, 3, 5, 7))
+for name in ("theme", "plugin", "reviewed"):
+    result = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
+    if result["schema_version"] != "1.4" or result["status"] != "complete":
+        sys.exit("schema-check: expected a complete 1.4 scan")
+    control(inv, name + " in 1.3", result, lambda d: d.update(schema_version="1.3"))
+    if name == "reviewed":
+        control(inv, "false review", result, lambda d: d["composer_advisories"]["undetermined"][0].update(checked_by_hand=False))
+        control(inv, "review of a release", result, lambda d: d["composer_advisories"]["undetermined"][0].update(installed_version="2.0"))
+    else:
+        control(inv, "component with core", result, lambda d: d["wordpress"].update(version="6.0"))
+        control(inv, "component without a header", result, lambda d: d.update(plugins=None, themes=None))
+combined = load(pathlib.Path(sys.argv[2]) / "combined.json")
+sent = load(pathlib.Path(sys.argv[2]) / "upload-combined.json")
+branch = combined["composer_advisories"]["undetermined"][0]
+if not branch["checked_by_hand"] or not combined["plugin_coverage"] or not combined["wp_cli"] or combined["client"] != "north":
+    sys.exit("schema-check: expected saved coverage, a list, a client ID and a branch checked by hand")
+branch.pop("checked_by_hand")
+if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["checks"][4]["reason"] != "undetermined"
+        or sent["composer_advisories"] != combined["composer_advisories"] or {"client", "wp_cli", "plugin_coverage"}.intersection(sent)):
+    sys.exit("schema-check: unexpected change in upload of a branch checked by hand")
+component = load(pathlib.Path(sys.argv[2]) / "component-coverage.json")
+if not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
+    sys.exit("schema-check: expected plugin coverage for one component")
+control(inv, "activation list on a component", component, lambda d: d.update(wp_cli=combined["wp_cli"]))
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 def detail(d):
     return d["advisories"]["undetermined"][0]["details"][0]

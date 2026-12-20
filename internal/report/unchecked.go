@@ -6,6 +6,16 @@ import (
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
+func pendingChecks(refs []model.ComponentRef) []model.ComponentRef {
+	var pending []model.ComponentRef
+	for _, r := range refs {
+		if !r.CheckedByHand {
+			pending = append(pending, r)
+		}
+	}
+	return pending
+}
+
 // uncheckedLines gives the ranges and all branch fixes. None of these
 // records is a finding about the installed version.
 func uncheckedLines(names ComponentNames, refs []model.ComponentRef) []string {

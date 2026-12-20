@@ -98,6 +98,12 @@ also works; the scan reads only the fixed WordPress paths.
 
 ## Layout errors (exit 3)
 
+In a theme or plugin repository, `scan .` looks for a site.
+Use [`scan --component .`](reference/cli/scan.md#component-repositories) on `next`.
+If that also gives 3, check for one name header in the first 8 KiB
+of `style.css` or a top-level PHP file. Give the component directory
+itself. Check `--slug` against the installed folder.
+
 FleetRune recognises two layouts automatically. If neither matches, it
 can suggest flags for [common subdirectories](reference/layouts.md).
 Check the paths before trying them.
@@ -281,6 +287,7 @@ For a non-JSON file, `jq . FILE >/dev/null` shows where the JSON breaks.
 | `give --site or --all-sites` / `use one of --site and --all-sites` / `--site differs from the label in the inventory` | 2 | Check the site label. Use `--all-sites` only for a decision that applies everywhere |
 | `give a reason on one line` / `--by needs a name on one line` / `--expires is before today in UTC` | 2 | Give a reason of up to 500 characters including the review credit. The last day is today through 12 months ahead in UTC, written `YYYY-MM-DD` |
 | `leave out --reason, --expires and --by with --remove` / `no entry matches that advisory, component and site` | 2 | List the entries first. Match the advisory, component and scope. Even an expired entry can overlap a new one. Remove the old entry before renewing |
+| `this finding is known to be exploited` | 2 | The accepted file is unchanged. Review the finding before using [`--accept-exploited`](guides/accept-findings.md#known-exploited-vulnerabilities). Leave the flag out with `--remove` |
 | `--from-report: ...` | 4 | Run `fleetrune validate FILE` on the one inventory you gave |
 | `could not save the accepted file: ...` | 4 | Check [directory permissions](reference/cli/scan-all.md#the-output-directory), space and the 1 MiB file limit. Keep the file outside sites. Use a regular file and a path without links |
 | `could not lock the output directory for editing` / `the file changed during the edit` | 4 | Wait for the other edit to finish. List the decisions again before retrying |
@@ -350,6 +357,11 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 | `entry 2 (...) not used: for a finding of this site, but limited to other site labels` | the label is spelled differently, also in upper and lower case |
 
 ## Partial results and warnings
+
+If `dev-main` makes every scan partial, check the locked commit against
+the listed advisories. On `next`, record [one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
+with `--composer-unversioned=vendor/package`. An incomplete advisory
+or another unchecked package still counts.
 
 A partial scan normally exits 1 and still writes a valid inventory. The
 report lists partial and failed checks under `PARTIAL SCAN`. With
@@ -548,7 +560,7 @@ See [rematch](reference/cli/rematch.md) for directory inputs and limits.
 | `--sites-file not found` / `is not a regular file` / `is larger than 1 MiB` / `has more than 5,000 lines` | 2 | | |
 | `--sites-file number 2 is the same file as number 1: give each list once` | 2 | one list given twice, also under another name or through a link | give each list once; every list given is read |
 | `--sites-file line N: invalid characters` / `no directory after the label` / `invalid label (...)` | 2 | that line | fix it; a directory containing spaces needs a label in front of it |
-| `--sites-file line N: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | give only those, each once, as for `fleetrune scan` |
+| `--sites-file line N: unknown option after the directory; a site takes only --client=ID, --core-dir=PATH, --content-dir=PATH, --core-checksums=FILE, --wp-cli=FILE, --composer-unversioned=PACKAGE, --plugin-coverage and --copy-failed` / `--core-dir is there twice` / `--core-dir must be a relative path inside the site directory, ...` | 2 | the options after `LABEL<TAB>DIR<TAB>` on that line | only `--composer-unversioned` can repeat |
 | `SITE: the advisory dataset is inside this site directory` | 2 | | keep the dataset outside every site |
 | `SITE: the accepted file is inside this site directory` | 2 | | keep it outside every site ([accepted file errors](#accepted-file-errors)) |
 | `SITE: the scan directory does not exist` (or any other `scan` error), then `SITE: not scanned (see the error above)` on stdout | 4 (run continues) | that site's own scan error | run that one site with `fleetrune scan` to see all hints |
@@ -839,7 +851,8 @@ on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
 A client ID or known activation state needs at least 1.3.
 Reading 1.3 needs [FleetRune 0.5.0](start/upgrade.md#from-04-to-05) or later.
-Saved coverage and WP-CLI list details need 1.4.
+Saved coverage, WP-CLI list details, component scans and Composer branches
+checked by hand need 1.4.
 [Upgrade readers first](start/upgrade.md#from-05-to-the-next-release).
 
 The same options can give 1.1 one night and 1.2 the next
@@ -1000,6 +1013,15 @@ FleetRune Cloud is not publicly available yet.
 **SITE-ID in a preview.** The site is still a placeholder. Replace
 each one with the site's ID or mark the row `skip` before `--send`.
 A preview needs no `--url` and opens no connection.
+
+**Cloud has no site for a component scan.** The uploader exits 1.
+Keep the repository report local. Scan the installed site for Cloud.
+
+**A complete scan looks partial in the preview.** Cloud reads through
+1.2. It cannot store a mark for a Composer branch checked by hand.
+With `--include-composer`, the records go with the package and count
+as undetermined. [Check the body](guides/upload-to-cloud.md#report-formats)
+in private.
 
 A report marked `rematched: true` is refused (exit 1). Upload the original
 scan. Cloud does not yet store rematched reports.

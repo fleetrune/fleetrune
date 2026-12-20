@@ -52,3 +52,15 @@ func TestCVEHints(t *testing.T) {
 		t.Errorf("%+v", err)
 	}
 }
+
+func TestExploitedOtherReport(t *testing.T) {
+	f := model.Finding{AdvisoryID: "A", ComponentType: "plugin", Slug: "forms", AlsoReported: []model.OtherReport{{AdvisoryID: "B", ComponentType: "composer", Slug: "vendor/forms"}}}
+	inv := &model.Inventory{Findings: []model.Finding{f, f}}
+	inv.Findings[1].KnownExploited = &model.Exploited{}
+	for _, id := range []string{"A", "B"} {
+		e := Edit{AdvisoryID: id}
+		if err := e.FromInventory(inv, true); err == nil {
+			t.Errorf("accepted %s", id)
+		}
+	}
+}

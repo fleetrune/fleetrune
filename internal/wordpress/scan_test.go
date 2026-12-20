@@ -580,3 +580,16 @@ func TestDirectoryDetail(t *testing.T) {
 		}
 	}
 }
+
+func TestComponentReads(t *testing.T) {
+	fs := &faultFS{inner: &fsread.MemFS{Files: map[string]string{
+		"wp-CONFIG.php": plug("Secret", "1.2"), ".hidden.php": plug("Hidden", "1.2"),
+		"nested/start.php": plug("Nested", "1.2"), "style.css": style("Sample", "", ""),
+		"auth.json": "secret", "composer.json": "secret", "readme.txt": "support",
+	}}}
+	got, err := ScanComponent(fs, "sample")
+	if err != nil || len(fs.read) != 1 || fs.read[0] != "style.css" || len(fs.listed) != 1 || fs.listed[0] != "." {
+		t.Fatal(err, fs.read, fs.listed)
+	}
+	checkIs(t, got.Checks[2], model.CheckThemes, model.CheckPartial, model.ReasonUnknownVersion)
+}

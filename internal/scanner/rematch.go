@@ -51,6 +51,8 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	inv.Checks = slices.Clone(stored.Checks)
 	inv.Findings, inv.Advisories, inv.ComposerAdvisories = nil, nil, nil
 	inv.AcceptedFile, inv.KnownExploited = false, nil
+	// A branch checked by hand was checked against the old data only.
+	opts.ComposerUnversioned = nil
 	inv.MatchedBy = buildinfo.Version
 	inv.Rematched, inv.MatchedAt = true, now.UTC().Format(time.RFC3339Nano)
 	inv.CollectionStale = now.Sub(collected) > maxAge
@@ -58,9 +60,10 @@ func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*mode
 	if err != nil {
 		return nil, err
 	}
-	// A failed match has no coverage to save. Keep any activation states
-	// from the collection. finish also accounts for the client.
-	if inv.SchemaVersion == model.SchemaVersionCoverage && inv.PluginCoverage == nil && inv.WPCLI == nil {
+	// A rematch drops branch reviews. A failed match also drops saved
+	// coverage. Keep activation states from the collection. finish
+	// accounts for the client ID.
+	if inv.SchemaVersion == model.SchemaVersionCoverage && !inv.WordPress.Component && inv.PluginCoverage == nil && inv.WPCLI == nil {
 		inv.SchemaVersion = model.SchemaVersionAdvice
 		for item := range inv.Installations() {
 			if item.Active != nil {

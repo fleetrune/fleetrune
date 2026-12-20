@@ -220,10 +220,32 @@ the lockfile or a plugin. Use `--include-composer` where a lockfile is
 required. Strict mode counts a plugin or theme found only in that file.
 See `TestCoverageOptionalLink` and `TestCoverageMissingSoftware`.
 
+### Component repositories
+
+[Component mode](../reference/cli/scan.md#component-repositories) requires
+an explicit flag. An incomplete site cannot select it. It checks for
+standard and Bedrock core first, then lists only the root through the
+same confined reader. A top-level PHP file can contain secrets. Keep
+the copy small. Hidden files and `wp-config.php` in any letter case
+are excluded. A refused candidate can make the check partial.
+A second header can stop the scan. The slug never selects a path.
+A misleading slug or version can hide a match. See `TestComponentReads`,
+`TestComponentRefusals` and `TestComponentScope`.
+
+A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
+can make a scan complete. Anyone who controls the arguments or site
+list can assert that review. Keep both outside the site's control.
+The scanner cannot tell that the commit or an advisory has changed.
+It keeps the records, and a rematch drops the mark.
+See `TestManualBranchCheck` and `TestComposerCheckedPerSite`.
+
 ### Editing a decision
 
 [`accept`](../reference/cli/accept.md) writes only the file you name.
 Neither a label nor any other field in an inventory can choose the path.
+A matching exploitation mark blocks an addition without `--accept-exploited`.
+An omitted mark cannot warn you. Use a current scan and exploited list.
+See `TestAcceptExploited` and `TestExploitedOtherReport`.
 An inventory is unsigned. Check the component and label before relying
 on them. Review the list again after the edit. A reason or reviewer
 name can appear in shell history, process arguments and client reports.
@@ -512,6 +534,12 @@ A preview accepts the exact `SITE-ID` placeholder from a template and
 opens no connection. Before sending, the uploader requires a destination
 and refuses the whole list if any placeholder remains. Removing Composer
 also removes its advisory records to check by hand.
+
+Cloud has no site for a component scan. The uploader refuses one
+before sending (`TestUploadComponentRefused`). When you include a
+Composer branch checked by hand, the uploader keeps its advisory
+records and drops the mark. The check becomes partial again because
+Cloud cannot store the review (`TestRedactBranchReview`).
 
 A7, and your own mistakes. `fleetrune-upload` only.
 

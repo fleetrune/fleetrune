@@ -44,7 +44,7 @@ var decisions = map[string]string{
 	"plugin_coverage.not_listed": out, "plugin_coverage.not_listed.plugins": out, "plugin_coverage.not_listed.themes": out,
 	"wp_cli": out, "wp_cli.file": out, "wp_cli.exported_at": out, "wp_cli.unmatched": out, "wp_cli.warning": out, "wp_cli.stale": out,
 	"label":  used, // only: do two inventories have the same one
-	"status": used, "wordpress": used, "wordpress.layout": out, "wordpress.version": version,
+	"status": used, "wordpress": used, "wordpress.layout": out, "wordpress.component": out, "wordpress.version": version,
 	// Components without a finding are counted. Their names can be private.
 	"plugins": used, "plugins[].slug": out, "plugins[].entry_id": out, "plugins[].kind": out, "plugins[].version": out, "plugins[].requires_php": out,
 	"plugins[].requires_wordpress": out, "plugins[].origin_hint": out, "plugins[].active": out,
@@ -69,7 +69,8 @@ var decisions = map[string]string{
 	"advisories.undetermined[].details[].fixed_versions":            out,
 	"composer_advisories":                                           used, "composer_advisories.source": used, "composer_advisories.feed_updated_at": out, "composer_advisories.fetched_at": used,
 	"composer_advisories.stale": used, "composer_advisories.records": out, "composer_advisories.attribution": verbatim,
-	"composer_advisories.undetermined": used, "composer_advisories.undetermined[].component_type": out, "composer_advisories.undetermined[].slug": out,
+	"composer_advisories.undetermined[].checked_by_hand": out,
+	"composer_advisories.undetermined":                   used, "composer_advisories.undetermined[].component_type": out, "composer_advisories.undetermined[].slug": out,
 	"composer_advisories.undetermined[].entry_id": out, "composer_advisories.undetermined[].installed_version": out, "composer_advisories.undetermined[].composer_group": out,
 	"composer_advisories.undetermined[].details":                             out,
 	"composer_advisories.undetermined[].details[].advisory_id":               out,

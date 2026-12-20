@@ -148,7 +148,8 @@ plugins and themes with no record in the vulnerability list. It leaves
 out their names. A saved activation list gives its date, age at the scan
 and the number of names that did not match.
 
-Items to check by hand get a count. Only the team with
+Items to check by hand get a count. Items already checked by hand
+get a separate count. Only the team with
 access to the site can compare the installed version with those
 advisories. Use the ordinary report for the IDs and version ranges.
 Client reports keep the required attribution and links for findings.

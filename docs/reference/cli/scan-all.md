@@ -53,6 +53,7 @@ The status line names stale data even on a complete scan.
                                 for that site only, separated by spaces:
                                 --client=ID (as for scan), --core-dir=PATH,
                                 --content-dir=PATH, --core-checksums=FILE,
+                                --composer-unversioned=PACKAGE (repeatable),
                                 --wp-cli=FILE (only here, one list per site),
                                 --plugin-coverage (also available for all sites)
                                 and --copy-failed, from a script that copies the
@@ -186,6 +187,9 @@ The summary shows coverage for both directories.
   ([example](../../guides/scan-many-sites.md#sites-with-an-unusual-layout)).
   A site takes `--client=ID`, `--core-dir=PATH`, `--content-dir=PATH`, `--core-checksums=FILE`, `--wp-cli=FILE`, `--plugin-coverage` and
   `--copy-failed`, each at most once. Separate them with spaces or tabs.
+  You can also repeat `--composer-unversioned=vendor/package` on a site
+  line for [branches checked by hand](../../guides/check-composer-packages.md#check-a-branch-by-hand).
+  It needs `--include-composer` and a Composer dataset.
   `--client=ID` follows the [scan rules](scan.md#details).
   It groups sites without changing labels or file names.
   See [group sites by client](../../guides/scan-many-sites.md#group-sites-by-client).
@@ -212,7 +216,7 @@ The summary shows coverage for both directories.
   With the Composer dataset, `check-sites.sh` passes this option automatically.
   Sites without `composer.lock` then need at least inventory 1.2.
   A client ID or a known activation state needs
-  [1.3](../inventory-schema.md#what-13-adds). Saved coverage and WP-CLI list details need
+  [1.3](../inventory-schema.md#what-13-adds). Saved coverage, WP-CLI list details and branches checked by hand need
   [1.4](../inventory-schema.md#what-14-adds).
 
 ## Labels and file names

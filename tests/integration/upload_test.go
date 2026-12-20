@@ -415,3 +415,20 @@ func TestUploadWithoutComposerIsAScanWithout(t *testing.T) {
 		})
 	}
 }
+
+func TestUploadComponentRefused(t *testing.T) {
+	needScan(t)
+	work := privateDir(t)
+	r := scan(t, "--component", filepath.Join(repoRoot, "testdata", "components", "forms"), "--plugin-coverage",
+		"--advisories="+filepath.Join(repoRoot, "testdata", "advisories", "sample-advisories.json"), "--format=json")
+	if r.code != 0 || !strings.Contains(r.stdout, `"component": true`) || !strings.Contains(r.stdout, `"plugin_coverage"`) {
+		t.Fatalf("component scan: %d %s\n%s", r.code, r.stderr, r.stdout)
+	}
+	writeFile(t, filepath.Join(work, "component.json"), r.stdout)
+	for _, mode := range []string{"--print-body", "--details"} {
+		u := runBin(t, uploadBin, runOpts{env: cleanEnv(), dir: work}, "component.json", mode)
+		if u.code != 1 || !strings.Contains(u.stdout+u.stderr, "Cloud has no site for a component scan") || mode == "--print-body" && u.stdout != "" {
+			t.Errorf("%s: exit %d: %s\n%s", mode, u.code, u.stderr, u.stdout)
+		}
+	}
+}

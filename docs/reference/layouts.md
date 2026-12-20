@@ -111,6 +111,12 @@ fleetrune scan testdata/sites/ambiguous --core-dir=.
 Passing only `--content-dir` does not resolve the ambiguity; the core must
 be chosen with `--core-dir`.
 
+## One theme or plugin
+
+`scan .` expects a site. In a theme or plugin repository use
+[`scan --component .`](cli/scan.md#component-repositories) on `next`.
+Set `--slug` if the checkout directory has a different name from the installed folder.
+
 ## Not WordPress
 
 A directory with `wp-includes/` and `wp-content/` folders but no

@@ -244,7 +244,7 @@ func (s *shaper) tok(tok json.Token, t reflect.Type, path string) error {
 			}
 			// Optional inventory fields have no spelling for the zero
 			// value. After decoding it would look like an absent field.
-			if isOptional(f) && t == reflect.TypeFor[model.Inventory]() && (tok == false || tok == "") {
+			if isOptional(f) && (t == reflect.TypeFor[model.Inventory]() || f.Tag.Get("since") == model.SchemaVersionCoverage) && (tok == false || tok == "") {
 				return bad(fp, "must have a nonzero value or be left out")
 			}
 			if tok == nil && isOptional(f) {

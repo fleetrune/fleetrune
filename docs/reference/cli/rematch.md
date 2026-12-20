@@ -18,8 +18,9 @@ Usage: fleetrune rematch INVENTORY.json|DIR --advisories=FILE [flags]
 Compare the components in a saved inventory with local advisory data. No site
 files are read. DIR contributes its visible .json files, one level only.
 Every inventory is validated first. Keep the originals for fleet diff.
-A rematch keeps the client ID and activation states. It keeps WP-CLI list details
-and checks saved plugin coverage against the new data. It writes at least 1.2.
+A rematch keeps the component scope, client ID, activation states and WP-CLI
+list details. It recalculates saved plugin coverage and writes at least 1.2.
+Check Composer branches again against the new data.
 
   --advisories=FILE           local dataset for core, plugins and themes
   --composer-advisories=FILE  local dataset for the saved Composer packages
@@ -128,8 +129,10 @@ releases, scan again with `--releases`.
 - With `--out-dir`, text gives one line per saved file with status and
   counts. Without it, text shows each full report. Markdown and JSON
   keep their full output either way. The directory holds individual
-  inventories in 1.2 through [1.4](../inventory-schema.md#what-14-adds). A rematch keeps the client ID
-  and activation states from the original scan.
+  inventories in [1.2](../inventory-schema.md#what-12-adds),
+  [1.3](../inventory-schema.md#what-13-adds) or [1.4](../inventory-schema.md#what-14-adds).
+  A rematch keeps the component scope, client ID and activation states.
+  A branch review applies only to the original data. Check it again.
   An array on stdout is for a JSON reader.
   Give the individual files to `report`, `validate` and `fleet`.
 - The parent must exist. Use the [permissions of scan-all](scan-all.md)

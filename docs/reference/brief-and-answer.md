@@ -28,9 +28,10 @@ fleetrune schema answer > "$HOME/fleetrune-answer-v1.json"
 
 ## How a brief is made
 
-A brief can use [inventory 1.3](inventory-schema.md#what-13-adds).
-It leaves out `client` and plugin and theme activation. The brief
-format stays the same.
+A brief can use inventories through [1.4](inventory-schema.md#what-14-adds).
+It leaves out the client ID, activation states, WP-CLI list details,
+saved coverage and the marks for a component scan or a branch checked
+by hand. The brief format stays the same.
 
 The program copies a fixed list of fields from each inventory, and each passes a rule of its own.
 A field that is not on the list is left out, also one that a later version of FleetRune adds to

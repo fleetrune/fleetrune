@@ -103,13 +103,16 @@ scanner.Run
        plugins: ReadDir(plugins) ─> ReadHead(entry, 8 KiB) ─> headers
        mu-plugins, themes likewise
        each part ─> a Check {status, reason}
-  5. composer.Scan(fs) if --include-composer
+     With --component, wordpress.ScanComponent(fs) reads one header
+     from the repository root and skips core and the other type.
+  5. composer.Scan(fs) if --include-composer or --component
   6. advisory.Match(datasets, inventory) if --advisories: one dataset after
      the other; join reports of one vulnerability; stream records,
      look each up in a (type, slug) index of the components, compare
      versions (under the deadline and a comparison budget; either exceeded
      ─> advisories failed, never "none found"), collect findings with the
      lowest fixed version above the installed one, and undetermined
+     entries. Keep branch reviews on these entries for one scan only
      ─> advisories Check; bad dataset ─> exit 2
      wpcli.File.Apply if --wp-cli, after matching
   7. wordpress.VerifyChecksums if --core-checksums, schema 1.2
@@ -159,7 +162,10 @@ separately so they cannot count as clean scans. Client reports split both
 months before comparing site labels. Briefs leave out the client ID and
 activation states. The matcher tracks slugs with no record only when asked.
 A rematch repeats that comparison. Activation list details stay with
-the collection. Neither object from 1.4 goes to a brief or an upload.
+the collection. Briefs leave out the four fields of 1.4. The uploader
+refuses component scans. For sites it drops both objects and the mark
+for a Composer branch checked by hand. With packages included, the
+advisory check becomes partial again.
 The uploader removes the client ID and restores `active: null`
 for Cloud. The six checks and update advice still need 1.2.
 

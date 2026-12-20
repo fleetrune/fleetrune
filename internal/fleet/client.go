@@ -251,9 +251,18 @@ func (r *clientReport) site(s SiteDiff) {
 
 func (r *clientReport) manualChecks(inv *model.Inventory) {
 	names := report.NamesIn(inv)
-	count := 0
+	count, reviewed := 0, 0
 	for _, d := range report.Datasets(inv) {
-		count += len(names.ManualChecks(d.Undetermined, "", ""))
+		for _, c := range names.ManualChecks(d.Undetermined, "", "") {
+			if c.CheckedByHand {
+				reviewed++
+			} else {
+				count++
+			}
+		}
+	}
+	if reviewed > 0 {
+		fmt.Fprintf(r, "\n%s checked by hand.\n", plural(reviewed, "item", "items"))
 	}
 	if count > 0 {
 		fmt.Fprintf(r, "\n%s to check by hand.\n", plural(count, "item", "items"))
@@ -270,6 +279,9 @@ func clientCoverage(inv *model.Inventory) string {
 			name      string
 			available bool
 		}{{"WordPress", inv.WordPress.Version != nil}, {"plugins", inv.Plugins != nil}, {"themes", inv.Themes != nil}} {
+			if inv.WordPress.Component && !part.available {
+				continue
+			}
 			if part.available {
 				areas = append(areas, part.name)
 			} else {

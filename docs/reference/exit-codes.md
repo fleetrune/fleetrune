@@ -15,7 +15,7 @@ Keep the report in both cases. Read the exit code with `echo $?`.
 
 | Exit | Command | What it means |
 | --- | --- | --- |
-| 3 | `fleetrune scan` | No WordPress layout found, or more than one and none chosen |
+| 3 | `fleetrune scan` | No single WordPress layout selected. With `--component`, core found or no single plugin or theme identified |
 | 3 | `fleetrune-advisories fetch` | API key missing, malformed or rejected |
 | 3 | `fleetrune fleet updates --since` | Stale release data |
 | 3 | `nightly.sh` | Old or wrongly dated data |
@@ -46,7 +46,7 @@ An empty cell is a code that it does not use. The sections below have the exact 
 
 | Program | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `fleetrune scan` | complete | partial | usage, or a release file, dataset, WP-CLI list, exploited list or accepted file that cannot be used | no WordPress layout | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
+| `fleetrune scan` | complete | partial | usage, or a release file, dataset, WP-CLI list, exploited list or accepted file that cannot be used | no WordPress layout or no single component | cannot scan | finding or checksum threshold hit | `--fail-on=incomplete` hit |
 | `fleetrune scan-all` | every site complete | a scan partial; with `--missing`, a site has no result | as `scan`; nothing is scanned | | a site not scanned (also no WordPress) or not written | finding or checksum threshold hit on a site | `--fail-on=incomplete` hit on a site |
 | [`fleetrune rematch`](cli/rematch.md) | all complete | partial, including a stale collection | usage, data files or output directory | | no valid input, an invalid inventory, a collection more than 24 hours ahead or output failure | | |
 | `fleetrune fleet` commands, `fleet brief` | everything read | a file or folder skipped, a site missing with `--sites`, or with `--fail-on`, not everything checked | usage | stale release data with `updates --since` | no usable input, unknown client ID or unreadable `--since` | finding or checksum threshold hit, or new update from fresh data with `updates --since` | `findings --fail-on=incomplete` hit |
@@ -89,7 +89,8 @@ fleetrune scan
      oversized. Nothing is written to stdout.
   3  No supported WordPress layout found, or two installations found and none
      chosen. Nothing is written to stdout; the message says what was looked
-     for and which --core-dir/--content-dir to try.
+     for and which --core-dir/--content-dir to try. With --component,
+     no single plugin or theme could be identified, or core was found.
   4  Cannot scan: DIR is /, your home directory or above it; DIR cannot be
      opened, the platform cannot confine reads or there is no usable result.
      Nothing is written to stdout.
@@ -168,7 +169,8 @@ pipe), so a truncated file is never taken for a success.
 
 fleetrune accept
   0  Listed or saved the decisions.
-  2  Invalid flags, decision or accepted file during an edit.
+  2  Invalid flags, decision or accepted file during an edit. Includes adding
+     a finding marked as exploited without --accept-exploited.
   4  Could not read, lock or write the file, load the inventory or print the list.
 
 fleetrune report FILE or DIR
@@ -190,6 +192,15 @@ The sections below add the exact conditions.
 
 ## fleetrune scan
 
+With [`--component`](cli/scan.md#component-repositories), core and
+the other component type are outside the scan. A bad slug or a site
+option gives 2. Core present, no usable name or several headers give 3.
+A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
+alone no longer gives 1 or 6. Findings still count.
+
+`accept --from-report` gives 2 before writing if a finding is marked
+as exploited and you add it without [`--accept-exploited`](cli/accept.md).
+
 An unreadable, invalid or oversized [WP-CLI list](cli/scan.md#wp-cli-lists)
 gives 2 before scanning. This also stops `scan-all` before the first site.
 Truncated JSON and an invalid `--max-wp-cli-age` give 2. An old list
@@ -207,8 +218,8 @@ An undetermined version can still make the check partial.
 | --- | --- | --- |
 | 0 | Complete for every selected check (findings do not change this without `--fail-on`). Also: `--dry-run`, `--explain`, `--list-*`. | report |
 | 1 | Partial: some check is `partial` or `failed`. | report |
-| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`/`--client`; a release file, dataset, exploited list, WP-CLI list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
-| 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. | empty |
+| 2 | Invalid usage; `DIR` missing or not a directory; bad `--core-dir`/`--content-dir`/`--label`/`--client`; a release file, dataset, exploited list, WP-CLI list, checksums or accepted file inside `DIR`, or unreadable, invalid or over limits; two datasets for the same components; a Composer dataset without `--include-composer` or `--component`; `--accepted` or `--exploited` without `--advisories`; `--fail-on` with `exploited` but without `--exploited`. | empty |
+| 3 | No supported layout, or two found and none chosen, or `--core-dir` without `wp-includes/version.php`. With `--component`, core was found or the scanner could not identify one plugin or theme. | empty |
 | 4 | Cannot scan: `/`, home or above; `DIR` cannot be opened or its path is longer than the OS accepts; unsupported OS; output over 8 MiB; writing to stdout failed; internal error. | empty (or truncated, for a write failure) |
 | 5 | `--fail-on` hit by a core difference, a missing core file or a finding that is not accepted, or whose acceptance has expired or is [suspended](../guides/known-exploited.md#accepted-findings). Wins over 6 and 1. | report |
 | 6 | `--fail-on=incomplete` found a gap. Wins over 1. | report |
@@ -430,7 +441,7 @@ FleetRune Cloud is not publicly available yet.
 | Code | Meaning |
 | --- | --- |
 | 0 | Every report was stored, was already there or is marked `skip`. A preview can still lack `--url` or have `SITE-ID` placeholders |
-| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, rematched locally, invalid, or refused by the service. The other reports were handled |
+| 1 | At least one report was not sent and needs your attention: not in the sites file, another label, no decision on Composer packages, a component scan, rematched locally, invalid, or refused by the service. The other reports were handled |
 | 2 | Invalid usage, or the argument or the sites file cannot be used. Includes `--send` without `--url` or with a `SITE-ID` placeholder. Nothing was sent |
 | 3 | The token is missing, malformed or not accepted, or others can read the token file |
 | 4 | The service could not be reached, reported an error, redirected or asked to wait too long; something else answered at the address; interrupted; writing to stdout failed. Read the message, then run it again |

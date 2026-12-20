@@ -88,7 +88,9 @@ Preview:
   A missing optional composer.lock is reported even with --remove-composer.
   Cloud reads through format 1.2. The uploader leaves out the client ID,
   activation states, WP-CLI list details and plugin coverage.
-  It sends 1.3 and 1.4 scans as 1.2.
+  It sends 1.3 and 1.4 site scans as 1.2. Marks for branches checked by hand
+  stay local. With the packages included, the advisory check becomes partial.
+  Cloud has no site for a component scan. Upload a WordPress site scan instead.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment
@@ -134,8 +136,9 @@ or a Composer dataset. It writes 1.2 with `--releases`, `--core-checksums` or
 `--no-composer-dev`, when `--include-composer=if-present` finds no lockfile,
 when it lists advisories to check by hand,
 or instead of 1.1 when `update_advice` says more than `update_to`.
-With a client ID or a known activation state the scan writes
-[1.3](../inventory-schema.md#what-13-adds).
+A client ID needs [1.3](../inventory-schema.md#what-13-adds).
+Saved coverage, a WP-CLI list, a component scan or a Composer branch
+checked by hand needs [1.4](../inventory-schema.md#what-14-adds).
 
 Preview works without `--url`. It warns for each `SITE-ID` left in
 the template. `--send` requires the address and a completed list.
@@ -147,9 +150,11 @@ entry files match, the full preview also gives the number of records
 in the upload. It counts advisory records to check by hand, including the
 IDs, severity, affected versions and fixes that would be sent.
 
-FleetRune Cloud accepts scans through 1.2. For 1.3 and 1.4 scans, the uploader
-removes `client`, `plugin_coverage` and `wp_cli`, sets each plugin and theme's `active` to `null` and sends
-1.2. The full preview counts the original states. `--print-body` shows
+FleetRune Cloud accepts scans through 1.2. It has no site for a component
+scan, so the uploader refuses one. For 1.3 and 1.4 site scans it removes
+`client`, `plugin_coverage`, `wp_cli` and `checked_by_hand`, sets each plugin
+and theme's `active` to `null` and sends 1.2. A branch included without
+its mark makes the advisory check partial again. The full preview counts the original states. `--print-body` shows
 the result after removal.
 Check the site label separately. It can name the same client.
 

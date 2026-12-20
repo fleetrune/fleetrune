@@ -26,6 +26,8 @@ type workItem struct {
 
 func (w workItem) action() string {
 	switch {
+	case w.manual != nil && w.manual.CheckedByHand:
+		return "Checked by hand"
 	case w.manual != nil:
 		return "Check by hand"
 	case w.malicious:
@@ -102,6 +104,9 @@ type ManualSummary struct {
 
 func (s *ManualSummary) Add(checks []ManualCheck) {
 	for _, c := range checks {
+		if c.CheckedByHand {
+			continue
+		}
 		if c.ID == "" {
 			s.unknown++
 			continue

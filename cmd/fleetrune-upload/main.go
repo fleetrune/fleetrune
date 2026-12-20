@@ -108,7 +108,9 @@ Preview:
   A missing optional composer.lock is reported even with --remove-composer.
   Cloud reads through format 1.2. The uploader leaves out the client ID,
   activation states, WP-CLI list details and plugin coverage.
-  It sends 1.3 and 1.4 scans as 1.2.
+  It sends 1.3 and 1.4 site scans as 1.2. Marks for branches checked by hand
+  stay local. With the packages included, the advisory check becomes partial.
+  Cloud has no site for a component scan. Upload a WordPress site scan instead.
 
 Sending:
   --send               Send. Nothing else turns sending on: no environment

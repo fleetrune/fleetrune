@@ -277,9 +277,8 @@ func tooDeep(data []byte) bool {
 	return false
 }
 
-// Recognise reports whether the file at path is meant to be an accepted
-// vulnerabilities file: a JSON object whose format says so. It may still be
-// broken or invalid, which Load finds.
+// Recognise reports whether the JSON format identifies an accepted file.
+// Load checks whether the file is valid.
 func Recognise(path string) bool {
 	resolved, err := safeopen.Resolve(path)
 	if err != nil {

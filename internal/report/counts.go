@@ -129,15 +129,18 @@ func CountedFindings(inv *model.Inventory) (open, accepted []model.Finding) {
 // ManualCheck is an advisory to compare by hand, never a finding. Older
 // inventories may name only the component, without an ID or severity.
 type ManualCheck struct {
+	CheckedByHand      bool
 	Name, ID, Severity string
 }
 
 // ManualChecks counts the same advisory once per component, as Groups does.
+// Keep a reviewed branch separate from a pending check of the same package.
 // An entry ID may name both an ordinary and a must-use plugin.
 func (n ComponentNames) ManualChecks(refs []model.ComponentRef, id, minSeverity string) []ManualCheck {
 	type key struct {
 		component
-		id string
+		id      string
+		checked bool
 	}
 	seen := map[key]int{}
 	var out []ManualCheck
@@ -147,7 +150,7 @@ func (n ComponentNames) ManualChecks(refs []model.ComponentRef, id, minSeverity 
 				if id != "" && d.AdvisoryID != id || model.SeverityRank(d.Severity) < model.SeverityRank(minSeverity) {
 					return
 				}
-				k := key{c, d.AdvisoryID}
+				k := key{c, d.AdvisoryID, r.CheckedByHand}
 				if i, ok := seen[k]; ok {
 					if model.SeverityRank(d.Severity) > model.SeverityRank(out[i].Severity) {
 						out[i].Severity = d.Severity
@@ -155,7 +158,7 @@ func (n ComponentNames) ManualChecks(refs []model.ComponentRef, id, minSeverity 
 					return
 				}
 				seen[k] = len(out)
-				out = append(out, ManualCheck{name, d.AdvisoryID, d.Severity})
+				out = append(out, ManualCheck{r.CheckedByHand, name, d.AdvisoryID, d.Severity})
 			}
 			if len(r.Details) == 0 {
 				record(model.UncheckedAdvisory{})

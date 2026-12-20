@@ -32,7 +32,7 @@ import (
 // and paths that only a checksum file can list, under wp-admin/, wp-includes/
 // and the named files at the core root. Without it the site could look safer.
 //
-// The client ID, activation states, list metadata and coverage stay local.
+// The client ID, activation states, list metadata, coverage and branch reviews stay local.
 // Nothing else changes, and nothing unknown is sent: the report is decoded
 // strictly, every field of the format is known, and the bytes that are sent
 // must decode to the original with exactly the removed values changed.
@@ -54,14 +54,16 @@ type Removal struct {
 // which it sums up in one line; and composer_development_left_out, which it
 // names. It also counts advisory records to check by hand. Removing Composer
 // removes these records with the rest of composer_advisories. Format 1.3
-// adds a client ID and activation. Format 1.4 adds plugin coverage and
-// activation list metadata. None of these go to Cloud. Oldest first.
+// adds a client ID and activation. Format 1.4 adds coverage, activation
+// list details, branches checked by hand and component scans. None of
+// these additions go to Cloud. Oldest first.
 var knownSchemas = []string{"1.0", "1.1", "1.2", "1.3", "1.4"}
 
 // Errors of Redact, besides those of report.Decode.
 var (
-	ErrSchema = errors.New("the report has a newer format than this version of fleetrune-upload can describe")
-	errRedact = errors.New("the details could not be removed; this is a bug, please report it")
+	ErrComponent = errors.New("Cloud has no site for a component scan. Upload a WordPress site scan instead")
+	ErrSchema    = errors.New("the report has a newer format than this version of fleetrune-upload can describe")
+	errRedact    = errors.New("the details could not be removed; this is a bug, please report it")
 )
 
 // Decode checks the original report before any fields are removed.
@@ -90,6 +92,9 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if inv.WordPress.Component {
+		return nil, nil, ErrComponent
+	}
 	want := *inv
 	e := &editor{data: data}
 	top := e.object(span{0, len(data)})
@@ -106,7 +111,7 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	}
 	if inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil {
 		want.Client, want.WPCLI, want.PluginCoverage = "", nil, nil
-		e.removeLocal(top)
+		e.removeLocal(0, top)
 	}
 	if r.Label && inv.Label != nil {
 		want.Label = nil
@@ -115,7 +120,10 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 	if r.Composer && inv.Composer != nil {
 		e.removeComposer(&want, top)
 	} else {
-		r.Composer = false // nothing in the report names a package
+		r.Composer = false // nothing to remove
+		if inv.HasBranchReview() {
+			e.removeBranchReviews(&want, top)
+		}
 	}
 	if want.Findings != nil {
 		e.editFindings(&want, top["findings"], r)
@@ -139,7 +147,7 @@ func Redact(data []byte, r Removal) ([]byte, *model.Inventory, error) {
 // removeLocal cuts each run of adjacent local fields in one edit, with
 // the preceding comma or, at the beginning, the following comma. Keys
 // have already been decoded, including escaped spellings.
-func (e *editor) removeLocal(top map[string]span) {
+func (e *editor) removeLocal(startObject int, top map[string]span) {
 	var keys []string
 	for key := range top {
 		keys = append(keys, key)
@@ -148,14 +156,14 @@ func (e *editor) removeLocal(top map[string]span) {
 	previous, end := 0, 0
 	for _, key := range keys {
 		switch key {
-		case "client", "plugin_coverage", "wp_cli":
+		case "client", "plugin_coverage", "wp_cli", "checked_by_hand":
 			end = top[key].end
 			continue
 		}
 		if end != 0 {
 			start := previous
 			if start == 0 {
-				start = bytes.IndexByte(e.data, '{') + 1
+				start = startObject + bytes.IndexByte(e.data[startObject:], '{') + 1
 				end += bytes.IndexByte(e.data[end:], ',') + 1
 			}
 			e.set(span{start, end}, "")
@@ -209,11 +217,36 @@ func parseSchema(s string) []int {
 	return []int{major, minor}
 }
 
-// removeComposer leaves out the list of packages, their dataset and what the
-// checks say about them, so that the report reads as one of a scan without
-// --include-composer. The findings are left to editFindings.
-func (e *editor) removeComposer(want *model.Inventory, top map[string]span) {
-	checks := composerRemoved(want)
+// removeBranchReviews keeps the advisory records. Without the mark the
+// branch makes the advisory check partial again, as on a scan without it.
+func (e *editor) removeBranchReviews(want *model.Inventory, top map[string]span) {
+	refs := want.ComposerAdvisories.Undetermined
+	meta := e.object(top["composer_advisories"])
+	places := e.array(meta["undetermined"], len(refs))
+	if e.failed {
+		return
+	}
+	for i, at := range places {
+		if refs[i].CheckedByHand {
+			e.removeLocal(at.start, e.object(at))
+			refs[i].CheckedByHand = false
+		}
+	}
+	checks := slices.Clone(want.Checks)
+	for i, c := range checks {
+		if c.ID != model.CheckAdvisories || c.Status == model.CheckFailed {
+			continue
+		}
+		reason := model.ReasonUndetermined
+		if c.Reason != nil && *c.Reason != reason {
+			reason = model.ReasonMultipleReasons
+		}
+		checks[i].Status, checks[i].Reason = model.CheckPartial, model.Str(reason)
+	}
+	e.replaceChecks(want, top, checks)
+}
+
+func (e *editor) replaceChecks(want *model.Inventory, top map[string]span, checks []model.Check) {
 	places := e.array(top["checks"], len(checks))
 	if e.failed {
 		return
@@ -230,15 +263,6 @@ func (e *editor) removeComposer(want *model.Inventory, top map[string]span) {
 		}
 	}
 	want.Checks = checks
-	// composer_development_left_out (1.2) goes with the Composer check. A
-	// scan without --include-composer has false; a check that had a problem
-	// stays, and the field still says how it ran.
-	if want.ComposerDevelopmentLeftOut && slices.ContainsFunc(checks, func(c model.Check) bool {
-		return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && deref(c.Reason) == model.ReasonNotEnabled
-	}) {
-		want.ComposerDevelopmentLeftOut = false
-		e.set(top["composer_development_left_out"], "false")
-	}
 	// A report is partial exactly when a check is; Validate holds it to that.
 	status := model.StatusComplete
 	if slices.ContainsFunc(checks, func(c model.Check) bool { return c.Status == model.CheckPartial || c.Status == model.CheckFailed }) {
@@ -247,6 +271,23 @@ func (e *editor) removeComposer(want *model.Inventory, top map[string]span) {
 	if want.Status != status {
 		want.Status = status
 		e.set(top["status"], `"`+status+`"`)
+	}
+}
+
+// removeComposer leaves out the list of packages, their dataset and what the
+// checks say about them, so that the report reads as one of a scan without
+// --include-composer. The findings are left to editFindings.
+func (e *editor) removeComposer(want *model.Inventory, top map[string]span) {
+	checks := composerRemoved(want)
+	e.replaceChecks(want, top, checks)
+	// composer_development_left_out (1.2) goes with the Composer check. A
+	// scan without --include-composer has false; a check that had a problem
+	// stays, and the field still says how it ran.
+	if want.ComposerDevelopmentLeftOut && slices.ContainsFunc(checks, func(c model.Check) bool {
+		return c.ID == model.CheckComposer && c.Status == model.CheckSkipped && deref(c.Reason) == model.ReasonNotEnabled
+	}) {
+		want.ComposerDevelopmentLeftOut = false
+		e.set(top["composer_development_left_out"], "false")
 	}
 	want.Composer = nil
 	e.set(top["composer"], "null")

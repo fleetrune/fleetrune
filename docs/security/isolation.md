@@ -38,6 +38,12 @@ A warning about stale data can include a fetch command. Run it on
 machine A. Check the directory on that machine and copy the fresh
 data back to the scanner. Keep the scanner offline.
 
+For a [theme or plugin repository](../guides/ci.md#theme-and-plugin-repositories),
+mount just its top-level header files and any `composer.lock` under
+`/site`, read-only. Use `scan --component /site --slug=sample-theme`
+with the installed slug. Keep secrets and the parent checkout unmounted.
+Mount advisory files outside `/site`. Leave the network disabled.
+
 For [plugin and theme activation](../guides/scan-a-snapshot.md#plugin-and-theme-activation),
 export the list separately on a trusted host. WP-CLI can run PHP. Never
 install it or mount database credentials in the scan container. Mount
@@ -515,7 +521,9 @@ by hand. Treat the output as private. Preview an upload outside the
 scanner with no token or destination. The preview needs no network
 access. Use `--details` in private to review package names and acceptance
 reasons. The preview can count activation states. The upload leaves
-them, the client ID, WP-CLI list details and saved plugin coverage out. Only `--send` contacts the service.
+them, the client ID, WP-CLI list details, saved coverage and marks for
+branches checked by hand out. It refuses component scans. Only `--send`
+contacts the service.
 
 - **The content of the output.** Isolation stops the scanner from writing or
   sending anything, but the inventory it prints goes wherever you redirect

@@ -66,6 +66,8 @@ An entry covers a finding when all of these are true:
    `"accept_exploited": true`. Only a scan with
    [`--exploited`](../guides/known-exploited.md#accepted-findings) marks findings.
 
+On `next`, [`accept --accept-exploited`](cli/accept.md#choosing-the-entry) writes this field.
+
 The installed version, severity and entry file play no part. An entry
 for a plugin covers all its main files in one folder without a warning.
 A separate installation with the same slug, such as a must-use plugin,
@@ -181,8 +183,8 @@ The file (schema: fleetrune schema accepted):
                   scanned with one of these labels. Without it the entry counts
                   for every site scanned with the file
   accept_exploited
-                  optional: true accepts the finding although it is known to be
-                  exploited. Without it such a finding counts (see 'fleetrune
+                  optional: set by accept --accept-exploited. True accepts the finding although it
+                  is known to be exploited. Without it such a finding counts (see 'fleetrune
                   help exploited')
 
 Every field except the last two is required. An entry covers one advisory for one

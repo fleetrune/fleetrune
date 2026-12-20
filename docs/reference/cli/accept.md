@@ -15,6 +15,7 @@ for a worked example.
 
 ```text {class=flow}
 Usage: fleetrune accept --file=FILE --advisory=ID SCOPE --reason=TEXT --expires=DATE [--by=NAME]
+[--accept-exploited]
        fleetrune accept --file=FILE --remove --advisory=ID SCOPE
        fleetrune accept --list [--file=FILE]
 
@@ -33,6 +34,10 @@ For the scope, give --type and --slug with --site or --all-sites, or use
   --from-report=FILE   fill in the component and label. Give --type and --slug
                        if several components match. For an inventory without a
                        label give --site or --all-sites
+  --accept-exploited   also accept the risk of known exploitation. Required
+                       to add a finding marked as exploited in --from-report.
+                       Writes accept_exploited as true. Without a report,
+                       accept cannot check for exploitation.
   --reason=TEXT        one line, visible in reports, at most 500 characters
   --by=NAME            append "Reviewed by NAME." within the same limit
   --expires=DATE       last day in UTC (YYYY-MM-DD), today to 12 months ahead
@@ -57,6 +62,12 @@ them all. The ID can also come from a second report of the same
 vulnerability in `also_reported`. The [file rules](../accepted-file.md)
 apply to the whole list, including expired entries. Use `--list` before
 removing a decision. Removing the last label removes the entry.
+
+`--from-report` checks the exploitation mark on every matching finding,
+including one selected by a second ID. Adding a marked finding without
+`--accept-exploited` gives exit 2 and leaves the file alone. The flag
+sets `accept_exploited` to `true` even without a report. An ID alone
+carries no exploitation data. See [known exploitation](../../guides/accept-findings.md#known-exploited-vulnerabilities).
 
 ## Saving the file
 

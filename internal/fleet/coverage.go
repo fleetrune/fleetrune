@@ -37,7 +37,9 @@ func Coverage(sites []Site) CoverageList {
 			continue
 		}
 		l.Checked++
-		missing, incomplete := listGaps(s, true, true, false)
+		// A component scan covers only the type found in the repository.
+		site := !s.Inv.WordPress.Component
+		missing, incomplete := listGaps(s, site || s.Inv.Plugins != nil, site || s.Inv.Themes != nil, false)
 		l.NotChecked = append(l.NotChecked, missing...)
 		l.IncompleteLists = append(l.IncompleteLists, incomplete...)
 		add := func(typ string, slugs, absent []string) {
