@@ -83,6 +83,9 @@ Exit codes: [all commands](exit-codes.md).
 
 Text and Markdown show [coverage](../start/read-a-report.md#coverage)
 when there is a gap or a must-use plugin lacks a version header.
+On `next`, [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md)
+also shows the block with a plugin list and WordPress advisory data.
+Only the live scan knows which slugs had no record.
 They show a [work list](../start/read-a-report.md#the-work-list)
 when there are open vulnerabilities. The JSON inventory keeps the individual
 checks and findings. The flag `--fail-on=incomplete` changes the exit code

@@ -353,8 +353,15 @@ False negatives (vulnerable, not reported):
 - **Drop-ins.** Files directly in `wp-content/` that WordPress loads by name,
   such as `object-cache.php`, `advanced-cache.php` and `db.php`, are not read or
   listed. No check becomes `partial` and the report does not mention them.
-- **Not in the feed.** Many premium plugins and most custom code have no
-  advisories anywhere.
+- **Not in the feed.** Wordfence can have records for commercial plugins.
+  A publisher may disclose a problem only to customers, or use a
+  different slug for a paid edition. On `next`, `scan --plugin-coverage`
+  counts distinct installed plugin slugs without a record in the supplied
+  WordPress dataset. It uses the same case and alias rules as matching,
+  before comparing versions. It cannot detect a missing advisory for a
+  slug that has other records. A missing slug alone gives no finding or
+  `undetermined` entry. See [Premium and custom plugins](../guides/premium-and-custom-plugins.md)
+  for a separate check with a local dataset.
 - **Published after the fetch**, or the dataset is old.
 - **Pre-releases of an affected release.** `6.9-RC1` is older than `6.9`, so a vulnerability
   listed from `6.9.0` on is not reported for it, although it can have the flaw. Composer packages are

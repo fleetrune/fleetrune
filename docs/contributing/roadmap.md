@@ -158,6 +158,11 @@ version 1.1.
 
 ## In development
 
+- [Nightly alerts](../guides/schedule.md#without-mail) with curl for chat,
+  a JSON webhook or ntfy. A failed post keeps the previous comparison.
+- [Premium and custom plugins](../guides/premium-and-custom-plugins.md).
+  Count plugin slugs without advisory records and check local notices.
+
 - [After a failed copy](../guides/schedule.md#when-a-copy-fails), check
   the last scan up to seven days old against the night's advisory data.
   Keep the copy date in the mail and the result separate from scans.

@@ -13,6 +13,10 @@ can produce it [from another source](../contributing/adding-a-source.md). To get
 [check Composer packages](../guides/check-composer-packages.md). The list for `--exploited` is
 [another file](exploited-list.md).
 
+For a [local plugin advisory](../guides/premium-and-custom-plugins.md#keep-a-local-advisory-file),
+use the same schema and reader. Only one dataset per kind of software
+can be used in a scan. Keep local and public WordPress checks separate.
+
 ## The dataset format
 
 `fetched_at` is the download time. For a local conversion, set it with

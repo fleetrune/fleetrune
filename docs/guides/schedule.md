@@ -43,7 +43,7 @@ for copying and scanning on your own Linux machine.
 | 4 | less was checked than the last time ([below](#when-less-is-checked)), a site on your list could not be copied or scanned, or only copy warnings with `ALERT_COPY_WARNINGS=1` |
 | 6 | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
 | 3 | stale or wrongly dated vulnerability data, or stale release data with `ALERT_ON=updates`. Check the fetch and the clock on the machine that ran it |
-| 2 | the check could not run or could not be compared: a program is missing, or a list, the data, the accepted file or a saved result is missing or invalid. Or the report or the log could not be written, for example because the disk is full |
+| 2 | the check could not run or could not be compared: a program is missing, or a list, the data, the accepted file or a saved result is missing or invalid. Or the report or log could not be written, or [delivery failed](#without-mail) |
 
 With `FAIL_ON_INCOMPLETE=1`, the script also checks every current inventory
 with [`fleet findings --fail-on=incomplete`](../reference/exit-codes.md#incomplete-coverage).
@@ -297,7 +297,7 @@ MAILTO=you@example.com
 ```
 
 - Cron mails what a job prints, if the machine can send mail. Many laptops cannot: then open
-  `~/fleetrune/last-report.txt` yourself, send it to a [webhook](#without-mail), or run the jobs on a
+  `~/fleetrune/last-report.txt` yourself, set up [chat alerts](#without-mail), or run the jobs on a
   small server. Its first line has the day it is
   from; a later run that had nothing to say leaves it as it is. Both jobs print only when
   something needs you.
@@ -357,29 +357,145 @@ after the scan.
 
 ### Without mail
 
-If the computer cannot send mail, send the report to a chat or a monitoring tool through its
-webhook. `nightly.sh` prints only when something needs you, and then ends with another code than 0,
-so this line posts only then. In place of the `nightly.sh` line above, as one line:
+On `next`, use `nightly.sh --notify=SERVICE DIR`. It calls
+[notify.sh](../../examples/notify.sh) when it prints a report. A quiet
+night sends nothing. The scanner stays offline. The script needs Bash
+and curl on a machine that can reach the receiver. Use the scripts from
+the same checkout. Copy `notify.sh` beside `nightly.sh`.
 
-<!-- docs-check: skip (crontab entry; posts to a real webhook) -->
-```text
-30 6 * * *  "$HOME/fleetrune/scripts/nightly.sh" > "$HOME/fleetrune/nightly-out.txt" 2>&1 || jq -Rs '{text: .}' "$HOME/fleetrune/nightly-out.txt" | curl -fsS -H 'Content-Type: application/json' --data-binary @- https://hooks.example.com/your-webhook > /dev/null
+**Webhook URLs are secrets.** Anyone with the URL may be able to post.
+Use a private channel and check who can read its history. Keep the URL
+out of commands, shell history, cron, logs and site folders. Revoke a
+leaked URL and make another. Prefer a file in a directory only you can
+write. Use a new file here. The install command empties an existing one.
+
+<!-- docs-check: skip (creates a private credential file and opens an editor) -->
+```sh
+install -m 0755 examples/notify.sh examples/nightly.sh "$HOME/fleetrune/scripts/"
+install -m 0600 /dev/null "$HOME/fleetrune/hook"
+vi "$HOME/fleetrune/hook"
 ```
 
-- It needs `jq` and `curl`, with their complete paths if they are not in `/usr/bin` or `/bin`.
-- `{text: .}` is the JSON that the incoming webhooks of Slack and Mattermost take. Another tool may
-  want another field name: see its documentation.
-- The report names sites and what is vulnerable there, so the service behind the webhook gets that.
-  Keep the address of the webhook to yourself: whoever has it can post.
-- If the post fails, nothing tells you. The report is still in `nightly-out.txt` and in
-  `last-report.txt`.
-- A failed fetch is not posted. After 7 days without new data, `nightly.sh` says that the data is old,
-  and that is posted.
+Paste the complete HTTPS URL on one line, without quotes or a variable
+name. Use a regular file, no symbolic link. Set `FLEETRUNE_NOTIFY_URL_FILE`
+to its path. A job that injects secrets can instead set
+`FLEETRUNE_NOTIFY_URL`. Give only one. The account and administrators can
+read the environment. Keep tracing off. The sender passes the URL to
+curl on standard input, ignores curl's startup file and proxy settings,
+discards replies and follows no redirects. Plain HTTP works only on
+`127.0.0.1` for local tests.
 
-The line was run with a stand-in for the webhook on the same computer, which received the report.
+Replace `slack` below with the service you chose. First try a made-up
+report from the machine that will send it. Check the destination.
 
-The tests run the scripts in a shell with test data and a stand-in for the
-fetcher. They do not run a cron daemon.
+<!-- docs-check: skip (posts to your service) -->
+```sh
+export FLEETRUNE_NOTIFY_URL_FILE="$HOME/fleetrune/hook"
+printf 'FINDINGS\n  1 possible known vulnerability on 1 site.\n  high          sample (plugin)\n' |
+  "$HOME/fleetrune/scripts/notify.sh" slack 5
+```
+
+In cron replace the scan line. The report still goes to stdout. This
+example keeps it in a private file and leaves errors for cron.
+
+<!-- docs-check: skip (crontab entry with a real destination) -->
+```text
+30 6 * * * umask 077; FLEETRUNE_NOTIFY_URL_FILE="$HOME/fleetrune/hook" "$HOME/fleetrune/scripts/nightly.sh" --notify=slack > "$HOME/fleetrune/nightly-out.txt"
+```
+
+The message gives the reason, headline counts where available and up to
+five component rows in report order. It reads the first 64 KiB for
+those lines. Long reports can omit items. A name with a dot or other
+unsupported character is left out. A name can still identify a client.
+Read `last-report.txt` for sites, advisory details, links and attribution.
+If you share findings, keep the [links and attribution](vulnerability-data.md#licence-and-attribution)
+with them. The alert has no links by default. Set
+`FLEETRUNE_NOTIFY_BASE_URL=https://example.com/reports` to include that
+exact link. Give a page with access controls and no credentials or query
+string. The script publishes no report.
+
+The webhook URL can be up to 8,192 bytes. The report link can be up to
+512 bytes. Use an ASCII host name and percent-encode spaces. Component
+names are shortened to 100 bytes each.
+
+The body is at most 2,000 bytes. Chat messages use Markdown for the
+heading. On HTTP 400, 415 or 422 the script tries plain text in the
+same message format. It retries transfer failures, 408, 429 and 5xx
+after one second, then two. At most three attempts in all, five seconds
+to connect and 15 seconds total per attempt. A timeout can mean the
+post arrived but the answer did not. Duplicates are possible.
+
+| `notify.sh SERVICE CODE` exit | Meaning |
+| --- | --- |
+| 0 | HTTP 2xx, or nightly code 0 and nothing sent |
+| 1 | Delivery unconfirmed |
+| 2 | Bad arguments, URL settings or missing curl |
+
+On success `nightly.sh` keeps its own code. A failed notification gives
+**2** even for a new finding. It leaves `reported/` at the last successful
+comparison. Check stderr and run the job again. The fetch job and errors
+before a report, such as a lock timeout, need separate monitoring.
+The [isolated scan service](../security/isolation.md#separate-the-copy-from-the-scan)
+cannot post. Keep its network off. Use a separate sender for its output.
+
+#### Slack
+
+1. In the app dashboard choose **Create New App**, **From scratch**.
+   Give it a name, select the workspace and choose **Create App**.
+2. Open **Incoming Webhooks** and switch **Activate Incoming Webhooks**
+   on. Choose **Add New Webhook to Workspace**.
+3. Select the private channel, choose **Allow** and copy its webhook URL
+   into the file. Use `--notify=slack`. The JSON field is `text`.
+
+#### Microsoft Teams
+
+1. In the destination channel open **More options**, **Workflows**.
+   Choose **Post to a channel when a webhook request is received**.
+2. Name the workflow. Choose **Anyone** for who can trigger it if your
+   organisation allows a secret URL. The script cannot sign in as a user.
+   Confirm the connection and choose **Next**.
+3. Select the team and channel, choose **Add workflow** and copy the
+   HTTP POST URL to the file. Use `--notify=teams`. The workflow receives
+   a `message` with one Adaptive Card attachment. A 2xx can mean the
+   workflow started. Check its run history if no card appears.
+
+#### Google Chat
+
+1. In a browser open the space. Click its name and choose
+   **Apps & integrations**, then **Add webhooks**.
+2. Give the webhook a name, choose **Save**, then open the webhook menu
+   and choose **Copy link**. Keep the key and token in the URL.
+3. Paste it in the file. Use `--notify=chat` for a JSON `text` message.
+   If the option is missing, check space permissions and the administrator's
+   webhook setting.
+
+#### Discord
+
+1. Open **Edit Channel**, **Integrations**, **Webhooks**. You need
+   **Manage Webhooks** permission.
+2. Choose **New Webhook**, name it, check the channel and save changes.
+3. Choose **Copy Webhook URL** and paste it in the file. Use
+   `--notify=discord`. The JSON has `content` and an empty
+   `allowed_mentions.parse` list.
+
+#### Generic JSON webhook
+
+1. Create an HTTPS POST endpoint in your receiver. Require a secret in
+   the path or query. Exclude it from access logs.
+2. Accept `application/json` and read the plain string `text`, for
+   example `{"text":"FleetRune - check failed"}`. Return 2xx after
+   accepting the message.
+3. Save the endpoint URL in the file. Use `--notify=webhook`.
+
+#### ntfy
+
+1. Choose a server and create a private topic. Limit who can subscribe.
+   The sender needs permission to publish by URL alone. A public topic
+   name can give anyone who knows it access to the messages.
+2. In the app choose **Subscribe to topic**, set the server and topic
+   name and subscribe.
+3. Save the full topic URL, including the topic path, in the file.
+   Use `--notify=ntfy`. The POST body is plain text.
 
 ## With launchd on a Mac
 
@@ -425,8 +541,9 @@ launchctl print "gui/$(id -u)/com.fleetrune.fetch" | grep 'last exit code'
   one that sleeps makes it up when it wakes.
 - launchd sends no mail. What the fetch printed is in `~/fleetrune/fetch-out.txt`, what
   `nightly.sh` printed in `~/fleetrune/nightly-out.txt`, and when `nightly.sh` has something to say,
-  a notification tells you to read it. For a chat, change the `nightly.sh` line in the file as in
-  [without mail](#without-mail).
+  a notification tells you to read it. For a chat, add `--notify=slack` after the script name and set
+  `FLEETRUNE_NOTIFY_URL_FILE` to the absolute path in `EnvironmentVariables`
+  ([without mail](#without-mail)).
 - launchd gives a job only `/usr/bin:/bin:/usr/sbin:/sbin` as `PATH`. The fetch file adds
   `/opt/homebrew/bin` and `/usr/local/bin`; `nightly.sh` adds them itself. Elsewhere, change the
   `PATH` in the file.

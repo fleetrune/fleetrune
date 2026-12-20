@@ -233,3 +233,50 @@ func TestCoverageSiteNames(t *testing.T) {
 		t.Errorf("indistinguishable gaps: %d %s", r.code, r.stderr)
 	}
 }
+
+// A record for another version still says something about the slug.
+// A missing record says nothing about risk or the completeness of a scan.
+func TestNoAdvisoryRecords(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, packages := gapData(t)
+	s.write("wp-content/plugins/foo/foo.php", "Plugin Name: Foo\nVersion: 3.0\n")
+	s.write("wp-content/plugins/bar/second.php", "Plugin Name: Second\nVersion: 1.0\n")
+	s.write("wp-content/mu-plugins/private.php", "Plugin Name: Private\nVersion: 1.0\n")
+	for _, format := range []string{"text", "md"} {
+		r := runCmd("scan", s.dir, wp, "--format="+format, "--plugin-coverage", "--fail-on=incomplete")
+		if r.code != 0 || !strings.Contains(strings.Join(strings.Fields(r.stdout), " "), "Plugin slugs with no advisory record (2): bar, private") {
+			t.Errorf("%s: exit %d\n%s", format, r.code, r.stdout+r.stderr)
+		}
+	}
+	for _, args := range [][]string{{"--plugin-coverage"}, {wp, "--format=json", "--plugin-coverage"}} {
+		if r := runCmd(append([]string{"scan", s.dir}, args...)...); r.code != exitUsage {
+			t.Errorf("%v: exit %d", args, r.code)
+		}
+	}
+	for _, args := range [][]string{{wp}, {packages, "--include-composer", "--plugin-coverage"}} {
+		r := runCmd(append([]string{"scan", s.dir}, args...)...)
+		if strings.Contains(r.stdout, "no advisory record") {
+			t.Errorf("no WordPress dataset: %s", r.stdout)
+		}
+	}
+	file := s.scan(filepath.Join(t.TempDir(), "shop.json"), wp)
+	if r := runCmd("report", file); r.code != 0 || strings.Contains(r.stdout, "no advisory record") {
+		t.Errorf("saved findings cannot establish slug coverage: %s", r.stdout)
+	}
+}
+
+func TestPluginCoverageAlias(t *testing.T) {
+	scanSupported(t)
+	s := newGapSite(t)
+	wp, _ := gapData(t)
+	data, err := os.ReadFile(strings.TrimPrefix(wp, "--advisories="))
+	s.must(err)
+	s.must(os.RemoveAll(s.path("wp-content/plugins/bar")))
+	s.write("wp-content/plugins/hello.php", "Plugin Name: Hello\nVersion: 3.0\n")
+	data = []byte(strings.NewReplacer(`"foo"`, `"FOO"`, `"theme"`, `"plugin"`, `"astra"`, `"hello-dolly"`).Replace(string(data)))
+	wp = "--advisories=" + writeFile(t, "alias.json", string(data))
+	if r := runCmd("scan", s.dir, wp, "--plugin-coverage"); r.code != 0 || !strings.Contains(r.stdout, "Plugin slugs with no advisory record (0)") {
+		t.Errorf("alias and case: %d %s", r.code, r.stdout)
+	}
+}

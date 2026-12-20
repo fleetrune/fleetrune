@@ -418,6 +418,15 @@ reason and count in the same check gives no coverage alert.
 Check `last-run.log` if the coverage step failed. Stale data, failed
 copies and failed scans still give a warning each night.
 
+### A paid plugin has no finding
+
+Check the installed folder name, edition and version against the
+publisher's notice. On `next`, try `scan --plugin-coverage` with
+`--advisories` in text or Markdown. Omitting `--advisories` or asking for JSON gives
+a usage error for this option. With only a Composer dataset there is
+no plugin count. See [Premium and custom plugins](guides/premium-and-custom-plugins.md)
+for a separate local check.
+
 ## fleetrune rematch
 
 | Message | Exit | What to do |
@@ -574,6 +583,18 @@ env -i HOME="$HOME" PATH=/usr/bin:/bin "$HOME/fleetrune/scripts/nightly.sh" < /d
 **Under systemd** the scan unit has no network (`PrivateNetwork=yes`), on purpose, and it runs as the
 `fleetrune` user. It is for sites on the same server: sites in `hosting.txt` cannot be copied from
 there. Use [the separate collection service](guides/collect.md#with-systemd) or [cron](guides/collect.md#with-cron).
+
+### The chat alert is missing
+
+Check `last-report.txt` and stderr. A quiet run does not post the last
+report again. Check the [service name and secret file](guides/schedule.md#without-mail),
+the job's read access and whether curl is on its path. Keep tracing off.
+The isolated scan service has no network. Run the sender separately.
+
+For `notify.sh: delivery not confirmed`, check the receiver, certificate
+and rate limit. A revoked URL needs replacement. A post may already
+have arrived. Check the channel before retrying. `nightly.sh` returns
+2 on delivery failure and keeps its earlier comparison.
 
 ### Other messages of nightly.sh
 

@@ -31,7 +31,7 @@ type textReport struct {
 func renderText(inv *model.Inventory, opts Options) string {
 	r := &textReport{inv: inv, width: opts.EffectiveWidth(), color: opts.Color, allFindings: opts.AllFindings, updates: opts.updates(inv), dirs: opts.RefreshDirs}
 	r.header(opts.AsOf)
-	if lines := coverageLines(inv); len(lines) > 0 {
+	if lines := opts.coverageLines(inv); len(lines) > 0 {
 		r.heading("COVERAGE")
 		for _, line := range lines {
 			r.para(line, "  ", "    ", tf.Plain)

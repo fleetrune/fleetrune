@@ -454,6 +454,18 @@ directory, sets `PrivateNetwork=yes` and limits sockets to `AF_UNIX`. The
 [cron example](../../examples/collector.cron) runs both steps as one user without
 these barriers. A container run still needs only the finished copy and the data.
 
+## Send an alert separately
+
+Keep `PrivateNetwork=yes` and the socket restrictions on the scan.
+Leave the webhook file and environment variable off that machine.
+For [chat alerts](../guides/schedule.md#without-mail), pass the current
+report and its exit code to a separate account with network access.
+Run `notify.sh SERVICE CODE` there with that report on standard input.
+Give it no site mount, inventories or collection key. Use a private
+transfer. The report can contain names, paths and untrusted copy errors.
+A separate sender needs its own retry queue. The scan has already saved
+its comparison. Never poll `last-report.txt` for changes on quiet nights.
+
 ## Without Docker
 
 In decreasing strength:

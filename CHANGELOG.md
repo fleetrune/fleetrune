@@ -9,6 +9,15 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
+- [`nightly.sh --notify`](docs/guides/schedule.md#without-mail) can send
+  short alerts to Slack, Microsoft Teams, Google Chat, Discord, a JSON
+  webhook or ntfy. The script uses curl. A failed post gives 2 and keeps
+  the previous comparison.
+- [Premium and custom plugins](docs/guides/premium-and-custom-plugins.md)
+  explains how to check a local advisory file. `scan --plugin-coverage`
+  counts plugin slugs without a record in the WordPress dataset in text
+  and Markdown. Inventory formats and scan exit codes stay the same.
+
 - [`nightly.sh`](docs/guides/schedule.md#when-a-copy-fails) checks the last
   scan up to seven days old against new advisory data when a copy fails.
   The mail gives the copy date. A new finding at your level gives 5.

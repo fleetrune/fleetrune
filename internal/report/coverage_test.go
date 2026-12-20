@@ -74,7 +74,7 @@ func TestCoverageCheckStatus(t *testing.T) {
 		{model.CheckFailed, ": used"},
 	} {
 		inv.Checks[4].Status = tc.status
-		if got := strings.Join(coverageLines(inv), " "); got == "" || strings.Contains(got, tc.wrong) {
+		if got := strings.Join((Options{}).coverageLines(inv), " "); got == "" || strings.Contains(got, tc.wrong) {
 			t.Errorf("%s: %s", tc.status, got)
 		}
 	}

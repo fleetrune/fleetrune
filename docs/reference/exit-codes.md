@@ -24,6 +24,10 @@ The first code that applies wins.
 | `fleet updates --since` | `5 > 3` |
 | `nightly.sh` | `5 > 4 > 6 > 3 > 2` |
 
+With [`--notify`](../guides/schedule.md#without-mail), a failed post
+overrides the nightly code with 2. The comparison stays at the last
+reported run.
+
 Remember the nightly order as **new alert (5), less checked (4), gaps changed (6), old data (3), job error (2)**.
 
 ## All programs at a glance
@@ -45,7 +49,8 @@ An empty cell is a code that it does not use. The sections below have the exact 
 | [`fleetrune-upload`](#fleetrune-upload) | ready, sent or skipped as requested | a report needs attention | usage, path or sites file | token problem | service, interruption or output failure | | |
 | `fetch-data.sh` | refreshed | | missing program or wrong arguments | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` | as `fleetrune-advisories` |
 | `check-sites.sh` | as `scan-all` | as `scan-all` | stopped before the scan: a program, a list, the data or a label | | as `scan-all`, also a site whose copy failed | | |
-| `nightly.sh` | nothing to report | | could not run or compare | stale or wrongly dated data, including stale releases with `ALERT_ON=updates` | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | new finding, higher risk, ended acceptance, core difference or new update from fresh data with `ALERT_ON=updates` | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
+| `nightly.sh` | nothing to report | | could not run, compare or notify | stale or wrongly dated data, including stale releases with `ALERT_ON=updates` | less checked, a site not checked (also one taken off the list), or copy warnings alone with `ALERT_COPY_WARNINGS=1` | new finding, higher risk, ended acceptance, core difference or new update from fresh data with `ALERT_ON=updates` | a gap appeared or went away with `FAIL_ON_INCOMPLETE=1` |
+| [`notify.sh`](../guides/schedule.md#without-mail) | delivered (2xx) or quiet | delivery unconfirmed | invalid settings or missing curl | | | | |
 | `upload-nightly.sh` | ready or sent, nothing new | no site checked or upload failed | check, options or list unusable | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` | as `nightly.sh` |
 | `setup-collector.sh` | made the key, printed the lines or verified the login | key generation, output or verification failed | usage, unsafe path, port or address list, invalid public key | | | | |
 | `snapshot-rsync.sh`, `snapshot-sftp.sh` | copied | the copy failed; an earlier copy stays as it was | usage | | | | |
@@ -216,6 +221,10 @@ A refused file option or invalid directory override gives 2. A skipped
 plugin with a deduplication tag makes the scan partial (1).
 
 ### Incomplete coverage
+
+A plugin slug missing from the WordPress advisory data does not by
+itself trigger this gate. [`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md)
+only changes the text or Markdown report.
 
 The complete count in `fleet summary` follows STATUS. A complete scan can
 still have gaps. Filtering or asking for `--work-list` leaves the exit code

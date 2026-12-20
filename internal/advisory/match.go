@@ -30,6 +30,9 @@ type Options struct {
 	// Updates, when set, receives the versions to update to: for the action
 	// table of the text and Markdown reports, and for SetUpdates.
 	Updates *[]UpdateTarget
+	// PluginsWithoutRecords receives the distinct installed slugs for which
+	// the WordPress dataset had no record, even for another version.
+	PluginsWithoutRecords *[]string
 }
 
 // errStop ends a read early when the deadline or the work limit is hit.
@@ -133,6 +136,14 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		budget = policy.MaxMatchComparisons
 	}
 	index := buildIndex(inv)
+	var missing map[string]bool
+	if opts.PluginsWithoutRecords != nil {
+		*opts.PluginsWithoutRecords = nil
+		missing = make(map[string]bool)
+		for _, p := range inv.Plugins {
+			missing[p.Slug] = true
+		}
+	}
 	var stale, limited, incomplete bool
 	var findings []model.Finding
 	var known *knownRecords
@@ -141,7 +152,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	}
 	metas := map[string]*model.AdvisoryMeta{}
 	for i, path := range paths {
-		m := &matcher{index: index, lastRecord: map[unknownKey]int{}, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
+		m := &matcher{index: index, missing: missing, lastRecord: map[unknownKey]int{}, undetermined: map[unknownKey]model.ComponentRef{}, deadline: opts.Deadline, budget: budget, known: known}
 		var hdr Header
 		n, err := ReadFile(path, lim, func(h Header) error {
 			hdr = h
@@ -229,6 +240,14 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 		findings = []model.Finding{}
 	}
 	inv.Findings = findings
+	if inv.Advisories != nil && inv.Plugins != nil && opts.PluginsWithoutRecords != nil {
+		slugs := make([]string, 0, len(missing))
+		for slug := range missing {
+			slugs = append(slugs, slug)
+		}
+		slices.Sort(slugs)
+		*opts.PluginsWithoutRecords = slugs
+	}
 	if inv.ComposerAdvisories != nil || slices.ContainsFunc(findings, func(f model.Finding) bool { return len(f.OtherCVEs) > 0 || f.Malicious }) {
 		inv.Extend()
 	}
@@ -454,6 +473,7 @@ func keyOf(r model.ComponentRef) refKey {
 }
 
 type matcher struct {
+	missing                         map[string]bool
 	index                           map[compKey][]installed
 	source                          string
 	findings                        []model.Finding
@@ -525,6 +545,11 @@ func (m *matcher) record(r *model.AdvisoryRecord) error {
 	}
 	for i := range comps {
 		c := &comps[i]
+		// Use the very same index, including aliases. An unknown
+		// version can still have records for the operator to review.
+		if r.Type == model.ComponentPlugin && len(m.missing) > 0 {
+			delete(m.missing, c.ref.Slug)
+		}
 		if !c.key.Comparable() && !(c.version != "" && coversAll(r)) {
 			// Unknown is never "not affected": report it once per component.
 			if err := m.unknown(c, r); err != nil {

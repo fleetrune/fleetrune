@@ -31,7 +31,7 @@ type scanFlags struct {
 	format, accepted, checksums, exploited, failOn, maxAge, coreDir, contentDir, label string
 	advisories                                                                         listFlag
 	includeComposer, composerIfPresent, noComposerDev, offline, dryRun, noColor        bool
-	explain, listChecks, listFields, allFindings                                       bool
+	explain, listChecks, listFields, allFindings, pluginCoverage                       bool
 	set                                                                                map[string]bool
 }
 
@@ -69,6 +69,7 @@ func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs.BoolVar(&f.offline, "offline", false, "")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "")
 	fs.BoolVar(&f.noColor, "no-color", false, "")
+	fs.BoolVar(&f.pluginCoverage, "plugin-coverage", false, "")
 	fs.BoolVar(&f.allFindings, "all-findings", false, "")
 	fs.BoolVar(&f.explain, "explain", false, "")
 	fs.BoolVar(&f.listChecks, "list-checks", false, "")
@@ -89,7 +90,8 @@ type scanRequest struct {
 	composer bool
 	where    string // scan-all: "argument 2" or "--sites-file line 7"
 
-	allFindings bool // --all-findings: detail every finding in text
+	pluginCoverage bool
+	allFindings    bool // --all-findings: detail every finding in text
 }
 
 // parseScan validates the scan command line. On error it returns a
@@ -195,6 +197,10 @@ func parseScan(args []string) (scanRequest, error) {
 		return req, errors.New("--max-advisory-age must be a positive duration such as 7d, 36h or 90m")
 	}
 	req.dryRun, req.noColor, req.composer = f.dryRun, f.noColor, f.includeComposer
+	if f.pluginCoverage && (len(f.advisories) == 0 || req.format == report.FormatJSON) {
+		return req, errors.New("--plugin-coverage needs --advisories and text or Markdown output")
+	}
+	req.pluginCoverage = f.pluginCoverage
 	req.allFindings = f.allFindings
 	req.opts = scanner.Options{
 		ReleasesPath: f.releasePath, MaxReleaseAge: releaseAge, Root: req.dir, CoreDir: f.coreDir, ContentDir: f.contentDir, IncludeComposer: f.includeComposer, ComposerIfPresent: f.composerIfPresent, NoComposerDev: f.noComposerDev,
@@ -254,6 +260,10 @@ func cmdScan(args []string, e env) int {
 	start := time.Now()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
+	var missing []string
+	if req.pluginCoverage {
+		req.opts.PluginsWithoutRecords = &missing
+	}
 	inv, err := scanner.Run(req.opts)
 	if err != nil {
 		return scanFailure(e, req, err)
@@ -261,7 +271,7 @@ func cmdScan(args []string, e env) int {
 	elapsed := time.Since(start)
 
 	dirs := refreshDirs(req.opts)
-	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates}
+	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates, PluginsWithoutRecords: missing}
 	if req.format == report.FormatText {
 		ropts.Color = useColor(e.stdoutTTY, req.noColor, e.getenv)
 	}

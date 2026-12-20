@@ -1,0 +1,148 @@
+---
+title: "Premium and custom plugins"
+description: "Check the installed slug against the advisory data, follow the publisher's notices and keep a local dataset."
+weight: 15
+---
+
+# Premium and custom plugins
+
+A paid plugin can have a finding. A free plugin can be missing from the
+data. FleetRune reads the same headers for both. It cannot tell which
+edition you bought or ask a publisher about your licence.
+
+## Check the slug
+
+1. Find the plugin in the inventory. Check `slug`, `entry_id` and
+   `version` against the package you installed. A folder supplies the
+   slug. A single file such as `forms-pro.php` gives `forms-pro`.
+   Must-use plugins count as plugins too. A missing entry calls for a
+   check of the [layout](../reference/layouts.md) and skipped files.
+2. Check the name in the publisher's advisory. Wordfence Intelligence
+   supplies records for core, plugins and themes. These can include
+   commercial software. The [converter](../reference/advisory-dataset.md#how-the-wordfence-feed-is-converted)
+   uses the software slugs and affected versions in the feed. A private
+   notice, a disclosure after the fetch or a skipped entry can be missing.
+3. Compare editions. `forms`, `forms-pro` and `bundle-forms` are three
+   slugs, even if they have the same display name. Letter case does
+   not matter. There is no general lookup of aliases. The bundled
+   `hello.php` also matches `hello-dolly`. A fork that uses the public
+   folder name can get a finding for different software.
+4. Check the update source. A plugin that declares its own `Update URI`
+   can have `origin_hint: custom_update_source`. Findings for it have
+   confidence `low`. The header can be absent or wrong. Confirm the
+   publisher before installing any fix.
+
+## Look for missing records
+
+On `next`, add `--plugin-coverage` to a text or Markdown scan. Try
+the sample first. Its dates are fixed. Use the long age limit only here.
+
+<!-- docs-check: exit 1 (one sample version is unknown) -->
+```console
+$ fleetrune scan testdata/sites/standard --plugin-coverage --advisories=testdata/advisories/sample-advisories.json --max-advisory-age=3650d
+[...]
+Plugin slugs with no advisory record (5): agency-loader, akismet, contact-form-7, hello, woocommerce. Check with the publishers.
+[...]
+```
+
+The count is for this site's listed plugins in this WordPress dataset.
+It counts each installed slug once and names up to ten. A record for
+another version counts as a record. So does an informational notice.
+Zero cannot tell you whether the publisher disclosed every issue.
+An absent slug alone leaves the scan status and `--fail-on=incomplete`
+unchanged.
+
+| What you see | What to check |
+| --- | --- |
+| Slug with no record | Check the publisher's notices and the folder spelling. The dataset has no ranges to compare for that slug |
+| `advisories.undetermined` | A record exists for the plugin but the comparison could not decide. Check the version and ranges by hand |
+| No finding | No affected version matched. Check the edition and the age and scope of the data |
+| `not_listed` with `--releases` | The slug was missing from the public release directory snapshot. This says nothing about advisory records |
+
+A saved inventory has findings and undecided comparisons. It does not
+list every advisory slug. `report`, fleet views and JSON have no mark
+for a slug missing from all sources. The count above needs the dataset
+at scan time. A Composer advisory checks a package name and version from
+the lockfile separately. An exploited list only marks existing findings.
+
+## Keep a local advisory file
+
+Keep the regular WordPress check. FleetRune takes one WordPress dataset
+and optionally one [Composer dataset](check-composer-packages.md).
+Two WordPress files give exit 2. There is no extra advisories option.
+Run a second check with your local file and keep its results separate.
+A local file alone leaves out the rest of the feed.
+
+Here is one made-up notice for the sample plugin. The publisher says
+versions below 3.2.0 are affected. Save the header before `records`.
+Use a stable ID of your own and the actual installed slug. Record a
+second slug only after checking that the same notice applies to it.
+
+```sh
+work=$(mktemp -d "$HOME/plugin-check.XXXXXXXX")
+printf '%s\n' '{
+  "format": "fleetrune-advisories",
+  "version": "1.0",
+  "source": "local",
+  "feed_updated_at": null,
+  "fetched_at": "2026-12-15T00:00:00Z",
+  "attribution": "Sample plugin notices.",
+  "records": [
+    {
+      "id": "LOCAL-1",
+      "type": "plugin",
+      "slug": "acme-premium",
+      "title": "Missing permission check",
+      "cve": null,
+      "cvss": null,
+      "severity": "high",
+      "affected": [
+        {"from": "", "from_inclusive": false, "to": "3.2.0", "to_inclusive": false}
+      ],
+      "fixed_versions": ["3.2.0"],
+      "reference": ""
+    }
+  ]
+}' > "$work/local.json"
+fleetrune schema advisories > "$work/schema.json"
+fleetrune-advisories inspect "$work/local.json" --max-age=3650d --fail-if-stale
+fleetrune scan testdata/sites/standard --advisories="$work/local.json" --max-advisory-age=3650d --format=json > "$work/local-scan.json"
+fleetrune report "$work/local-scan.json"
+```
+
+Look for `LOCAL-1`. The [dataset reference](../reference/advisory-dataset.md)
+and [schema](../../schemas/advisories-v1.json) give the fields and limits.
+`inspect` validates the whole dataset offline with the scanner's reader.
+Use `fleetrune validate` for the resulting inventory. Neither can verify the publisher's
+claim. Keep licence and attribution text with the records. Never put a
+private download link or licence key in a reference.
+
+## Keep it fresh
+
+- Assign someone to follow the publisher's security notices and release
+  notes. Check after each release and before the age limit. Review
+  affected ranges, fixes, renamed folders and backports. Keep old records
+  for sites still on old versions.
+- Record the actual retrieval time in `fetched_at`. Use the newest change
+  time the source supplies for `feed_updated_at`, or `null` if none.
+  Copying a file does not refresh its dates.
+- Stage the replacement in a private directory outside every site.
+  Run `fleetrune-advisories inspect FILE --fail-if-stale` before replacing
+  the working file. With the default seven days, either old date gives
+  1. Check the source and the clock. Invalid data gives 5. Keep the last
+  good copy and flag a failed refresh.
+- Scan again or [rematch](find-affected-sites.md#a-new-advisory-arrived-which-sites-does-it-hit)
+  the same saved inventory once with each dataset. Compare like with
+  like over time. A finding missing from the smaller file proves no fix.
+  For two nightly jobs use separate job folders. `FLEETRUNE_WORDFENCE`
+  selects the WordPress file for that job.
+
+## Record a reviewed exception
+
+If a finding belongs to another edition or you verified a backport,
+[accept that finding](accept-findings.md) with its advisory ID, type,
+slug, a site label where possible, a reason and an expiry date. Use
+`--accepted=FILE` on the relevant check. Recheck after upgrades. A rule
+can apply to a later version too. The finding stays visible. An
+[accepted file](../reference/accepted-file.md) cannot add a missing
+advisory, map a slug or attest that a plugin is safe.

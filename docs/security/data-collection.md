@@ -50,6 +50,16 @@ per site into `--out` outside every site ([scan-all](../reference/cli/scan-all.m
 and the data files you name. It opens no site files. Only `--out-dir` saves
 files, one per site in a new or empty directory outside every site.
 
+[`scan --plugin-coverage`](../guides/premium-and-custom-plugins.md) needs
+no additional files. It compares plugin slugs during the normal pass
+through the WordPress dataset. Only the text or Markdown report gets
+the count and up to ten names. The inventory is unchanged.
+
+With [`nightly.sh --notify=SERVICE`](../guides/schedule.md#without-mail),
+a separate script reads the webhook URL. It posts the reason, counts,
+up to five component rows and an optional report link. Keep the receiver
+private. The scanner has no part in delivery.
+
 The [copying scripts](../guides/scan-a-snapshot.md#what-is-copied) run separately.
 They list remote directories and copy whole files. The [collection key](../guides/collect.md)
 can read more than they copy. Neither the key nor the SSH login goes into an inventory.

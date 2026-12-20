@@ -125,6 +125,9 @@ The scanner ignores these variables. Set them in the job that runs the
 | `FAIL_ON_INCOMPLETE` | `0` | `nightly.sh` | `1` reports gaps that appear or go away. |
 | `ALERT_COPY_WARNINGS` | `0` | `nightly.sh` | `1` reports [copy warnings](../../guides/schedule.md#copy-warnings) even on an otherwise quiet night. |
 | `REMATCH_FAILED` | `1` | `nightly.sh`, `upload-nightly.sh` | Check the last scan up to seven days old [after a failed copy](../../guides/schedule.md#when-a-copy-fails). Set to `0` to skip it. |
+| `FLEETRUNE_NOTIFY_URL_FILE` | unset | `notify.sh` | Private file holding the [webhook URL](../../guides/schedule.md#without-mail). Use `nightly.sh --notify=SERVICE` to send. |
+| `FLEETRUNE_NOTIFY_URL` | unset | `notify.sh` | Secret URL from the job environment. Leave unset when using the file. |
+| `FLEETRUNE_NOTIFY_BASE_URL` | unset | `notify.sh` | Optional HTTPS link to your report page. The channel can see it. |
 | `WAIT_MINUTES` | `180` | `nightly.sh` | Minutes to wait for another run in the same folder. |
 | `FLEETRUNE` | `fleetrune` on `PATH` | `nightly.sh`, `check-sites.sh` | Path to the scanner. |
 | `FLEETRUNE_ADVISORIES` | `fleetrune-advisories` on `PATH` | `fetch-data.sh` | Path to the fetcher. |
@@ -251,7 +254,14 @@ does not count: v3.4.1 is 3.4.1.
 
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium
-bundles and manual uploads do, cannot be matched and is not checked.
+bundles and manual uploads do, misses advisories under the original slug.
+Use scan --plugin-coverage with a WordPress dataset to see which plugin
+slugs have no record. A record for another version still counts. This
+list is not in saved inventories. Check the publisher's security notices.
+For a local advisory file, use fleetrune schema advisories and check the
+file with fleetrune-advisories inspect FILE. Run a separate scan with it.
+Only one WordPress dataset can be used at a time. An accepted file marks
+reviewed findings. It cannot supply an advisory.
 
 Informational notices: advisories without a severity rating (CVSS 0 or
 rating None in the source) are listed last as "informational", are not

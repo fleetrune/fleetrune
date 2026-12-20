@@ -24,7 +24,7 @@ type mdReport struct {
 func renderMarkdown(inv *model.Inventory, opts Options) string {
 	r := &mdReport{inv: inv, updates: opts.updates(inv), dirs: opts.RefreshDirs}
 	r.header(opts.AsOf)
-	if lines := coverageLines(inv); len(lines) > 0 {
+	if lines := opts.coverageLines(inv); len(lines) > 0 {
 		r.p("### Coverage\n\n")
 		for _, line := range lines {
 			r.p("- %s\n", md(line))

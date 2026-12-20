@@ -3,12 +3,18 @@
 # last one that this script reported, and print only what needs attention.
 #
 # Usage:
-#   nightly.sh [DIR]            DIR is "$HOME/fleetrune" unless you give one
+#   nightly.sh [--notify=SERVICE] [DIR]
+#                              DIR is "$HOME/fleetrune" unless you give one
 #   nightly.sh --help
 #
 # DIR holds your lists and data, as check-sites.sh describes them. Both scripts
 # must be in the same folder. Fetch the data in a job of its own: this script
 # does not need the API key.
+#
+# --notify=SERVICE also calls notify.sh in this folder for each report.
+# Use slack, teams, chat, discord, webhook or ntfy. Set FLEETRUNE_NOTIFY_URL_FILE
+# or FLEETRUNE_NOTIFY_URL. See notify.sh --help for the optional report link.
+# A failed post gives 2 and keeps the previous comparison.
 #
 # It prints nothing and ends with 0 only when nothing needs attention, so cron sends no
 # mail. Otherwise it prints what to look at.
@@ -84,11 +90,20 @@
 #   FLEETRUNE_RSYNC  path to rsync for copies (default: rsync on PATH)
 #   WAIT_MINUTES  how long to wait for another run. After that this one ends
 #              with 2. Default: 180
+set +x
 set -uo pipefail
+# No scanner, copy program or log helper needs the webhook secret.
+export -n FLEETRUNE_NOTIFY_URL
 umask 077
 
 help() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 
+notify=""
+case "${1:-}" in
+  --notify=slack | --notify=teams | --notify=chat | --notify=discord | --notify=webhook | --notify=ntfy)
+    notify="${1#*=}"; shift ;;
+  --notify*) echo "nightly.sh: unknown service, see nightly.sh --help" >&2; exit 2 ;;
+esac
 case "${1:-}" in
   -h | --help) help; exit 0 ;;
   -*) echo "nightly.sh: unknown option $1; see nightly.sh --help" >&2; exit 2 ;;
@@ -259,13 +274,29 @@ errors() {
     { keep = 0 }'
 }
 
-# tell TEXT: print it, and keep it for who gets no mail. It fails when it cannot
+# tell TEXT CODE: print it, and keep it for who gets no mail. It fails when it cannot
 # be printed. One that cannot be kept was still told.
 tell() {
   local kept=1
   printf '%s\n' "$1" 2> /dev/null > "$last" || kept=0
   printf '%s\n' "$1" || return 1
   if [ "$kept" -eq 0 ]; then echo "FleetRune: cannot write to $last, so it does not have this report."; fi
+  if [ -n "$notify" ]; then
+    # Keep copy errors and log excerpts out of the input. The scanner
+    # supplies the counts and component rows, even after a failed copy.
+    FLEETRUNE_NOTIFY_URL="${FLEETRUNE_NOTIFY_URL:-}" "$here/notify.sh" "$notify" "$2" <<< "$(notice "$2")" || return 1
+  fi
+}
+notice() {
+  if [ -n "$warnings" ]; then echo "COPY WARNINGS:"; fi
+  if [ "$1" -eq 2 ]; then return; fi
+  if [ -n "${coverage_error:-}" ]; then echo "COVERAGE CHECK FAILED"; fi
+  if [ -n "$rematches" ]; then echo "REMATCHED COPIES"; fi
+  if [ -n "${added:-}" ]; then echo "INCOMPLETE COVERAGE:"; fi
+  if [ -n "${gone:-}" ]; then echo "COVERAGE: No longer listed as gaps"; fi
+  if [ -n "${old:-}${future:-}" ]; then echo "OLD DATA."; fi
+  if [ "$scan" -eq 4 ]; then echo "NOT CHECKED:"; fi
+  printf '%s\n' "${news:-}${rematches:-}"
 }
 # Only fixed phrases and a hosting.txt label go into a warning. A server
 # can put anything in the log, including a line that looks like a message.
@@ -335,7 +366,7 @@ if ! { echo "nightly.sh: check-sites.sh ended with exit code $scan" >> "$log"; }
 warnings="$(copy_warnings)" || cannot_write "$log"
 case "$scan" in
   0 | 1 | 4) ;;
-  *) tell "$(could_not_run)"
+  *) tell "$(could_not_run)" 2
      exit 2 ;;
 esac
 
@@ -504,7 +535,7 @@ if [ "$scan" -eq 4 ]; then
     if [ -n "$failed_labels" ]; then rematch_copies || cannot_write "$log"; fi
   fi
   if ! ls "$new"/*.json > /dev/null 2>&1; then
-    tell "$(no_site)" || exit 2
+    tell "$(no_site)" "$copy_status" || exit 2
     exit "$copy_status"
   fi
 fi
@@ -707,7 +738,7 @@ report() {
   fi
 }
 if [ "$status" -ne 0 ]; then
-  tell "$(report)" || exit 2 # not told, so the next run tells it
+  tell "$(report)" "$status" || exit 2 # not told, so the next run tells it
 fi
 case "$compare" in 0 | 1 | 3 | 5) ;; *) exit "$status" ;; esac
 

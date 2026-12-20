@@ -142,6 +142,10 @@ counts the sites that would trip `--fail-on=incomplete`. A site can be in both.
   listed Composer package. Up to three unknown versions are named. A
   plugin can lack a version even when the data has no advisory for it.
   A branch name in a lockfile is known but may be impossible to compare.
+- **Plugin slugs with no advisory record** appears with `scan --plugin-coverage`
+  on `next`. Ask the publisher about these plugins. A record for another
+  version keeps a slug off this list. Saved reports cannot show it.
+  See [Premium and custom plugins](../guides/premium-and-custom-plugins.md).
 - **Vulnerability data** says which datasets were used, how old they were
   at scan time and whether they were stale. The exploited list appears
   when supplied. Without it nothing is known about exploitation.

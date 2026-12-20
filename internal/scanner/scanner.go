@@ -64,7 +64,8 @@ type Options struct {
 	Now            time.Time     // collection time; zero = time.Now()
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
-	Updates *[]advisory.UpdateTarget
+	Updates               *[]advisory.UpdateTarget
+	PluginsWithoutRecords *[]string // for the live report only
 	// AcceptedPath is the accepted vulnerabilities file as given, "" for
 	// none, and Accepted is what accepted.Load read from it. Both or neither:
 	// the caller reads the file once for all its scans, and Run refuses a
@@ -352,7 +353,7 @@ func matchAdvisories(inv *model.Inventory, opts Options, now, dl time.Time) (mod
 	}
 	// Matching shares the scan's deadline: a hostile site and
 	// dataset cannot make it run unbounded after the reads finished.
-	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates})
+	c, err := advisory.Match(opts.AdvisoryPaths, inv, advisory.Options{Now: now, MaxAge: opts.MaxAdvisoryAge, Deadline: dl, Updates: &updates, PluginsWithoutRecords: opts.PluginsWithoutRecords})
 	if err != nil {
 		i := 0
 		var fe *advisory.FileError

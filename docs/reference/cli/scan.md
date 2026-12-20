@@ -37,6 +37,9 @@ Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
                                 for tickets and maintenance reports
+  --plugin-coverage             text and Markdown with --advisories: count plugin
+                                slugs missing from the WordPress dataset and
+                                name up to 10. Does not change --fail-on.
   --all-findings                text: detail every finding. By default at most 3
                                 per component, the worst first, and a line that
                                 counts the rest by severity. json and markdown
@@ -191,6 +194,11 @@ See 'fleetrune help exit-codes'.
   dataset and [Composer packages](../../guides/check-composer-packages.md) with another. The
   Composer dataset needs `--include-composer`. A scan with only that one is partial, because
   core, plugins and themes were not checked.
+- **`--plugin-coverage`** on `next` needs `--advisories` and text or Markdown.
+  With WordPress data and a plugin list, it counts distinct installed
+  slugs without a record and names the first ten in byte order.
+  [Check these plugins](../../guides/premium-and-custom-plugins.md)
+  with the publisher. A saved inventory cannot supply the count.
 - **`--exploited`**: marks findings that attackers are
   [known to use](../../guides/known-exploited.md). It needs `--advisories`.
 - **`--fail-on`**: one severity, `exploited`, `checksums`, `incomplete` or a comma-separated

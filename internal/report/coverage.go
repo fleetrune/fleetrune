@@ -123,9 +123,9 @@ func CoverageGaps(inv *model.Inventory) []string {
 	return coverageOf(inv).gaps
 }
 
-func coverageLines(inv *model.Inventory) []string {
+func (o Options) coverageLines(inv *model.Inventory) []string {
 	c := coverageOf(inv)
-	if len(c.gaps) == 0 && c.mustUse == 0 {
+	if len(c.gaps) == 0 && c.mustUse == 0 && o.PluginsWithoutRecords == nil {
 		return nil
 	}
 	inventory := "complete"
@@ -190,8 +190,20 @@ func coverageLines(inv *model.Inventory) []string {
 	if l := inv.KnownExploited; l != nil {
 		data += ", exploited list: " + source(l.Source, l.FetchedAt, l.ReleasedAt, l.Stale)
 	}
-	return []string{"Inventory: " + inventory, "Versions: " + versions,
+	lines := []string{"Inventory: " + inventory, "Versions: " + versions,
 		"Vulnerability data: " + data + "."}
+	if slugs := o.PluginsWithoutRecords; slugs != nil {
+		if len(slugs) == 0 {
+			return append(lines, "Plugin slugs with no advisory record (0). A record does not confirm the plugin’s identity.")
+		}
+		shown := min(10, len(slugs))
+		list := strings.Join(slugs[:shown], ", ")
+		if shown < len(slugs) {
+			list += ", " + FormatInt(len(slugs)-shown) + " more"
+		}
+		lines = append(lines, "Plugin slugs with no advisory record ("+FormatInt(len(slugs))+"): "+list+". Check with the publishers.")
+	}
+	return lines
 }
 
 // CoverageTotals keeps only counts. The same line can go in a brief without

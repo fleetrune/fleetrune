@@ -145,7 +145,7 @@ The usual causes, in rough order:
 3. **The folder name differs from the advisory slug** (renamed or premium
    copy, `plugin-name-pro`). Matching is by folder name (slug).
 4. **The version header says it is fixed** (edited or backported).
-5. **The version is unknown**: then it is in `advisories.undetermined`,
+5. **The version is unknown**: with a matching record it is in `advisories.undetermined`,
    not in findings.
 6. **The advisory is not in the feed**, or its version ranges could not be
    converted (the fetch message counts skipped entries).
@@ -154,6 +154,14 @@ The usual causes, in rough order:
 
 [false positives and false negatives](reference/matching.md#false-positives-and-false-negatives) lists
 these with examples.
+
+### Does it check paid plugins?
+
+Yes, when the dataset has a record for the installed slug and the
+version can be compared. On `next`, `scan --plugin-coverage` counts slugs
+missing from the WordPress dataset. Check the publisher's notices too.
+[Premium and custom plugins](guides/premium-and-custom-plugins.md) shows
+how to check a local notice in a second scan.
 
 ### Why is a plugin flagged that isn't vulnerable?
 
@@ -299,7 +307,9 @@ site ([see what is new](guides/scan-many-sites.md#see-what-is-new)).
 Not by itself: FleetRune sends nothing. The script `nightly.sh` checks all sites, compares the
 result with the last one, and prints only what is new and high, critical or known to be
 exploited, and what could not be checked that was checked before. Cron or systemd sends that as a mail
-([schedule nightly scans](guides/schedule.md)).
+([schedule nightly scans](guides/schedule.md)). On `next` you can also
+[post a short alert](guides/schedule.md#without-mail) with `nightly.sh --notify`
+and curl. Only the script contacts the receiver.
 
 ### Why does it refuse my home directory?
 

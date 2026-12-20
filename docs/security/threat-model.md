@@ -415,6 +415,28 @@ even when the ID was recomputed (`TestBriefVersions`, `TestBriefSpellingsChecked
 | A copy leaves out plugins or another site | Before replacing the old copy, the rsync script checks for the default content path when none was given. Nightly reports summarise copy warnings with labels and fixed phrases | tests/integration `TestSnapshotMovedContent`, `TestNightlyCopyWarnings`, `TestNightlyCollectorWarning`, `TestNightlyWarningLimit` | An old content directory can still exist. Neither program reads configuration. A server can cause false warnings. The full log and failed transfer messages can contain server text |
 | A failed transfer leaves an old copy | Both schedules mark failed copies `--copy-failed`. The isolated scan requires a fresh list. Only the collector can write snapshots under systemd | tests/integration `TestCollectorHosting`, `TestCheckSitesCopyOnly`, `TestCollectorSchedules` | The server can lie or omit files. The transfer tests use a stand-in for SSH. Cron runs both steps under one account. Check both jobs and inventory dates after an interruption |
 
+### Nightly notifications
+
+Only [`nightly.sh --notify=SERVICE`](../guides/schedule.md#without-mail)
+opts the job into posting. The URL grants access to the destination.
+Store it in a private file outside sites. Protect the script, its PATH,
+the account and its environment. A changed destination can receive the
+whole alert. Administrators and processes under the same account may
+read an environment secret. Check file permissions and receiver logs.
+
+The script keeps the URL out of scanner subprocesses. `notify.sh` gives
+curl the URL on standard input, disables its startup file, URL globbing
+and proxies, refuses redirects and discards responses. Only loopback
+can use HTTP. A timeout can cause a duplicate. A successful response
+cannot prove that anyone saw the alert.
+
+The script selects counts, severities and short component names from
+bounded input. It leaves out links unless you set the report address.
+Names can still identify a client or carry misleading text. A false
+header can hide an issue. Keep the report private and check it before
+acting. See `TestNotifyArguments`, `TestNotifyServices`, `TestNotifyRetry`
+and `TestNightlyNotify` in `tests/integration`.
+
 ### Uploading reports
 
 The short preview shows labels, decisions about private fields and

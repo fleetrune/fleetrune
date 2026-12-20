@@ -62,6 +62,9 @@ Output:
   --format=text|json|markdown   text for people (default), json for files and CI
                                 (one document on stdout, nothing else), markdown
                                 for tickets and maintenance reports
+  --plugin-coverage             text and Markdown with --advisories: count plugin
+                                slugs missing from the WordPress dataset and
+                                name up to 10. Does not change --fail-on.
   --all-findings                text: detail every finding. By default at most 3
                                 per component, the worst first, and a line that
                                 counts the rest by severity. json and markdown
@@ -887,7 +890,14 @@ does not count: v3.4.1 is 3.4.1.
 
 Renamed plugin folders: advisories are matched by the plugin's folder name
 (its slug). A plugin installed under another folder name, as some premium
-bundles and manual uploads do, cannot be matched and is not checked.
+bundles and manual uploads do, misses advisories under the original slug.
+Use scan --plugin-coverage with a WordPress dataset to see which plugin
+slugs have no record. A record for another version still counts. This
+list is not in saved inventories. Check the publisher's security notices.
+For a local advisory file, use fleetrune schema advisories and check the
+file with fleetrune-advisories inspect FILE. Run a separate scan with it.
+Only one WordPress dataset can be used at a time. An accepted file marks
+reviewed findings. It cannot supply an advisory.
 
 Informational notices: advisories without a severity rating (CVSS 0 or
 rating None in the source) are listed last as "informational", are not
