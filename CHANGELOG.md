@@ -7,6 +7,54 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+### Added
+
+- **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
+  service that is **not publicly available yet**. It sends nothing without `--send`
+  ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
+  `upload-nightly.sh` runs `nightly.sh` and sends what it found.
+- `fleetrune-upload` previews each report in one or two lines. Use
+  `--details` for the full preview. Both count findings once per advisory,
+  component and site. The full preview gives the record count too when it differs. Uploads and
+  `--print-body` stay the same.
+- Full upload previews count the records to be sent.
+- `fleetrune-upload` can preview without `--url` and warns for each
+  `SITE-ID` in a template. `--send` still needs an address and valid IDs.
+- `fleetrune-upload` refuses rematched reports. Upload the original scan.
+- `fleetrune-upload` shows available updates by component type, the age
+  of the release data and whether it was stale at scan time. It shows a
+  missing optional `composer.lock` even with `--remove-composer`.
+- Look up the uploader's messages in the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
+
+### Changed
+
+- The token file for `fleetrune-upload` must belong to the job user or root
+  with no group or other permissions, like the URL file for nightly alerts.
+- One build command for all three programs. Update FleetRune and
+  `fleetrune-upload` together on `next`.
+- When FleetRune Cloud opens, the release archives and the Homebrew cask
+  will hold three programs instead of two.
+- `fleetrune-upload` reads original scans through 1.4. FleetRune Cloud
+  accepts through 1.2. The uploader sends 1.3 and 1.4 site scans as 1.2 after
+  removing `client`, `plugin_coverage`, `wp_cli` and `checked_by_hand` and
+  setting each `active` to `null`. A branch kept without its mark makes
+  the advisory check partial. Cloud has no site for component scans.
+  The uploader refuses them. The full preview
+  counts plugin and theme activation states. They stay local.
+  Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
+  numbers and a state, nothing else), sums up the core comparison in one line ("core files:
+  compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
+  while the report says it, and says why the report has format 1.2, including `--core-checksums`
+  and `--no-composer-dev`. No option changes the advice or the core comparison:
+  `--remove-composer` takes a package's findings away with their advice, and a finding about a
+  plugin or theme keeps its own. `--remove-composer` sets `composer_development_left_out` to
+  `false` together with the Composer check, as in a scan without `--include-composer`; a check
+  that had a problem with `composer.lock` stays, and so does the field. A newer format, such as
+  1.5, is refused as one ("the report has a newer format than this version of fleetrune-upload
+  can describe"), not as an invalid report because of its first unknown field.
+- The full `fleetrune-upload` preview counts core files outside the read rules.
+  It lists files that were too large separately from those not read.
+
 ## [0.6.0] - 2026-12-21
 
 Check a theme or plugin repository without WordPress. Check local
