@@ -192,7 +192,7 @@ func Load(path string, roots []string, now time.Time) (*File, error) {
 		return nil, err
 	}
 	defer in.Close()
-	f, err := read(in, now)
+	f, err := Read(in, now)
 	if err != nil {
 		return nil, err
 	}
@@ -210,11 +210,7 @@ func (f *File) CheckOutside(root string) error {
 
 // Read streams directory entries. A duplicate key, unknown field or a
 // mismatch with any count refuses the whole file.
-func Read(r io.Reader) (*File, error) {
-	return read(r, time.Now())
-}
-
-func read(r io.Reader, now time.Time) (*File, error) {
+func Read(r io.Reader, now time.Time) (*File, error) {
 	d := decoder(r)
 	f := &File{Plugins: map[string]Entry{}, Themes: map[string]Entry{}}
 	f.Core.Branches = map[string]string{}
@@ -354,7 +350,7 @@ func Write(w io.Writer, f *File) error {
 	}
 	// The fetcher stamps the file with its own clock.
 	generated, _ := time.Parse(time.RFC3339, f.GeneratedAt)
-	if _, err := read(bytes.NewReader(data), generated); err != nil {
+	if _, err := Read(bytes.NewReader(data), generated); err != nil {
 		return ErrInvalid
 	}
 	if _, err := w.Write(append(data, '\n')); err != nil {

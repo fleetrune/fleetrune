@@ -34,7 +34,7 @@ func TestNightlyDataDates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			at := time.Now().UTC().AddDate(0, 0, days).Format(time.RFC3339)
+			at := testNow.AddDate(0, 0, days).Format(time.RFC3339)
 			writeFile(t, path, dataDates.ReplaceAllString(string(raw), `"$1":"`+at+`"`))
 			shown := strings.Replace(at[:16], "T", " ", 1) + " UTC"
 			want, not := name+" is older than the allowed age (fetched "+shown, "IN THE FUTURE"
@@ -453,7 +453,7 @@ func TestNightlyCannotWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	today := time.Now().Format("2006-01-02")
+	today := testNow.Format("2006-01-02")
 	for _, tc := range []struct {
 		name, file string
 		make       func(t *testing.T, p string)

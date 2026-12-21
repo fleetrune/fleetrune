@@ -60,7 +60,7 @@ func TestNightlyWeekOfCopies(t *testing.T) {
 		t.Helper()
 		var first string
 		for _, label := range labels {
-			raw, err := os.ReadFile(filepath.Join(n.base, "inventories", time.Now().Format("2006-01-02"), label+".json"))
+			raw, err := os.ReadFile(filepath.Join(n.base, "inventories", testNow.Format("2006-01-02"), label+".json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -339,7 +339,7 @@ func TestNightlyRematchAge(t *testing.T) {
 		t.Fatal(original.out())
 	}
 	inv := decodeOne(t, original.stdout)
-	now := time.Now().UTC()
+	now := testNow
 	put := func(day string, age time.Duration) string {
 		t.Helper()
 		at := now.Add(-age).Format(time.RFC3339)
@@ -378,6 +378,7 @@ func TestNightlyRematchCleanup(t *testing.T) {
 		t.Helper()
 		dir := filepath.Join(n.base, name)
 		writeFile(t, filepath.Join(dir, "shop.json"), "{\n  \"rematched\": true\n}\n")
+		// find -mmin compares with the system clock.
 		at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 		if err := os.Chtimes(dir, at, at); err != nil {
 			t.Fatal(err)
@@ -448,7 +449,7 @@ func TestNightlyRematchUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)
+	current := strings.Replace(string(raw), "2026-12-15T00:00:00Z", testNow.Format(time.RFC3339), 1)
 	writeFile(t, filepath.Join(data, "releases.json"), current)
 	shop := "shop\t" + site("bedrock")
 	alert := []string{"ALERT_ON=updates"}
@@ -495,7 +496,7 @@ func TestNightlySeveralDatasets(t *testing.T) {
 	}
 	n.next()
 	n.list(line)
-	old := time.Now().UTC().AddDate(0, 0, -30).Format(time.RFC3339)
+	old := testNow.AddDate(0, 0, -30).Format(time.RFC3339)
 	writeFile(t, specific, dataDates.ReplaceAllString(file, `"$1":"`+old+`"`))
 	n.check("old site data", env, 3, []string{"specific advisory dataset is older than the allowed age"}, nil)
 	n.next()

@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
 // now is the day of every test: 15 December 2026, so dates up to 2027-12-15
 // are allowed.
-var now = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+var now = clocktest.Now()
 
 const good = `{"advisory_id": "adv-1", "component_type": "plugin", "slug": "forms", "reason": "No fix exists", "expires": "2027-06-30"}`
 

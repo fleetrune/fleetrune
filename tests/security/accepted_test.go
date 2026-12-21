@@ -12,13 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
 const accHeader = `{"format":"fleetrune-accepted","version":"1.0","accepted":[`
 
 // accExpires is always ahead of the binary's clock and within the limit.
-func accExpires() string { return time.Now().UTC().AddDate(0, 1, 0).Format(time.DateOnly) }
+func accExpires() string { return clocktest.Now().AddDate(0, 1, 0).Format(time.DateOnly) }
 
 func accEntry(t testing.TB, id, typ, slug, reason, expires string) string {
 	t.Helper()

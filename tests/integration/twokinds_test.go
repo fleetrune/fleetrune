@@ -26,7 +26,7 @@ func TestTwoPluginsOfOneName(t *testing.T) {
 	accepted := filepath.Join(dir, "accepted.json")
 	var entries []string
 	for _, id := range []string{"old-one", "every-version"} {
-		entries = append(entries, fmt.Sprintf(`{"advisory_id":%q,"component_type":"plugin","slug":"foo","reason":"Checked by hand.","expires":%q}`, id, time.Now().UTC().AddDate(0, 1, 0).Format(time.DateOnly)))
+		entries = append(entries, fmt.Sprintf(`{"advisory_id":%q,"component_type":"plugin","slug":"foo","reason":"Checked by hand.","expires":%q}`, id, testNow.AddDate(0, 1, 0).Format(time.DateOnly)))
 	}
 	writeFile(t, accepted, `{"format":"fleetrune-accepted","version":"1.0","accepted":[`+strings.Join(entries, ",")+`]}`)
 

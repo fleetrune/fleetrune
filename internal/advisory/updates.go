@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
@@ -359,7 +360,7 @@ func (s *targetSearch) find(floor string) (t UpdateTarget, ok bool) {
 
 // look compares v with every record.
 func (s *targetSearch) look(v string) (d verdict, ok bool) {
-	if !s.deadline.IsZero() && !time.Now().Before(s.deadline) {
+	if clock.Expired(s.deadline) {
 		return d, false
 	}
 	for n, a := range s.about {

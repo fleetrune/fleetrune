@@ -189,6 +189,9 @@ version 1.1.
 
 ## In development
 
+- [Test dated samples](build.md#testing-dates) with a fixed clock.
+  Check that release builds leave it out.
+
 - Check [several WordPress datasets](../reference/matching.md#several-wordpress-datasets)
   in one scan or rematch. Add local records for a site or the whole fleet.
   Set age limits by source. Keep each site's sources on a rematch.

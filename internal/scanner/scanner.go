@@ -31,6 +31,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/checksums"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/composer"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
@@ -73,7 +74,7 @@ type Options struct {
 	Client            string                   // "" = no client
 	Label             string                   // "" = no label
 	Version           string                   // scanner version; "" = buildinfo.Version
-	Now               time.Time                // collection time; zero = time.Now()
+	Now               time.Time                // collection time; zero = clock.Now()
 	// Updates, when set, receives the confirmed update targets for the
 	// report's action table (see advisory.Options.Updates).
 	Updates        *[]advisory.UpdateTarget
@@ -160,7 +161,7 @@ func CheckReviewExpiry(values []string, now time.Time) error {
 		return nil
 	}
 	if now.IsZero() {
-		now = time.Now()
+		now = clock.Now()
 	}
 	latest := report.LatestExpiry(now)
 	for _, v := range values {
@@ -275,7 +276,7 @@ func minimalInventory() *model.Inventory {
 
 // deadline is the scan deadline from the real clock (opts.Now may be fixed
 // for reproducible output). Tests shorten it.
-var deadline = func() time.Time { return time.Now().Add(policy.ScanDeadline) }
+var deadline = func() time.Time { return clock.Deadline(policy.ScanDeadline) }
 
 // checkMarkFiles refuses to skip a requested list. For a scan we also
 // know the site root and can check the location of each file.
@@ -329,7 +330,7 @@ func Run(opts Options) (*model.Inventory, error) {
 	}
 	now := opts.Now
 	if now.IsZero() {
-		now = time.Now()
+		now = clock.Now()
 	}
 	version := opts.Version
 	if version == "" {

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/report"
 	tf "github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
@@ -66,7 +67,7 @@ func main() {
 		stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv,
 		stdoutTTY: isCharDevice(os.Stdout), stderrTTY: isCharDevice(os.Stderr),
 		attended: isTerminal(os.Stdout) || isTerminal(os.Stderr),
-		now:      time.Now,
+		now:      clock.Now,
 	}
 	os.Exit(run(os.Args[1:], e))
 }

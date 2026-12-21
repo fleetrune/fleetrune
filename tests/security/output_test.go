@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 )
 
 // hostileText is every terminal, Unicode, markdown, HTML, CSV and JSON
@@ -186,7 +188,7 @@ func csvFormulaCells(b []byte) ([]string, error) {
 // format, including colour text on a pseudo-terminal (S-07, S-12, A-09).
 func TestHostileDatasetOutput(t *testing.T) {
 	site := copySite(t, "standard")
-	ds := hostileDataset(t, time.Now())
+	ds := hostileDataset(t, clocktest.Now())
 	c := track(t, "")
 	for _, f := range []string{"text", "json", "markdown"} {
 		r := scan(t, site, "--advisories="+ds, "--format="+f, "--label=Acme <b>[x](https://evil.example)</b> =1+1")
@@ -285,7 +287,7 @@ func TestLabelArgument(t *testing.T) {
 func hostileInventories(t testing.TB) (dir string, files []string) {
 	t.Helper()
 	site := copySite(t, "standard")
-	ds := hostileDataset(t, time.Now())
+	ds := hostileDataset(t, clocktest.Now())
 	r := scan(t, site, "--advisories="+ds, "--format=json", "--label=base")
 	if r.code != 0 {
 		t.Fatalf("base inventory: %s", r)

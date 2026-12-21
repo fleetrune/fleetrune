@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/accepted"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -141,7 +142,7 @@ func cmdRematch(args []string, e env) int {
 		if collectionName(s) != names[i].label {
 			return fail(e, exitFatal, fleet.ErrChanged.Error())
 		}
-		start := time.Now()
+		start := clock.Start()
 		inv, err := scanner.Rematch(s.Inv, opts, maxAge)
 		if err != nil {
 			var se *scanner.Error
@@ -170,7 +171,7 @@ func cmdRematch(args []string, e env) int {
 		}
 		subject := siteSubject(s.Name, "")
 		if f != report.FormatText || dest != nil {
-			scanNotes(e, inv, time.Since(start), subject, render.RefreshDirs)
+			scanNotes(e, inv, clock.Since(start), subject, render.RefreshDirs)
 		} else {
 			staleWarnings(e, inv, subject, render.RefreshDirs)
 		}

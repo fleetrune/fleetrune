@@ -475,6 +475,11 @@ the operator's word for the download time. Neither time proves freshness.
 
 ### A4: compromised release or dependency
 
+An incorrect system clock can hide stale data or keep an acceptance
+in force. The [test clock](../contributing/build.md#testing-dates)
+can change these decisions in a test build. `make guard` checks that
+the release builds leave it out.
+
 | Threat | Mitigation | Tests | Residual risk |
 | --- | --- | --- | --- |
 | A new call by DLL name on Windows | The reader uses `syscall`. Only `internal/fsread/nt_windows.go` uses `unsafe` for layouts and system call arguments. Tests check the two DLLs and four procedure names. Both Windows builds must include the reader and pass the import guard | `TestWindowsBindings`, `TestNoCgoOrUnsafeInScannerSources`, `scripts/guard.sh` | Calls by name do not show up as such in the link graph. Review the arguments and access flags when changing the bindings |

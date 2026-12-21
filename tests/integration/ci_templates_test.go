@@ -63,7 +63,7 @@ cp "$here/fresh/wordfence.json" "$out/"
 		wantNot  []string
 	}
 	const entry = `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"00000000-0000-4000-8000-000000000011","component_type":"plugin","slug":"acme-premium","reason":"Patched by the vendor.","expires":"%s"}]}`
-	accepted := fmt.Sprintf(entry, time.Now().AddDate(0, 1, 0).Format("2006-01-02"))
+	accepted := fmt.Sprintf(entry, testNow.AddDate(0, 1, 0).Format("2006-01-02"))
 	premium := func(t *testing.T, dir string) {
 		clean(t, dir)
 		writeFile(t, filepath.Join(dir, "wp-content", "plugins", "acme-premium", "acme-premium.php"), "<?php\n/*\nPlugin Name: Acme\nVersion: 3.1.0\n*/\n")
@@ -113,7 +113,7 @@ cp "$here/fresh/wordfence.json" "$out/"
 	run := func(t *testing.T, c templateCase, script, dir string, env []string, flags ...string) (string, int) {
 		cmd := exec.Command("bash", append(flags, "-c", script)...)
 		cmd.Dir = dir
-		cmd.Env = append([]string{"PATH=" + tools + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + dir + "-home", "FAKE_FETCH=" + c.fetch}, env...)
+		cmd.Env = append([]string{"PATH=" + tools + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + dir + "-home", "FAKE_FETCH=" + c.fetch, "FLEETRUNE_TEST_NOW=" + testNow.Format(time.RFC3339)}, env...)
 		for k, v := range c.settings {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}

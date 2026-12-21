@@ -108,7 +108,7 @@ func TestUploadNightlySendsTheSameResults(t *testing.T) {
 	if strings.Contains(out, "stored") || strings.Contains(out, "sent") {
 		t.Errorf("talks about an upload that went well:\n%s", out)
 	}
-	today := filepath.Join(u.base, "inventories", time.Now().Format("2006-01-02"))
+	today := filepath.Join(u.base, "inventories", testNow.Format("2006-01-02"))
 	for id, name := range map[string]string{"a": "bakery", "b": "shop"} {
 		want, err := os.ReadFile(filepath.Join(today, name+".json"))
 		if err != nil {

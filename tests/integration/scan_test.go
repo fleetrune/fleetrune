@@ -543,11 +543,12 @@ func TestA11JSONOutput(t *testing.T) {
 		t.Errorf("plain scan: %v", plain["schema_version"])
 	}
 	r1 := scan(t, site("standard"), "--format=json", "--label=Acme Ltd", "--advisories="+sampleDS)
-	time.Sleep(1100 * time.Millisecond)
+	later := testNow.Add(time.Second).Format(time.RFC3339)
+	t.Setenv("FLEETRUNE_TEST_NOW", later)
 	r2 := scan(t, site("standard"), "--format=json", "--label=Acme Ltd", "--advisories="+sampleDS)
 	a, b := decodeOne(t, r1.stdout), decodeOne(t, r2.stdout)
-	if a["collected_at"] == b["collected_at"] {
-		t.Error("collected_at did not change between runs a second apart")
+	if a["collected_at"] != testNow.Format(time.RFC3339) || b["collected_at"] != later {
+		t.Errorf("collected_at a second apart: %v, %v", a["collected_at"], b["collected_at"])
 	}
 	delete(a, "collected_at")
 	delete(b, "collected_at")
@@ -770,14 +771,14 @@ func TestA17DatasetStates(t *testing.T) {
 
 	// A dataset dated more than 24 hours after the scan's time is stale
 	// whatever --max-advisory-age says, and the warning says why.
-	future := rewriteDataset(t, t.TempDir(), time.Now().UTC().Add(72*time.Hour).Format(time.RFC3339))
+	future := rewriteDataset(t, t.TempDir(), testNow.Add(72*time.Hour).Format(time.RFC3339))
 	r = scan(t, site("bedrock"), "--advisories="+future, "--max-advisory-age=3650d", "--format=json")
 	if st, rs := check(decodeOne(t, r.stdout), "advisories"); r.code != 0 || st != "stale" || rs != "stale_dataset" ||
 		!strings.Contains(r.stderr, "dated more than 24 hours after this scan's time") || !strings.Contains(r.stderr, "check the clock") {
 		t.Errorf("future dataset: exit %d, %s/%s, stderr %q", r.code, st, rs, r.stderr)
 	}
 	// Up to 24 hours ahead is clock skew: not stale, noted in the report.
-	skew := rewriteDataset(t, t.TempDir(), time.Now().UTC().Add(2*time.Hour).Format(time.RFC3339))
+	skew := rewriteDataset(t, t.TempDir(), testNow.Add(2*time.Hour).Format(time.RFC3339))
 	r = scan(t, site("bedrock"), "--advisories="+skew)
 	if flat := strings.Join(strings.Fields(r.stdout), " "); r.code != 0 || !strings.Contains(flat, "after this scan's time: check the clocks") || strings.Contains(r.stdout, "older than the allowed age") || strings.Contains(r.stdout, "more than 24 hours") {
 		t.Errorf("2 h ahead: exit %d\n%s", r.code, r.stdout)

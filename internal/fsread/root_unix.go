@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/fleetrune/fleetrune/internal/clock"
 )
 
 const (
@@ -57,7 +59,7 @@ func Open(root string, opts Options) (*Root, error) {
 	if root == "" || strings.IndexByte(root, 0) >= 0 {
 		return nil, ErrUnsafePath
 	}
-	if !opts.Deadline.IsZero() && !time.Now().Before(opts.Deadline) {
+	if clock.Expired(opts.Deadline) {
 		return nil, ErrDeadline
 	}
 	fd, err := retryEINTR(func() (int, error) {

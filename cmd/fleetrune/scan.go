@@ -17,6 +17,7 @@ import (
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
 	"github.com/fleetrune/fleetrune/internal/checksums"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -318,14 +319,14 @@ func cmdScan(args []string, e env) int {
 			return checksumFailure(e, err, "", path)
 		}
 	}
-	start := time.Now()
+	start := clock.Start()
 	var updates []advisory.UpdateTarget
 	req.opts.Updates = &updates
 	inv, err := scanner.Run(req.opts)
 	if err != nil {
 		return scanFailure(e, req, err)
 	}
-	elapsed := time.Since(start)
+	elapsed := clock.Since(start)
 
 	dirs := refreshDirs(req.opts)
 	ropts := report.Options{RefreshDirs: dirs, AllFindings: req.allFindings, Updates: updates}

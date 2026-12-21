@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
@@ -64,7 +64,7 @@ func (r *Root) begin(rel string) (func(), error) {
 }
 
 func (r *Root) checkDeadline() error {
-	if !r.deadline.IsZero() && !time.Now().Before(r.deadline) {
+	if clock.Expired(r.deadline) {
 		return ErrDeadline
 	}
 	return nil

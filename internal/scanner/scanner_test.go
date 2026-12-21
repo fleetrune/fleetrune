@@ -16,6 +16,7 @@ import (
 	acceptedfile "github.com/fleetrune/fleetrune/internal/accepted"
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/fsread"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -28,8 +29,8 @@ const (
 	dataset = "../../testdata/advisories/sample-advisories.json"
 )
 
-// sampleNow is one hour after the sample dataset's fetched_at, so it is current.
-var sampleNow = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+// sampleNow is within the default age limit for the sample dataset.
+var sampleNow = clocktest.Now()
 
 type fixture struct {
 	name          string

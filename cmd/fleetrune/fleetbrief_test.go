@@ -13,6 +13,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/brief"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/fleet"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -207,14 +208,14 @@ func TestBriefNames(t *testing.T) {
 	}
 	answer := answerFile(t, file, nil)
 	for _, args := range [][]string{{"brief", other, "--names-for=" + file}, {"check-answer", file, answer, "--names-from=" + other}} {
-		r := runAttended(time.Now(), append([]string{"fleet"}, args...)...)
+		r := runAttended(clocktest.Now(), append([]string{"fleet"}, args...)...)
 		if r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, "these inventories do not make this brief") {
 			t.Errorf("%v: code %d, %q %q", args, r.code, r.stdout, r.stderr)
 		}
 		noNames(t, "stderr", r.stderr)
 	}
 	changed := tempFile(t, "brief.json", strings.Replace(string(data), `"checked":"no"`, `"checked":"yes"`, 1))
-	if r := runAttended(time.Now(), "fleet", "brief", fleetDir, "--names-for="+changed); r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, "was changed after FleetRune made it") {
+	if r := runAttended(clocktest.Now(), "fleet", "brief", fleetDir, "--names-for="+changed); r.code != 4 || r.stdout != "" || !strings.Contains(r.stderr, "was changed after FleetRune made it") {
 		t.Errorf("a changed brief: code %d, %q", r.code, r.stderr)
 	}
 }
@@ -246,10 +247,10 @@ func TestBriefOfAnotherVersion(t *testing.T) {
 	old := buildinfo.Version
 	defer func() { buildinfo.Version = old }()
 	buildinfo.Version = "9.9.9"
-	if r := runAttended(time.Now(), "fleet", "brief", fleetDir, "--names-for="+file); r.code != 0 {
+	if r := runAttended(clocktest.Now(), "fleet", "brief", fleetDir, "--names-for="+file); r.code != 0 {
 		t.Errorf("another version that makes the same brief: code %d, %s", r.code, r.stderr)
 	}
-	if r := runAttended(time.Now(), "fleet", "brief", fleetDir+"/bakery.json", "--names-for="+file); r.code != 4 || !strings.Contains(r.stderr, "The brief was made by FleetRune "+old+", and this is 9.9.9.") {
+	if r := runAttended(clocktest.Now(), "fleet", "brief", fleetDir+"/bakery.json", "--names-for="+file); r.code != 4 || !strings.Contains(r.stderr, "The brief was made by FleetRune "+old+", and this is 9.9.9.") {
 		t.Errorf("code %d, %s", r.code, r.stderr)
 	}
 }
@@ -272,7 +273,7 @@ func TestCheckAnswerCommand(t *testing.T) {
 	noNames(t, "--work-list", r.stdout+r.stderr)
 
 	for _, format := range []string{"text", "markdown"} {
-		r = runAttended(time.Now(), "fleet", "check-answer", file, answer, "--names-from="+fleetDir, "--format="+format)
+		r = runAttended(clocktest.Now(), "fleet", "check-answer", file, answer, "--names-from="+fleetDir, "--format="+format)
 		if r.code != 0 || !strings.Contains(r.stdout, "acme-shop") || !strings.Contains(r.stdout, "Bäckerei Müller") || strings.Contains(r.stdout, "site-0") ||
 			!strings.Contains(r.stderr, "do not give it to an AI service") {
 			t.Errorf("%s: code %d\n%s%s", format, r.code, r.stdout, r.stderr)
@@ -284,7 +285,7 @@ func TestCheckAnswerCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for stdin, want := range map[string]int{string(text): 0, "": 4, strings.Repeat(" ", brief.MaxAnswerBytes) + string(text): 4} {
-		if r := runStdin(stdin, time.Now(), nil, false, "fleet", "check-answer", file, "-"); r.code != want || want == 4 && !strings.Contains(r.stderr, "the answer on standard input cannot be used") {
+		if r := runStdin(stdin, clocktest.Now(), nil, false, "fleet", "check-answer", file, "-"); r.code != want || want == 4 && !strings.Contains(r.stderr, "the answer on standard input cannot be used") {
 			t.Errorf("%d bytes on standard input: code %d, %s", len(stdin), r.code, r.stderr)
 		}
 	}
@@ -292,7 +293,7 @@ func TestCheckAnswerCommand(t *testing.T) {
 	bad := answerFile(t, file, func(a *brief.Answer) {
 		a.Batches, a.Coverage, a.Summary = a.Batches[1:], a.Coverage[1:], "Read \x1b[31mCVE-1999-0001"
 	})
-	r = runAttended(time.Now(), "fleet", "check-answer", file, bad, "--names-from="+fleetDir)
+	r = runAttended(clocktest.Now(), "fleet", "check-answer", file, bad, "--names-from="+fleetDir)
 	if r.code != 4 || r.stdout != "" || strings.Contains(r.stderr, "\x1b") || !strings.Contains(r.stderr, "the answer does not match the brief (3 problems):") ||
 		!strings.Contains(r.stderr, "is in no batch for") || !strings.Contains(r.stderr, "the warning not_checked (1) is left out") || !strings.Contains(r.stderr, `"CVE-1999-0001"`) {
 		t.Errorf("code %d\n%s%s", r.code, r.stdout, r.stderr)
@@ -404,7 +405,7 @@ func TestForClient(t *testing.T) {
 	if r := runCmd("fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 2 || r.stdout != "" {
 		t.Errorf("names without a terminal: code %d\n%s", r.code, r.stdout)
 	}
-	if r := runAttended(time.Now(), "fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 0 || !strings.HasPrefix(r.stdout, "# Security report for acme-shop\n") || strings.Contains(r.stderr, "Keep it to yourself") {
+	if r := runAttended(clocktest.Now(), "fleet", "check-answer", file, answer, "--for-client", "--names-from="+one); r.code != 0 || !strings.HasPrefix(r.stdout, "# Security report for acme-shop\n") || strings.Contains(r.stderr, "Keep it to yourself") {
 		t.Errorf("with the name: code %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	all := briefFile(t, fleetDir)
@@ -428,7 +429,7 @@ func TestForClientTellsTheDeveloper(t *testing.T) {
 		inv.Findings[i].OtherCVEs, inv.Findings[i].AlsoReported = []string{}, []model.OtherReport{}
 	}
 	inv.Findings[0].ExpiredAcceptance = &model.Acceptance{Reason: "canary", Expires: "2026-01-01"}
-	inv.Findings[1].Accepted = &model.Acceptance{Reason: "canary", Expires: time.Now().AddDate(0, 0, 5).Format(time.DateOnly)}
+	inv.Findings[1].Accepted = &model.Acceptance{Reason: "canary", Expires: clocktest.Now().AddDate(0, 0, 5).Format(time.DateOnly)}
 	data, err := report.MarshalJSON(inv)
 	if err != nil {
 		t.Fatal(err)

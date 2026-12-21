@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/report/textfmt"
 )
 
@@ -361,7 +362,7 @@ func retryAfter(v string) time.Duration {
 	if n, err := strconv.ParseUint(v, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
 		d = time.Duration(min(n, uint64(LongWait/time.Second))) * time.Second
 	} else if t, err := http.ParseTime(v); err == nil {
-		d = time.Until(t)
+		d = clock.Until(t)
 	} else {
 		return 0
 	}

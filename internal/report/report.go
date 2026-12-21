@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/pathid"
 	"github.com/fleetrune/fleetrune/internal/policy"
@@ -56,7 +57,7 @@ type Options struct {
 	Color            bool // emit ANSI colour; the caller decides (TTY, NO_COLOR)
 	Width            int  // terminal width in cells; 0 means 100
 	// Now is the reference time for "age" columns in fleet views; zero means
-	// time.Now(). Single-site reports measure dataset age against the scan
+	// clock.Now(). Single-site reports measure dataset age against the scan
 	// time instead, so they are reproducible.
 	Now time.Time
 	// AllFindings details every finding in the text report instead of at
@@ -107,7 +108,7 @@ func (o Options) EffectiveWidth() int {
 // EffectiveNow returns Now, or the current time when it is zero.
 func (o Options) EffectiveNow() time.Time {
 	if o.Now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now().UTC()
 	}
 	return o.Now.UTC()
 }
