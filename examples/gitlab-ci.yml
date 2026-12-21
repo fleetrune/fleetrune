@@ -25,7 +25,7 @@ variables:
   # --- Settings ---------------------------------------------------------------
   # The release to build, or the full SHA of a commit you have reviewed. Not a
   # branch name.
-  FLEETRUNE_REF: v0.5.0
+  FLEETRUNE_REF: v0.6.0
   # What fails the job: low, medium, high, critical, exploited, checksums,
   # incomplete or a combination with at most one severity.
   # To check core files, put trusted files outside the checkout, set SCAN_OPTIONS to

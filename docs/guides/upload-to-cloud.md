@@ -191,7 +191,7 @@ florist.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
   WOULD NOT BE SENT: has a list of Composer packages, and nobody has decided whether to send it
     Add --include-composer or --remove-composer.
   label: florist (sent with the report)
-  scanned 2026-12-16 21:51 UTC by fleetrune 0.5.0-dev, complete
+  scanned 2026-12-16 21:51 UTC by fleetrune 0.6.0-dev, complete
   WordPress 6.6.2 (bedrock layout), 6 plugins, 1 theme
   11 Composer packages
   1 finding from the advisory source wordfence

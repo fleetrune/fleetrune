@@ -121,11 +121,10 @@ also works; the scan reads only the fixed WordPress paths.
 | `The component slug is a guess from the folder name. Check the installed slug by hand.` / `slug_guess` | 1 | Check the installed folder name and give it with `--slug`. With another problem the reason is `multiple`. |
 
 In the [component workflow](guides/ci.md#theme-and-plugin-repositories),
-set `COMPONENT_SLUG` to override the header. For “Set FLEETRUNE_REF
-to the full SHA” or “Choose a FleetRune commit with Text Domain support”,
-use a reviewed 40-character commit SHA with `wordpress.slug_source`.
-For “Choose a FleetRune commit that marks guessed slugs partial”,
-check that `fleetrune scan --list-checks` lists `slug_guess`.
+set `COMPONENT_SLUG` to override the header. For “Set FLEETRUNE_REF”
+or “Choose a FleetRune build”, set `FLEETRUNE_REF` to `v0.6.0` in the
+workflow. Check that `fleetrune scan --list-data-fields` lists
+`wordpress.slug_source` and `fleetrune scan --list-checks` lists `slug_guess`.
 For “Not checked”, check the fetch log, key and daily cache. If the
 job names data older than `MAX_DATA_AGE`, renew the named dataset.
 
@@ -137,7 +136,8 @@ job names data older than `MAX_DATA_AGE`, renew the named dataset.
 | `found two WordPress installations in this directory` / `more than one WordPress installation found` | Select one layout with `--core-dir` and `--content-dir`. |
 
 In a theme or plugin repository, `scan .` looks for a site.
-Use [`scan --component .`](reference/cli/scan.md#component-repositories) on `next`.
+With FleetRune 0.6.0 or later, use
+[`scan --component .`](reference/cli/scan.md#component-repositories).
 If that also gives 3, check for one name header in the first 8 KiB
 of `style.css` or a top-level PHP file. Give the component directory
 itself. Check `--slug` against the installed folder.
@@ -483,7 +483,8 @@ A finding that you accepted still fails the job? Look for a warning on stderr:
 | `Some versions could not be compared with the advisory data` | Check the repository header and any locked branches by hand. |
 
 If `dev-main` makes every scan partial, check the locked commit against
-the listed advisories. On `next`, record [one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
+the listed advisories. Record
+[one package checked by hand](guides/check-composer-packages.md#check-a-branch-by-hand)
 with `--composer-unversioned=vendor/package@YYYY-MM-DD`. “Checked by hand” still
 leaves the branch in `undetermined`. Keep the reason in a `#` comment
 above the site line. An incomplete advisory
@@ -1062,9 +1063,10 @@ on another scan. FleetRune 0.4 reads through 1.2. For a newer format it
 names the version, for example `schema_version: 1.3 is newer than this FleetRune reads`.
 A client ID or known activation state needs at least 1.3.
 Reading 1.3 needs [FleetRune 0.5.0](start/upgrade.md#from-04-to-05) or later.
-Saved coverage, WP-CLI list details, component scans and Composer branches
-checked by hand need 1.4.
-[Upgrade readers first](start/upgrade.md#from-05-to-the-next-release).
+Several WordPress datasets, saved coverage, WP-CLI list details, component
+scans and Composer branches checked by hand need 1.4.
+Reading 1.4 needs FleetRune 0.6.0 or later.
+[Upgrade readers first](start/upgrade.md#from-05-to-06).
 
 The same options can give 1.1 one night and 1.2 the next
 ([why](reference/inventory-schema.md)), so a reader that worked yesterday can
@@ -1215,7 +1217,7 @@ a problem.
 | `differs from the component's version` / `refers to a package that is not in the inventory` / `refers to a package that is not in the inventory with this version and group` / `refers to a component that is not in the inventory` | A finding or unchecked entry must refer to an installed item in this inventory. Check the exact version and package group. |
 | `a guessed slug requires a partial component check` / `only for a partial plugin or theme check with a guessed slug` | Scan the repository again. A folder guess must leave the plugin or theme check partial. |
 | `requires a branch review and a valid date on or after the scan day` | Check `checked_by_hand` and `until`. Use the original inventory. An expired review cannot mark a new scan. |
-| `requires a dev branch with advisory details in an original scan in format 1.4` / `only a Composer package can be marked as checked by hand` | A manual review belongs to one original scan of a Composer branch. Check it again after a rematch. |
+| `requires a dev branch with advisory details in an original scan in format 1.4` / `only a Composer package can be marked as checked by hand` | A Composer branch checked by hand stays marked for one original scan. Check it again after a rematch. |
 | `must be null before format 1.3` / `a must-use plugin cannot be inactive` | Check the activation data. Older scans have no activation states and must-use plugins cannot be inactive. |
 | `core slug must be "wordpress"` / `must be null for non-plugin components` / `expected a distinct PHP entry for this slug and kind` / `duplicate theme` | Check component identities. Each theme slug and each plugin entry of a given kind must identify one installation. |
 | `composer_advisories, known_exploited and accepted_file need schema version ...` / `other_cves, severity_source, update_to, composer_group, malicious, installed_as and also_reported need schema version ...` / `accepted, expired_acceptance and suspended_acceptance need schema version ...` / `needs schema version 1.2` | Keep the schema version written by the scanner. Upgrade the reader before using newer fields. |
@@ -1378,7 +1380,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   exits before FleetRune has written everything. That is the write-failure
   check working; use `sed -n 1,20p`, which reads to the end, or ignore exit
   4 in that pipeline.
-- **A plain Go build reports version `0.5.0-dev`**. `make
+- **A plain Go build reports version `0.6.0-dev`**. `make
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.

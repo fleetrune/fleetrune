@@ -13,7 +13,7 @@ What a scan prints and where, and what it means when a scan is not complete.
 | Format | stdout | For |
 | --- | --- | --- |
 | `text` (default) | A report for people: status, vulnerabilities, plugins, themes, Composer, what is not covered, attribution | terminals, logs |
-| `json` | Exactly one JSON document ([schema 1.0 through 1.4](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand. It writes [1.3](inventory-schema.md#what-13-adds) with `--client` and [1.4](inventory-schema.md#what-14-adds) with `--wp-cli`, saved `--plugin-coverage`, `--component` or a Composer branch checked by hand | files, `jq`, CI, fleet views |
+| `json` | Exactly one JSON document ([schema 1.0 through 1.4](inventory-schema.md), indented), nothing else. With `--advisories` alone, a scan can need 1.2 for records to check by hand. It writes [1.3](inventory-schema.md#what-13-adds) with `--client` and [1.4](inventory-schema.md#what-14-adds) with several WordPress datasets, `--wp-cli`, saved `--plugin-coverage`, `--component` or a Composer branch checked by hand | files, `jq`, CI, fleet views |
 | `markdown` | A maintenance report with tables | tickets, client reports |
 
 - `--format=md` is short for `--format=markdown` in `scan`, `report`,

@@ -90,8 +90,8 @@ the lockfile separately. An exploited list only marks existing findings.
 
 ## Keep a local advisory file
 
-On `next`, keep the regular WordPress check and add your file with
-another `--advisories`. Give each file a different `source`. Use up to
+With FleetRune 0.6.0 or later, keep the regular WordPress check and
+add your file with another `--advisories`. Give each file a different `source`. Use up to
 eight WordPress files and one [Composer dataset](check-composer-packages.md).
 Keep them outside every site. A local file alone leaves out the rest of
 the feed.

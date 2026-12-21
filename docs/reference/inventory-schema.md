@@ -38,7 +38,7 @@ is the schema shipped with 0.3.1.
 [schemas/inventory-v1.2.json](../../schemas/inventory-v1.2.json) is the
 schema shipped with 0.4.0. [schemas/inventory-v1.3.json](../../schemas/inventory-v1.3.json)
 is the schema shipped with 0.5.0.
-[Upgrade readers first](../start/upgrade.md#from-05-to-the-next-release).
+[Upgrade readers first](../start/upgrade.md#from-05-to-06).
 
 A custom [WordPress dataset](advisory-dataset.md) can also give a finding
 extra CVE numbers (`other_cves`) or mark it as `malicious`. Either needs
@@ -916,7 +916,8 @@ The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next`
 
 ## What 1.4 adds
 
-Format 1.4 is in development on `next`. It keeps the six checks of 1.3.
+Reading inventory 1.4 needs FleetRune 0.6.0 or later.
+Format 1.4 keeps the six checks of 1.3.
 Leave out fields that do not apply. None of the new fields can be
 `null`. The two marks take only `true`.
 
@@ -1172,6 +1173,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
 - **Major version (2.0)**: anything else, including new values for `status`,
   `checks[].status`, `checks[].id`, `severity` or `kind`, tighter
   constraints, or a changed sort order.
+- **Format 1.4 is frozen.** FleetRune 0.6.0 shipped it.
 - **Format 1.3 is frozen.** FleetRune 0.5.0 shipped it.
 - **Format 1.2 is frozen.** FleetRune 0.4.0 shipped it.
 - **Before 0.1.0**, schema 1.0 was not frozen: pre-release
@@ -1189,7 +1191,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   in 1.2. FleetRune 0.4 reads through 1.2. FleetRune 0.5 reads through 1.3.
   FleetRune 0.4.0 reports `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
   FleetRune 0.5.0 reports `schema_version: 1.4 is newer than this FleetRune reads (up to 1.3); update FleetRune`.
-  On `next` the scanner reads through 1.4.
+  FleetRune 0.6 reads through 1.4.
   `fleetrune-upload` reads original scans through 1.4 and sends through 1.2.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".
@@ -1206,7 +1208,7 @@ exit code 0. Only the attribution string is shortened:
 ```json
 {
   "schema_version": "1.0",
-  "scanner_version": "0.5.0",
+  "scanner_version": "0.6.0",
   "collected_at": "2026-12-15T05:28:19Z",
   "label": "Acme Ltd",
   "status": "complete",

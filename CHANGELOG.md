@@ -9,44 +9,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Added
 
-- Repeat `--advisories` to check [local plugin records](docs/guides/premium-and-custom-plugins.md)
-  alongside the public dataset in a scan, nightly job or rematch.
-  Agency reports show each source and date. Reports of the same CVE on the
-  same installation share one finding. Several WordPress datasets
-  need inventory 1.4.
-- Set an age limit by source with `--advisory-age=local:30d` or
-  `FLEETRUNE_ADVISORY_AGES` for nightly scans and rematches.
-
-- Look up scanner, fetcher and uploader messages in
-  [troubleshooting](docs/troubleshooting.md) and the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
-  The [AI guide](docs/guides/ai-assistant.md#read-the-warnings-and-actions)
-  explains each brief warning and answer action.
-
-- [Inventory 1.4](docs/reference/inventory-schema.md#what-14-adds) saves
-  `--plugin-coverage` for plugins and themes. Give the option to
-  `scan-all` or to individual sites. [Fleet coverage](docs/reference/cli/fleet.md#coverage)
-  counts sites per plugin or theme. Use `--by=site` for names with no
-  advisory record. CSV and JSON keep the per-site rows.
-- `--wp-cli` saves the file name, modification time and unmatched count
-  with a warning code in 1.4. Reports and fleet views flag lists older
-  than `--max-wp-cli-age` at collection (default seven days).
-  [Upgrade readers first](docs/start/upgrade.md#from-05-to-the-next-release).
-- `--sites=FILE` on fleet views and client reports names sites without
-  a current scan. Nightly client sections use the scan list even when
-  every copy failed. Failed copies keep their client ID.
-- Set `NOTIFY_SITES=1` to include up to five site labels with client IDs
-  in chat alerts for failed copies, new findings and stale data.
-- [`scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
-  checks one theme or plugin repository and reads `composer.lock` if
-  present. The [component workflow](examples/github-actions-component.yml)
-  builds a pinned commit on a hosted runner, caches data daily and saves
-  the report and inventory.
-- [`--composer-unversioned=vendor/package@YYYY-MM-DD`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
-  records a branch checked by hand for one scan, a fleet or one site in
-  a list. The review counts through that UTC day. Without a date the
-  scanner warns that the review never expires. Reports show the last day.
-  An expired review leaves the branch to check by hand again.
-  Component scans and branch reviews use [inventory 1.4](docs/reference/inventory-schema.md#what-14-adds).
+- Look up uploader messages in the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
 - **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
   service that is **not publicly available yet**. It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
@@ -63,59 +26,8 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   of the release data and whether it was stale at scan time. It shows a
   missing optional `composer.lock` even with `--remove-composer`.
 
-### Fixed
-
-- `rematch` keeps each site's WordPress sources in order. A missing
-  source gives exit 2. Use `--replace-advisories` to change the set.
-- Client reports give dates and keep source names in the required
-  attribution. Link definitions with a source ID go there too.
-- `--composer-unversioned` refuses a last day more than 12 months
-  ahead in UTC, as `accept` does.
-
-- A component scan uses `--slug`, then `Text Domain`, then the folder
-  name. It names a difference, warns on a guess and saves
-  `wordpress.slug_source` in 1.4. A guess makes the scan partial (exit 1,
-  or 6 with `--fail-on=incomplete`). A finding that counts still gives 5.
-  Reports describe the theme or plugin and leave out site checks.
-- A WP-CLI list written in the same second as the scan no longer appears
-  to come from after the scan. Reports compare whole seconds.
-- Without a report, `accept` can check the local `--advisories` and
-  `--exploited` files. A match needs `--accept-exploited`. A note says
-  when exploitation could not be checked.
-- The package table and `fleet find` show branches checked by hand.
-  `fleet find` adds `checked_by_hand` to CSV and JSON.
-
-### Docs
-
-- Document inventory 1.3 in the output guide, the `--format=md` shorthand,
-  text width and colour, and `--offline`. Show how to get the samples
-  after `go install` and compare exit code 3 across tools.
-- Add [troubleshooting](docs/troubleshooting.md) entries and list what the
-  [example scripts](docs/security/data-collection.md#example-scripts) read, write and send.
-
 ### Changed
 
-- Client reports link finding titles, explain uncertain matches and
-  leave out WP-CLI list details. Agency reports show the list age and
-  say when all names matched.
-- [Nightly alerts](docs/guides/schedule.md#without-mail) count sites
-  with new findings and sites without a fresh scan. They say when
-  the job checked an earlier copy again.
-- Grouped text and Markdown give each source notice once at the end.
-  Each separate client report keeps its own notices. A grouped findings
-  CSV carries each notice on the first row it covers.
-
-- Help, messages and reports distinguish a client ID from a display name.
-  They use “accepted findings” and “accepted file”.
-- Client Markdown starts with the status, counts and data date. It
-  counts items to check by hand and keeps the required attribution.
-- `scan-all --dry-run` shows one row per site with the client ID. Add
-  `--verbose` for the full plan.
-- Reports say “plugin files” and explain when a release was missing
-  from the saved directory or could not be checked.
-- [`accept --from-report`](docs/guides/accept-findings.md#known-exploited-vulnerabilities)
-  refuses to add a finding marked as exploited without `--accept-exploited`.
-  The flag sets the existing `accept_exploited` field.
 - The token file for `fleetrune-upload` must belong to the job user or root
   with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and
@@ -142,6 +54,104 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   can describe"), not as an invalid report because of its first unknown field.
 - The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.
+
+## [0.6.0] - 2026-12-21
+
+Check a theme or plugin repository without WordPress. Check local
+advisories alongside the public dataset and list sites with gaps in
+coverage. Client reports now name sites without a scan.
+[Upgrade readers](docs/start/upgrade.md#from-05-to-06) before writing
+inventory 1.4. Plain scans still write 1.0.
+
+### Added
+
+- Repeat `--advisories` to check [local plugin records](docs/guides/premium-and-custom-plugins.md)
+  alongside the public dataset in a scan, nightly job or rematch.
+  Agency reports show each source and date. Reports of the same CVE on the
+  same installation share one finding. Several WordPress datasets
+  need inventory 1.4.
+- Set an age limit by source with `--advisory-age=local:30d` or
+  `FLEETRUNE_ADVISORY_AGES` for nightly scans and rematches.
+- Look up scanner and fetcher messages in [troubleshooting](docs/troubleshooting.md).
+  The [AI guide](docs/guides/ai-assistant.md#read-the-warnings-and-actions)
+  explains each brief warning and answer action.
+- [Inventory 1.4](docs/reference/inventory-schema.md#what-14-adds) saves
+  `--plugin-coverage` for plugins and themes. Give the option to
+  `scan-all` or to individual sites. [Fleet coverage](docs/reference/cli/fleet.md#coverage)
+  counts sites per plugin or theme. Use `--by=site` for names with no
+  advisory record. CSV and JSON keep the per-site rows.
+- `--wp-cli` saves the file name, modification time and unmatched count
+  with a warning code in 1.4. Reports and fleet views flag lists older
+  than `--max-wp-cli-age` at collection (default seven days).
+  [Upgrade readers first](docs/start/upgrade.md#from-05-to-06).
+- `--sites=FILE` on fleet views and client reports names sites without
+  a current scan. Nightly client sections use the scan list even when
+  every copy failed. Failed copies keep their client ID.
+- Set `NOTIFY_SITES=1` to include up to five site labels with client IDs
+  in chat alerts for failed copies, new findings and stale data.
+- [`scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
+  checks one theme or plugin repository and reads `composer.lock` if
+  present. The [component workflow](examples/github-actions-component.yml)
+  builds a pinned release on a hosted runner, caches data daily and saves
+  the report and inventory.
+- [`--composer-unversioned=vendor/package@YYYY-MM-DD`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
+  records a branch checked by hand for one scan, a fleet or one site in
+  a list. The review counts through that UTC day. Without a date the
+  scanner warns that the review never expires. Reports show the last day.
+  An expired review leaves the branch to check by hand again.
+  Component scans and branch reviews use [inventory 1.4](docs/reference/inventory-schema.md#what-14-adds).
+
+### Fixed
+
+- `rematch` keeps each site's WordPress sources in order. A missing
+  source gives exit 2. Use `--replace-advisories` to change the set.
+- Client reports give dates and keep source names in the required
+  attribution. Link definitions with a source ID go there too.
+- `--composer-unversioned` refuses a last day more than 12 months
+  ahead in UTC, as `accept` does.
+- A component scan uses `--slug`, then `Text Domain`, then the folder
+  name. It names a difference, warns on a guess and saves
+  `wordpress.slug_source` in 1.4. A guess makes the scan partial (exit 1,
+  or 6 with `--fail-on=incomplete`). A finding that counts still gives 5.
+  Reports describe the theme or plugin and leave out site checks.
+- A WP-CLI list written in the same second as the scan no longer appears
+  to come from after the scan. Reports compare whole seconds.
+- Without a report, `accept` can check the local `--advisories` and
+  `--exploited` files. A match needs `--accept-exploited`. A note says
+  when exploitation could not be checked.
+- The package table and `fleet find` show branches checked by hand.
+  `fleet find` adds `checked_by_hand` to CSV and JSON.
+
+### Docs
+
+- Document inventories 1.3 and 1.4 in the output guide, the `--format=md` shorthand,
+  text width and colour, and `--offline`. Show how to get the samples
+  after `go install` and compare exit code 3 across tools.
+- Add [troubleshooting](docs/troubleshooting.md) entries and list what the
+  [example scripts](docs/security/data-collection.md#example-scripts) read, write and send.
+
+### Changed
+
+- Client reports link finding titles, explain uncertain matches and
+  leave out WP-CLI list details. Agency reports show the list age and
+  say when all names matched.
+- [Nightly alerts](docs/guides/schedule.md#without-mail) count sites
+  with new findings and sites without a fresh scan. They say when
+  the job checked an earlier copy again.
+- Grouped text and Markdown give each source notice once at the end.
+  Each separate client report keeps its own notices. A grouped findings
+  CSV carries each notice on the first row it covers.
+- Help, messages and reports distinguish a client ID from a display name.
+  They use “accepted findings” and “accepted file”.
+- Client Markdown starts with the status, counts and data date. It
+  counts items to check by hand and keeps the required attribution.
+- `scan-all --dry-run` shows one row per site with the client ID. Add
+  `--verbose` for the full plan.
+- Reports say “plugin files” and explain when a release was missing
+  from the saved directory or could not be checked.
+- [`accept --from-report`](docs/guides/accept-findings.md#known-exploited-vulnerabilities)
+  refuses to add a finding marked as exploited without `--accept-exploited`.
+  The flag sets the existing `accept_exploited` field.
 
 ## [0.5.0] - 2026-12-20
 
@@ -1097,7 +1107,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.5.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.6.0...main
+[0.6.0]: https://github.com/fleetrune/fleetrune/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fleetrune/fleetrune/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...v0.3.1

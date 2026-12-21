@@ -931,9 +931,11 @@ when a dataset was given). A directory stands for the *.json files directly in i
 as in the fleet views. For a rematch the line gives both dates, when the site
 was read and when the saved versions were compared.
 
-This build reads inventories through 1.4. Reading 1.3 needs FleetRune 0.5.0
-or later. In 1.2 or later a numbered writer must be from the 0.3.1 line or
-later. On a rematch that is matched_by. A scan in these formats cannot have
+This build reads inventories through 1.4.
+Reading 1.4 needs FleetRune 0.6.0 or later.
+Reading 1.3 needs FleetRune 0.5.0 or later.
+In 1.2 or later a numbered writer must be from the 0.3.1 line or later.
+On a rematch that is matched_by. A scan in these formats cannot have
 advisory data fetched more than 24 hours after collected_at.
 
 An accepted file (for --accepted) is recognised by its format
@@ -1523,9 +1525,10 @@ with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
 Use --include-composer=if-present when a site need not have a lockfile.
 For one theme or plugin use scan --component DIR. It reads composer.lock
-if present. In examples/github-actions-component.yml pin FLEETRUNE_REF
-to a full commit SHA. Set COMPONENT_SLUG to the installed slug or leave
-it empty to use Text Domain. A folder guess makes the scan partial.
+if present. In examples/github-actions-component.yml FLEETRUNE_REF
+pins the release to build. Component scans need FleetRune 0.6.0 or later.
+Set COMPONENT_SLUG to the installed slug or leave it empty to use Text
+Domain. A folder guess makes the scan partial.
 It fails the default job (6). Without incomplete the job warns on exit 1.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,

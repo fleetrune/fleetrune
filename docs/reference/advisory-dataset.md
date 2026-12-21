@@ -14,7 +14,7 @@ can produce it [from another source](../contributing/adding-a-source.md). To get
 [another file](exploited-list.md).
 
 For a [local plugin advisory](../guides/premium-and-custom-plugins.md#keep-a-local-advisory-file),
-use the same schema and reader. On `next`, [check several WordPress files](matching.md#several-wordpress-datasets)
+use the same schema and reader. [Check several WordPress files](matching.md#several-wordpress-datasets)
 in one scan. Give each a distinct `source` and keep its own dates and notice.
 
 ## The dataset format

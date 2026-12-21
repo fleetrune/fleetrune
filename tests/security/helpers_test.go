@@ -71,7 +71,7 @@ func TestMain(m *testing.M) {
 		//lint:ignore SA1019 go test runs this binary on the build machine, so GOROOT is meaningful here.
 		goBin := filepath.Join(runtime.GOROOT(), "bin", "go")
 		for out, pkg := range map[string]string{scanBin: "./cmd/fleetrune", fetchBin: "./cmd/fleetrune-advisories"} {
-			cmd := exec.Command(goBin, "build", "-buildvcs=false", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.5.0-sec", "-o", out, pkg)
+			cmd := exec.Command(goBin, "build", "-buildvcs=false", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=0.6.0-sec", "-o", out, pkg)
 			cmd.Dir = root
 			if b, err := cmd.CombinedOutput(); err != nil {
 				fmt.Fprintf(os.Stderr, "security: go build %s: %v\n%s", pkg, err, b)

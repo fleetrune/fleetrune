@@ -160,7 +160,7 @@ The [CI examples](../../guides/ci.md) have their own settings.
 
 | Variable | Default | Read by | Effect |
 | --- | --- | --- | --- |
-| `FLEETRUNE_REF` | pinned release for site scans, unset for a component | all three workflows | Build this revision. The component workflow needs a full commit SHA from the repository settings. |
+| `FLEETRUNE_REF` | pinned release | all three workflows | Build both programs from this tag or the full SHA of a reviewed commit. |
 | `SITE_DIR` | `.` | all three workflows | Directory to scan in the checkout. |
 | `COMPONENT_SLUG` | unset | `github-actions-component.yml` | Installed plugin or theme slug. Overrides the header and folder name. |
 | `FAIL_ON` | `high,exploited` | all three workflows | Threshold for the scan. The component workflow also includes `incomplete` by default. |
@@ -352,9 +352,10 @@ with a severity as in --fail-on=high,incomplete. A finding that counts still
 gives 5. Save the inventory in both cases. See 'fleetrune help exit-codes'.
 Use --include-composer=if-present when a site need not have a lockfile.
 For one theme or plugin use scan --component DIR. It reads composer.lock
-if present. In examples/github-actions-component.yml pin FLEETRUNE_REF
-to a full commit SHA. Set COMPONENT_SLUG to the installed slug or leave
-it empty to use Text Domain. A folder guess makes the scan partial.
+if present. In examples/github-actions-component.yml FLEETRUNE_REF
+pins the release to build. Component scans need FleetRune 0.6.0 or later.
+Set COMPONENT_SLUG to the installed slug or leave it empty to use Text
+Domain. A folder guess makes the scan partial.
 It fails the default job (6). Without incomplete the job warns on exit 1.
 
 For core files, set --core-checksums=DIR and add checksums to --fail-on,

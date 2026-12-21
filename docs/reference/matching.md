@@ -19,11 +19,11 @@ are independent. `--max-advisory-age` marks old data stale.
 
 ## Several WordPress datasets
 
-On `next`, repeat `--advisories=FILE` for up to eight WordPress files.
+Repeat `--advisories=FILE` for up to eight WordPress files.
 Give each a distinct `source`. The scanner checks each file separately.
-A record in any file counts for plugin and theme coverage. A comparison
-that needs a manual check stays with its source even if another file
-gave a finding. Each file uses the limit for its `source` given by
+A record in any file counts for plugin and theme coverage. An advisory to
+check by hand stays with its source even if another file gave a finding.
+Each file uses the limit for its `source` given by
 `--advisory-age=SOURCE:AGE`, or `--max-advisory-age` by default.
 A [rematch](cli/rematch.md) keeps each site's WordPress sources in
 their original order unless you give `--replace-advisories`.

@@ -165,7 +165,7 @@ Yes, when the dataset has a record for the installed slug and the
 version can be compared. `scan --plugin-coverage` counts slugs
 missing from the WordPress dataset. Check the publisher's notices too.
 [Premium and custom plugins](guides/premium-and-custom-plugins.md) shows
-how to check a local notice in the same scan on `next` or in a separate scan.
+how to check a local notice in the same scan or in a separate scan.
 
 ### Why is a plugin flagged that isn't vulnerable?
 
@@ -325,7 +325,7 @@ not a security boundary.
 
 ### Does it run on Windows?
 
-Yes. [Build from `v0.5.0`](start/install.md#windows) with
+Yes. [Build from `v0.6.0`](start/install.md#windows) with
 `go build -trimpath -o bin/ ./cmd/...`. Run `scan` once per site on local NTFS. Give
 the path without links or junctions. There is no Windows download
 or `scan-all`. Use WSL or a Linux container for the released

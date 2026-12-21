@@ -98,7 +98,8 @@ $ fleetrune scan testdata/sites/bedrock --include-composer --no-composer-dev --f
 **"Could not be checked".** A package locked to a branch, such as `dev-main`, has no
 version number to compare. When it has advisories, it is listed here, never as safe, and
 the scan is partial (exit code 1). Compare the commit in `composer.lock` with the
-advisory by hand, or lock a release. On `next` you can [record the check](#check-a-branch-by-hand).
+advisory by hand, or lock a release. With FleetRune 0.6.0 or later you can
+[record the check](#check-a-branch-by-hand).
 
 **"Malicious package: remove it".** The package itself is malware. There is no version to
 update to. Remove it, and treat what it could reach (files, database, keys) as exposed.
