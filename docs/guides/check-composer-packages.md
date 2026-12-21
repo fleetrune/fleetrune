@@ -173,10 +173,6 @@ commit. Review again when the lockfile or data changes. A saved option
 on a site line repeats the decision until it expires. A [rematch](../reference/cli/rematch.md)
 drops it. The accepted file is for findings only.
 
-The [uploader](upload-to-cloud.md#report-formats) leaves the mark and date out.
-If you include the packages, the branch makes the advisory check
-partial again in the copy for Cloud.
-
 ## What is not checked
 
 - **WordPress core as a package.** `roots/wordpress` and similar packages have no

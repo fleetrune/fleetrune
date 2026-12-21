@@ -49,7 +49,7 @@ case "$2" in
   6) reason="coverage changed" ;;
   *) bad ;;
 esac
-# Check the open file, as for the upload token. BSD stat without a
+# Check the open file. BSD stat without a
 # file name uses standard input. GNU stat follows /dev/stdin to it.
 read_url() {
   local info

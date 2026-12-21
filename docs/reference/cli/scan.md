@@ -334,8 +334,7 @@ fleetrune scan --component testdata/components/forms --slug=acme-forms \
 ```
 
 With `--plugin-coverage` the saved list covers only the type found in
-the repository. [Cloud](../../guides/upload-to-cloud.md#report-formats)
-has no site for component scans. Keep these reports local.
+the repository.
 
 The scan reads `composer.lock` if present. Add a Composer dataset to
 check its packages. To record a

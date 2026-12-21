@@ -32,15 +32,12 @@ development build was checked by cross-compiling.
 
 ## Build
 
-These instructions use `next`. The third program, [`fleetrune-upload`](../guides/upload-to-cloud.md),
-is unreleased. FleetRune Cloud is not publicly available yet.
-
 <!-- docs-check: skip (builds into the repository) -->
 ```sh
 make build
 ```
 
-builds the three binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
+builds both binaries into `bin/`, static, `-trimpath`, stripped (`-s -w`),
 with the version from `git describe`, or `0.6.0-dev` outside a Git clone. Without make:
 
 ```sh
@@ -59,7 +56,7 @@ and `fleetrune-advisories --version` prints `fleetrune-advisories 0.6.0-dev`.
 ```text
 FleetRune make targets (VERSION=0.6.0-dev):
   help              Show this list of targets
-  build             Build the binaries into ./bin (static, -trimpath, stripped)
+  build             Build both binaries into ./bin (static, -trimpath, stripped)
   test              Run all tests (unit and integration) once, without the race detector
   test-race         Run all tests with the race detector
   test-integration  Run the black-box tests in tests/integration (builds the binaries)
@@ -68,8 +65,8 @@ FleetRune make targets (VERSION=0.6.0-dev):
   fmt-check         Fail if any Go file is not gofmt-formatted
   lint              staticcheck for linux and darwin (pinned; downloads on first run)
   vuln              govulncheck (pinned; needs network for the vulnerability database)
-  guard             Fail if the scanner links net, os/exec, plugin, internal/feed, internal/upload or raw socket/exec calls, or writes outside internal/outdir
-  cross             Build the binaries for every release platform into ./bin/cross
+  guard             Fail if the scanner links net, os/exec, plugin, internal/feed or raw socket/exec calls, or writes outside internal/outdir
+  cross             Build both binaries for every release platform into ./bin/cross
   docker            Build the scanner and fetcher images locally (fleetrune:dev, fleetrune-advisories:dev)
   docker-test       Run the isolated container scan and assert its results
   strace            Trace every syscall of the scanner on Linux, in Docker (needs ptrace; not part of `check`)
@@ -91,7 +88,7 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 
 | Command | What it runs |
 | --- | --- |
-| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds the binaries), `tests/security` |
+| `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds both binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
@@ -144,7 +141,6 @@ fuzz: ./internal/fleet FuzzCompareDisplay (3s)
 fuzz: ./internal/fsread FuzzOpenRel (3s)
 fuzz: ./internal/report FuzzSanitize (3s)
 fuzz: ./internal/report FuzzDecode (3s)
-fuzz: ./internal/upload FuzzRedact (3s)
 fuzz: ./internal/wordpress FuzzCoreVersion (3s)
 fuzz: ./internal/wordpress FuzzPluginHeader (3s)
 fuzz: ./internal/wordpress FuzzThemeHeader (3s)
@@ -208,7 +204,7 @@ names, unreadable folders and randomly made sites (`tests/integration/snapshots_
 make cross
 ```
 
-builds the binaries for linux/amd64, linux/arm64, darwin/amd64 and
+builds both binaries for linux/amd64, linux/arm64, darwin/amd64 and
 darwin/arm64 into `bin/cross/<os>_<arch>/`. Any `GOOS`/`GOARCH` works with
 plain `go build`:
 
@@ -274,9 +270,9 @@ byte-identical binaries, whatever the source directory or build cache:
 `-trimpath` removes paths, `CGO_ENABLED=0` removes the C toolchain, and Go
 embeds no timestamps.
 
-`make repro` builds the binaries twice: once from the working tree with
+`make repro` builds both binaries twice: once from the working tree with
 the normal cache, once from a copy in another directory with an empty
-`GOCACHE`. Output for 0.1.0, which had two programs (macOS host, version string `repro`):
+`GOCACHE`. Output for 0.1.0 (macOS host, version string `repro`):
 
 <!-- docs-check: skip (historical build hashes) -->
 ```text
@@ -398,7 +394,7 @@ fixtures under `testdata/`. Give it file names to check only those:
 - The check uses the sample files as shipped. Set an explicit age limit for
   fixed dates. Use `jq` to give copies of sample data a relative date when
   testing nightly jobs or expiry. Never change the dates of real data.
-- `fleetrune`, `fleetrune-advisories` and `fleetrune-upload` may exit 0 or 1; anything else must
+- `fleetrune` and `fleetrune-advisories` may exit 0 or 1; anything else must
   exit 0. A block that should exit otherwise is preceded by
   `<!-- docs-check: exit N -->`.
 - A block that cannot run in a sandbox (needs root, the network, Docker, a
@@ -418,8 +414,7 @@ fixtures under `testdata/`. Give it file names to check only those:
 
 For a new error, warning or note, quote the fixed words in the first
 column of a `Message` or `Warning` table in
-[troubleshooting](../troubleshooting.md). Uploader messages can go in
-[the upload guide](../guides/upload-to-cloud.md#if-something-goes-wrong).
+[troubleshooting](../troubleshooting.md).
 Use `...` for a value supplied at run time. `go test ./tools/docsgen`
 checks the quotations against the programs and looks for messages
 without an entry. If you add a helper that builds messages, include

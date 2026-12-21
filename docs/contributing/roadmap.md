@@ -1,7 +1,7 @@
 # Roadmap
 
-What each version contains, and what is planned. **Plans are plans:** nothing below
-"Planned" exists yet, dates are not promised, and priorities may change.
+What each version contains, and what is planned. **Plans are plans:** dates are not
+promised, and priorities may change.
 
 ## 0.1 (released)
 
@@ -231,20 +231,7 @@ version 1.1.
 
 ## In development
 
-- [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
-  `next`. It will ship when FleetRune Cloud opens to users. The hosted
-  service is not publicly available yet. The scanner gains no network access.
-  Saved coverage and WP-CLI list details stay out of uploads.
-- Preview an upload before filling in the site IDs or address. Upload only
-  original scans. The uploader sends update advice with the findings.
-- The [full preview](../guides/upload-to-cloud.md#available-updates) (`--details`)
-  counts updates for core, plugins and themes. It shows the age of the
-  release data, marks stale data and names a missing optional lockfile.
-  It counts core files outside the read rules, too large or not read.
-
-## Planned
-
-- FleetRune Cloud will accept inventory 1.3. It accepts through 1.2 today.
+A separate upload program for FleetRune Cloud will come when the service opens to users.
 
 ## Non-goals
 

@@ -112,9 +112,6 @@ and [threat model](docs/security/threat-model.md).
 | Get help | [All documentation](docs/README.md), [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | Contribute | [Contributing](CONTRIBUTING.md), [roadmap](docs/contributing/roadmap.md), [changelog](CHANGELOG.md), [report a vulnerability](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
-The [upload tool](docs/guides/upload-to-cloud.md) is in the repository on
-`next`. No release includes it yet. FleetRune Cloud is not publicly available yet.
-
 ## Licence
 
 See [LICENSE](LICENSE) and [NOTICE](NOTICE) for the Apache License 2.0. The only

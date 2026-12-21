@@ -5,10 +5,7 @@ together and how they are enforced, and how to add a check. For the
 reasoning behind the security rules see [Threat model](../security/threat-model.md);
 for building and testing see [building and testing](build.md).
 
-## Three programs, one module
-
-This page describes `next`. The [uploader](../guides/upload-to-cloud.md) is
-unreleased. FleetRune Cloud is not publicly available yet.
+## Two programs, one module
 
 Module `github.com/fleetrune/fleetrune`, Go standard library plus one
 dependency (`golang.org/x/sys`, used only by `internal/fsread` and
@@ -18,12 +15,10 @@ dependency (`golang.org/x/sys`, used only by `internal/fsread` and
 | --- | --- | --- | --- |
 | `fleetrune` | `cmd/fleetrune` | scan, scan-all, rematch, accept, report, fleet views, validate, schema, help | none: no `net`, `os/exec`, `plugin`, `crypto/tls` in its dependency graph |
 | `fleetrune-advisories` | `cmd/fleetrune-advisories` | fetch, convert and inspect advisory datasets | yes; never reads a site |
-| `fleetrune-upload` | `cmd/fleetrune-upload` | preview, redact and send inventories to a hosted service | yes, only with `--send`; never reads a site |
 
 They share types (`internal/model`), the dataset reader/writer
 (`internal/advisory`), the safe file opener (`internal/safeopen`) and the
-version string (`internal/buildinfo`), not a process. The uploader also uses
-`internal/report` to check inventories.
+version string (`internal/buildinfo`), not a process.
 
 The [SSH collector](../guides/collect.md) is in `examples/`. The scripts run SSH and
 rsync. Only a local directory passes to the scanner, with the same layout flags as for
@@ -52,9 +47,6 @@ cmd/fleetrune ─────────┬─> internal/scanner ─┬─> int
 
 cmd/fleetrune-advisories ──> internal/feed ──> internal/advisory ──> internal/model, internal/policy
                               (net/http)
-
-cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> internal/model, internal/policy
-                          (net/http)
 ```
 
 | Package | Responsibility |
@@ -75,12 +67,11 @@ cmd/fleetrune-upload ──> internal/upload ──> internal/report ──> int
 | `internal/exploited` | The list of known exploited vulnerabilities (`--exploited`): reads it strictly and as a whole, decides whether it is stale, and marks findings by CVE number. |
 | `internal/wpcli` | Reads a saved list outside every site. Matches exact names to installed plugins and themes. A known state needs inventory 1.3. The list metadata needs 1.4. |
 | `internal/optionfile` | What the files for `--accepted` and `--exploited` have in common: resolving the path, refusing one inside a site, and the size limit. |
-| `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`, `releases.go`), and the cancellable atomic write. Network code, as in `internal/upload`. |
-| `internal/upload` | The HTTP client for the hosted service (one request, no redirects, few retries, bounded answers), the token and its file, the sites file, and `Redact`. `Redact` cuts values out of the original bytes, then decodes the result and compares it with what it should be, so nothing else can change. |
-| `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. The scanner registers its handle walk with `safeopen` at startup to check the parents too. The fetcher and uploader rely on you to control the directory. Errors are path-free sentinels. |
+| `internal/feed` | HTTP client, one converter per source (`wordfence.go`, `osv.go`, `kev.go`, `releases.go`), and the cancellable atomic write. Network code. |
+| `internal/safeopen` | Opens the few files read from outside a scan root (dataset, accepted file, inventories, `convert --in`, `--sites-file`) on Unix with `O_NONBLOCK|O_NOFOLLOW` and checks the open handle with `fstat`. On Unix `Resolve` follows at most 8 links for `--advisories`, `--accepted` and `inspect`. On Windows `safeopen` refuses a final reparse point. The scanner registers its handle walk with `safeopen` at startup to check the parents too. The fetcher relies on you to control the directory. Errors are path-free sentinels. |
 | `internal/pathid` | `Inside(path, root)`: is a path inside a directory, by the identity of each parent (`os.SameFile`), so letter case, `..` and symlinks do not fool it. Used for the dataset, the accepted file and `scan-all --out`. |
 | `internal/outdir` | The **only** code in the scanner that writes files: creates the `scan-all --out` or `rematch --out-dir` directory (0700), refuses one that other users could write to or rename (checked on handles, up to `/`), and writes each inventory to a temporary file and renames it (0600). `OpenReports` checks a new or empty directory for client Markdown. `EditJSON` locks an existing directory for `accept` and uses the same atomic writer. Writes are relative to the opened directory. Windows refuses `Check` and `Open` before any file access. |
-| `internal/buildinfo` | The version string shared by all three programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.6.0-dev`). |
+| `internal/buildinfo` | The version string shared by both programs, set at link time with `-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=...` (default `0.6.0-dev`). |
 | `schemas/` | `inventory-v1.json`, `advisories-v1.json`, `accepted-v1.json`, `exploited-v1.json`, `brief-v1.1.json` and `answer-v1.json` (JSON Schema 2020-12), embedded in the binary for `fleetrune schema`. Tests check that real output validates. `inventory-v1.0.json` and `advisories-v1.0.json` are the schemas of 0.1, kept unchanged for the documentation site. `inventory-v1.1.json` is the schema from 0.3.1. `inventory-v1.2.json` is the schema from 0.4.0. `inventory-v1.3.json` is the schema from 0.5.0. `brief-v1.json` stays at 1.0. |
 | `skills/fleetrune/` | The [Agent Skill](../guides/ai-assistant.md#1-install-the-skill) for Claude Code and Codex: text only, not in the release archives. `cmd/fleetrune/skill_test.go` checks that every command, flag, field and code it names exists. |
 
@@ -160,7 +151,7 @@ It shares `matchAdvisories` and `finish` with `scanner.Run`. Dataset age
 and acceptance use the comparison time. Collection age uses `collected_at`.
 A clock more than 24 hours ahead rules out that input only. `matched_by`
 identifies the matcher for version checks. `scanner_version` stays with
-the collection. The uploader checks the rematch mark before redaction.
+the collection.
 `outdir.OpenEmpty` requires a new or empty destination. Each report must
 fit the JSON limit before the command writes it or its array separator.
 
@@ -172,22 +163,14 @@ months before comparing site labels. Briefs leave out the client ID and
 activation states. The matcher tracks slugs with no record only when asked.
 A rematch repeats that comparison. Activation list details stay with
 the collection. Briefs keep attribution from each dataset.
-The uploader refuses component scans. For sites it combines WordPress
-metadata into one summary and drops extra WordPress reports from
-`also_reported`. It leaves out coverage, activation list details and the
-mark and date of a Composer branch checked by hand. With packages
-included, the advisory check becomes partial again.
-The uploader removes the client ID and restores `active: null`
-for Cloud. The six checks and update advice still need 1.2.
+The six checks and update advice still need 1.2.
 
 ## Rules and how they are enforced
 
 | Rule | Enforcement |
 | --- | --- |
-| The scanner never imports network, subprocess or plugin code, `internal/feed` or `internal/upload` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` checks the package graph for six platforms, symbols on the host and the link graph for Linux and macOS |
-| The networked programs contain no code that reads a site or runs a program | `TestA18FetcherSeparation`, `TestUploaderSeparation` (cmd/fleetrune-upload), `make guard` |
-| Nothing is sent without `--send` on the command line | `TestPreviewIsTheDefaultAndSendsNothing` |
-| A report format the preview cannot describe is not sent | `knownSchemas` in `internal/upload`; `TestRedactRefuses`, `TestRedactUnknownFormat`, `TestRedactNewerFormat`. A new schema version needs a new line in the preview first |
+| The scanner never imports network, subprocess or plugin code or `internal/feed` | `TestNoNetworkImports` (cmd/fleetrune) walks `go list -deps`; `TestNoNetworkImports` (internal/advisory) keeps the shared package clean; `TestA18FetcherSeparation` checks the built binaries with `go tool nm`; `TestNoRawSocketOrExecReachable` (cmd/fleetrune) and `TestScannerLinkGraph` (tests/security) walk the linker's call graph (`-ldflags=-dumpdep`) for raw socket and exec calls; `make guard` checks the package graph for six platforms, symbols on the host and the link graph for Linux and macOS |
+| The fetcher contains no code that reads a site or runs a program | `TestA18FetcherSeparation`, `make guard` |
 | The scanner writes files only through `internal/outdir` | `TestScannerLinkGraph` fails if any scanner code other than `internal/outdir` can reach a call that creates, renames, removes or changes the mode of a file; `tests/security/strace-test.sh` allows write-type system calls only on paths inside the `scan-all --out` directory |
 | Only `internal/fsread` touches the scan target | Parsers take an `fsread.FS`, never a path; `TestPlanOpensNothing`, `TestDryRunReadsNothing`; code review (no automated import check for `os.Open` in other packages) |
 | `golang.org/x/sys` only in `internal/fsread` and `internal/outdir` | `go.mod` has one requirement; code review |

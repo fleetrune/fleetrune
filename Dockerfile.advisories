@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 #
-# FleetRune advisory fetcher image (fleetrune-advisories). This
-# program has network code; it is a separate image so that the scanner image
-# stays network-free. Base: scratch plus the CA bundle copied
+# FleetRune advisory fetcher image (fleetrune-advisories). This is the only
+# FleetRune program with network code; it is a separate image so that the
+# scanner image stays network-free. Base: scratch plus the CA bundle copied
 # from the pinned builder (TLS to the feed provider); no shell. Example:
 #
 #   docker run --rm --read-only --cap-drop=ALL \

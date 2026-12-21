@@ -9,14 +9,6 @@ weight: 40
 Upgrade the scanner and fetcher together.
 FleetRune has no database to migrate or background process to restart.
 
-The [uploader](install.md#the-program-for-fleetrune-cloud) is only on `next`.
-No release includes it yet. FleetRune Cloud is not publicly available yet.
-FleetRune Cloud accepts original scans through 1.2. The
-[uploader](../guides/upload-to-cloud.md#report-formats) sends 1.3 and 1.4 site scans
-as 1.2 without the client ID, activation states, list details, plugin coverage
-or marks for branches checked by hand. It refuses component scans. Check the label
-separately. It can name a client.
-
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
 `brew upgrade fleetrune` replaces the installed programs.
 For a [download](install.md#download),

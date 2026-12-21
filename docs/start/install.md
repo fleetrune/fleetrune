@@ -271,13 +271,6 @@ to the clone. Use your own paths and a fresh dataset. For
 [Windows limits](../reference/limits-and-platforms.md#windows) and
 [build checks](../contributing/build.md#windows).
 
-## The program for FleetRune Cloud
-
-`fleetrune-upload` and `upload-nightly.sh` are on `next` only. No release
-includes them yet. The 0.6.0 archives, container images and Homebrew cask
-have no uploader. FleetRune Cloud is not publicly available yet.
-[Build the uploader from source](../guides/upload-to-cloud.md).
-
 ## Next
 
 - [Tutorial](tutorial.md): first inventory, vulnerability report and fleet summary,

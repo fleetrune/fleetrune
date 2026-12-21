@@ -931,8 +931,6 @@ For example, a requested `composer.lock` may be missing. If the file is
 optional, use `--include-composer=if-present`. Run `fleetrune report` on
 the inventory to see what the scan missed.
 
-For the full upload preview add `--details`. Leave it off when sending.
-
 **Cannot show client names.** Run `fleet brief --names-for` or
 `fleet check-answer --names-from` in your terminal. You can redirect
 stdout if stderr stays on the terminal. The check helps prevent an
@@ -1173,7 +1171,7 @@ too old to have written the inventory. On a rematch check `matched_by`.
 "More than 24 hours after collected_at" means the file claims a scan
 with later advisory data. Check both clocks and use the original file.
 Run `rematch` on that file to use newer data. An invalid inventory gives
-exit 4 with `validate` and is held back by the uploader (exit 1).
+exit 4 with `validate`.
 
 | Message | Exit | Cause |
 | --- | --- | --- |
@@ -1317,40 +1315,6 @@ tried, the good ones are written, the others keep their old file, and the exit c
 | `reading the feed failed` / `interrupted before the dataset was complete` / `feed endpoint must be an https URL` | Retry with the supported source. Check the build if its built-in address fails. |
 | `advisory dataset unreadable` / `advisory dataset path has too many symbolic links` / `advisory dataset over limits` | Use the direct path to a readable dataset. Check the [limits](reference/limits-and-platforms.md). |
 | `the advisory dataset has no records, so every site would look as if nothing were known against it` / `advisory dataset write failed` | Check the conversion and output directory. Inspect the new file before scanning. |
-
-## fleetrune-upload
-
-Build `fleetrune-upload` from `next`. No release includes it yet.
-FleetRune Cloud is not publicly available yet.
-
-**SITE-ID in a preview.** The site is still a placeholder. Replace
-each one with the site's ID or mark the row `skip` before `--send`.
-A preview needs no `--url` and opens no connection.
-
-**"a component scan has no site in FleetRune Cloud".** The uploader exits 1.
-Keep the repository report local. Scan the installed site for Cloud.
-
-**A complete scan looks partial in the preview.** Cloud reads through
-1.2. It cannot store a mark for a Composer branch checked by hand.
-With `--include-composer`, the records go with the package and count
-as undetermined. [Check the body](guides/upload-to-cloud.md#report-formats)
-in private.
-
-A report marked `rematched: true` is refused (exit 1). Upload the original
-scan. Cloud does not yet store rematched reports.
-
-A complete scan can list core files outside the read rules. Files that
-were too large or not read before a limit make the comparison partial.
-See [core checksums](guides/core-checksums.md).
-
-If the preview marks release data as stale, the file was already old
-at scan time. [Fetch a new file](guides/find-updates.md) and scan again
-for current comparisons. A missing optional `composer.lock` needs no
-upload flag. Both reports can be sent.
-
-Errors print `fleetrune-upload: error: <message>` with hints that say what to do.
-After `--send`, the message starts with the name of the report. The common ones are
-in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-goes-wrong).
 
 ## Surprises that are not errors
 

@@ -97,7 +97,7 @@ var substitution = regexp.MustCompile(`%[-+# 0]*[0-9*]*(?:\.[0-9*]+)?[a-zA-Z]|\n
 // A location, option name or plural ending attached to another error
 // contributes no separate reason. The wrapped diagnostic is checked at source.
 var wrapper = regexp.MustCompile(`^(--[a-z-]+[=: ]*|(?:line|row|column) %d: |%ss |%s: %s \(max )%[ws]\)?$`)
-var prefix = regexp.MustCompile(`^fleetrune(-advisories|-upload)?: ((error|warning|note): )?`)
+var prefix = regexp.MustCompile(`^fleetrune(-advisories)?: ((error|warning|note): )?`)
 
 func family(s string) string {
 	if _, stale, ok := strings.Cut(s, "STALE: "); ok {
@@ -170,7 +170,7 @@ func messageText(e ast.Expr) string {
 func returnsMessage(fn, pkg, path string) bool {
 	switch fn {
 	case "Error", "flagError", "flagMessage", "collectionPaths", "nameSitesWithHint", "insideSite",
-		"loadReason", "loadError", "CollectionWarning", "CountAgain", "MovedContentHint",
+		"loadReason", "CollectionWarning", "CountAgain", "MovedContentHint",
 		"collectionNote", "datasetNote", "filterText", "ProblemText", "why", "coverageVerdict",
 		"CheckText", "CheckExplanation":
 		return true
@@ -198,8 +198,6 @@ func messageVariable(name, fn, pkg, path string) bool {
 		return strings.Contains(path, "/cmd/")
 	case "reason":
 		return pkg == "scanner"
-	case "stopped":
-		return fn == "sendAll"
 	case "s":
 		return fn == "text" && strings.HasSuffix(path, "/failon.go")
 	case "what":
@@ -255,7 +253,7 @@ func diagnostics(file *ast.File, path string, add func(ast.Expr)) {
 				if fn == "scanFailureFor" {
 					arg(1)
 				}
-			case "refuse", "problem":
+			case "problem":
 				arg(0)
 			case "add":
 				if strings.HasSuffix(path, "/brief/answer.go") {
@@ -312,19 +310,18 @@ func diagnostics(file *ast.File, path string, add func(ast.Expr)) {
 				add(x.Elts[0])
 			}
 		case *ast.KeyValueExpr:
-			if ident(x.Key) == "Reason" && (pkg == "scanner" || pkg == "report") || ident(x.Key) == "problem" || strings.HasPrefix(ident(x.Key), "Reason") && strings.HasSuffix(path, "/report/explain.go") {
+			if ident(x.Key) == "Reason" && (pkg == "scanner" || pkg == "report") || strings.HasPrefix(ident(x.Key), "Reason") && strings.HasSuffix(path, "/report/explain.go") {
 				add(x.Value)
 			}
 		case *ast.ValueSpec:
-			if len(x.Values) == 1 && (pkg == "upload" && ident(x.Type) == "Kind" ||
-				strings.HasSuffix(path, "/failon.go") && x.Names[0].Name != "needsDataset" || slices.Contains([]string{"SlugGuess", "keepNames", "errNotABrief", "textComposerOnly", "unseenMeansNote"}, x.Names[0].Name)) {
+			if len(x.Values) == 1 && (strings.HasSuffix(path, "/failon.go") && x.Names[0].Name != "needsDataset" || slices.Contains([]string{"SlugGuess", "keepNames", "errNotABrief", "textComposerOnly", "unseenMeansNote"}, x.Names[0].Name)) {
 				add(x.Values[0])
 			}
 		case *ast.AssignStmt:
 			if len(x.Rhs) == 1 && pkg == "fleetrune-advisories" && strings.HasPrefix(messageText(x.Rhs[0]), "STALE:") {
 				add(x.Rhs[0])
 			}
-			if len(x.Rhs) == 2 && (fn == "seenNotes" || fn == "sendAll" && len(x.Lhs) == 2 && ident(x.Lhs[1]) == "stopped") {
+			if len(x.Rhs) == 2 && fn == "seenNotes" {
 				add(x.Rhs[1])
 			}
 			if len(x.Lhs) == 1 && len(x.Rhs) == 1 && messageVariable(ident(x.Lhs[0]), fn, pkg, path) {
@@ -372,7 +369,6 @@ var internalOnly = map[string][]string{
 	},
 	"The writer returns ErrDatasetTooLarge":  {"dataset exceeds size limit"},
 	"The fetcher supplies the download time": {"feed: FetchedAt is required"},
-	"The uploader reports ProxyLogin":        {"proxy login"},
 	"The flag parser names the option and its allowed values": {
 		"bad days", "bad duration", "invalid download time", "invalid or repeated value",
 		"invalid or repeated client ID", "invalid or repeated sites file", "invalid or repeated display name file",
@@ -397,9 +393,6 @@ func lookup(page string) string {
 
 func TestTroubleshootingCoverage(t *testing.T) {
 	page := lookup(readPage(t, "docs/troubleshooting.md"))
-	_, upload, _ := strings.Cut(readPage(t, "docs/guides/upload-to-cloud.md"), "## If something goes wrong")
-	upload, _, _ = strings.Cut(upload, "\n## ")
-	upload = lookup(upload)
 	exceptions := map[string]string{}
 	for reason, messages := range internalOnly {
 		for _, message := range messages {
@@ -422,7 +415,7 @@ func TestTroubleshootingCoverage(t *testing.T) {
 			}
 			seen[key] = true
 			k := strings.ToLower(key)
-			if !strings.Contains(page, k) && !(strings.Contains(path, "upload/") && strings.Contains(upload, k)) {
+			if !strings.Contains(page, k) {
 				missing[key] = true
 				t.Errorf("%s:%d: no troubleshooting entry for %q", path, set.Position(e.Pos()).Line, key)
 			}
@@ -448,7 +441,7 @@ func TestDiagnosticFamilies(t *testing.T) {
 		warn(e, "", name+": "+detail)
 		fmt.Fprintln(os.Stderr, "fleetrune: note: the scan stopped")
 		fmt.Fprintf(e.stderr, "fleetrune: warning: %s: update required\n", name)
-		it.refuse("no destination", "")
+		problem("no dataset")
 		fmt.Fprintln(e.stdout, "ordinary output")
 	}`
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", src, 0)
@@ -461,7 +454,7 @@ func TestDiagnosticFamilies(t *testing.T) {
 			got = append(got, s)
 		}
 	})
-	want := []string{"invalid input", "missing destination", "unexpected key", "--limit needs a number", "never sent", "the scan stopped", "update required", "no destination"}
+	want := []string{"invalid input", "missing destination", "unexpected key", "--limit needs a number", "never sent", "the scan stopped", "update required", "no dataset"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

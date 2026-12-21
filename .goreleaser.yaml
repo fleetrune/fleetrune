@@ -43,22 +43,11 @@ builds:
     ldflags: *build-ldflags
     mod_timestamp: *mod-ts
 
-  - id: fleetrune-upload
-    main: ./cmd/fleetrune-upload
-    binary: fleetrune-upload
-    env: *build-env
-    goos: *goos
-    goarch: *goarch
-    flags: *build-flags
-    ldflags: *build-ldflags
-    mod_timestamp: *mod-ts
-
-# One archive per platform with the three programs. fleetrune-upload has no
-# container image of its own. No Windows archive until the
+# One archive per platform with both programs. No Windows archive until the
 # path-security tests pass there.
 archives:
   - id: default
-    ids: [fleetrune, fleetrune-advisories, fleetrune-upload]
+    ids: [fleetrune, fleetrune-advisories]
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     # Fixed owner, group and times so archives are byte-reproducible too.
@@ -176,7 +165,7 @@ docker_signs:
 #
 # Why homebrew_casks and not brews: GoReleaser deprecated `brews` (generated
 # formulas that install prebuilt binaries) in v2.10 and hard-deprecated it in
-# v2.16; `homebrew_casks` is the supported key. The cask installs the CLI
+# v2.16; `homebrew_casks` is the supported key. The cask installs the two CLI
 # binaries only (`binaries:`, no .app), so `brew install fleetrune/tap/fleetrune`
 # behaves like a formula install.
 #
@@ -184,11 +173,11 @@ docker_signs:
 # our macOS binaries are not Developer ID signed or notarized (the Go linker
 # only ad-hoc signs them), so Gatekeeper would refuse to run them ("cannot be
 # verified" / "damaged"). The post-install step below removes the attribute
-# from exactly the staged binaries, after Homebrew has checked the archive
+# from exactly the two staged binaries, after Homebrew has checked the archive
 # against the SHA-256 in the cask, and that SHA-256 comes from the
 # cosign-signed checksums.txt of the same release. This is GoReleaser's
 # documented approach for unsigned binaries; it bypasses Gatekeeper for these
-# files only. Replace it with signing + notarization once a Developer ID
+# two files only. Replace it with signing + notarization once a Developer ID
 # is available: the configuration is below, commented out, and the steps are
 # in docs/contributing/releasing.md. Users who prefer not to rely on it can verify and
 # install the archive by hand (scripts/verify-release.sh).
@@ -202,7 +191,7 @@ docker_signs:
 # notarize:
 #   macos:
 #     - enabled: true
-#       ids: [fleetrune, fleetrune-advisories, fleetrune-upload]
+#       ids: [fleetrune, fleetrune-advisories]
 #       sign:
 #         certificate: "{{ .Env.MACOS_SIGN_P12 }}"          # Developer ID Application certificate, .p12, base64
 #         password: "{{ .Env.MACOS_SIGN_PASSWORD }}"        # password of the .p12
@@ -215,7 +204,7 @@ docker_signs:
 homebrew_casks:
   - name: fleetrune
     ids: [default]
-    binaries: [fleetrune, fleetrune-advisories, fleetrune-upload]
+    binaries: [fleetrune, fleetrune-advisories]
     homepage: https://github.com/fleetrune/fleetrune
     description: Offline, read-only WordPress inventory and vulnerability-check scanner
     license: Apache-2.0
@@ -242,13 +231,10 @@ homebrew_casks:
           on_macos do
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/fleetrune"]
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/fleetrune-advisories"]
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/fleetrune-upload"]
           end
     caveats: |
-      fleetrune is offline and read-only. Two programs use the network:
-      fleetrune-advisories downloads vulnerability data, and fleetrune-upload
-      sends reports, only with --send, to a hosted service that is not publicly
-      available yet. Verify releases with the steps in the
+      fleetrune is offline and read-only; fleetrune-advisories is the only
+      program that uses the network. Verify releases with the steps in the
       release notes or scripts/verify-release.sh.
 
 changelog:

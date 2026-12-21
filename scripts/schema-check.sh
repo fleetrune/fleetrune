@@ -11,10 +11,9 @@
 # inventories with an answer to it.
 # The other fleet views have no published schema and are skipped.
 # Format 1.2 after a rematch, with update advice, with core checksums, with both, with
-# --no-composer-dev, and with --no-composer-dev and core checksums together,
-# and what fleetrune-upload sends of them. Format 1.3 with a client,
-# 1.4 with coverage, activation, a component or a Composer branch checked
-# by hand, and the 1.2 reports sent to Cloud.
+# --no-composer-dev, and with --no-composer-dev and core checksums together.
+# Format 1.3 with a client, 1.4 with coverage, activation, several WordPress
+# datasets, a component or a Composer branch checked by hand.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -56,7 +55,6 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/docs" "$work/data" "$work/accepted" "$work/exploited" "$work/brief" "$work/answer"
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune" ./cmd/fleetrune
 CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-advisories" ./cmd/fleetrune-advisories
-CGO_ENABLED=0 "$GO" build -trimpath -o "$work/fleetrune-upload" ./cmd/fleetrune-upload
 ds=testdata/advisories/sample-advisories.json
 packages=testdata/advisories/sample-composer-advisories.json
 list=testdata/advisories/sample-exploited.json
@@ -202,37 +200,27 @@ if ((code > 1)); then
 	exit 1
 fi
 for f in "$work"/all/*.json; do cp "$f" "$work/docs/scan-all-$(basename "$f")"; done
-# What fleetrune-upload would send after leaving things out.
-"$work/fleetrune-upload" "$work/docs/standard-accepted.json" --remove-label --remove-reasons --print-body >"$work/docs/upload-without-reasons.json"
-grep -q '"reason": null' "$work/docs/upload-without-reasons.json" || {
-	echo "schema-check: fleetrune-upload --remove-reasons left no reason out" >&2
-	exit 1
-}
-"$work/fleetrune-upload" "$work/docs/bedrock-composer.json" --remove-label --remove-composer --print-body >"$work/docs/upload-without-composer.json"
-# Format 1.2 goes as it is, with every option.
-"$work/fleetrune-upload" "$work/docs/advised.json" --remove-label --remove-composer --remove-reasons --print-body >"$work/docs/upload-advised.json"
-grep -q '"schema_version": "1.2"' "$work/docs/upload-advised.json" && grep -q '"update_advice": {' "$work/docs/upload-advised.json" || {
-	echo "schema-check: fleetrune-upload did not send the report of format 1.2 as it is" >&2
-	exit 1
-}
-# The core comparison and --no-composer-dev go as they are. Without the
-# packages the report reads like a scan without --include-composer.
-"$work/fleetrune-upload" "$work/docs/combined.json" --include-composer --print-body >"$work/docs/upload-combined.json"
-for name in activation client coverage grouped several; do
-	"$work/fleetrune-upload" "$work/docs/$name.json" --print-body >"$work/docs/upload-$name.json"
-done
-for name in core-differences wrong-release nodev branches; do
-	"$work/fleetrune-upload" "$work/docs/$name.json" --include-composer --print-body >"$work/docs/upload-$name.json"
-	cmp -s "$work/docs/$name.json" "$work/docs/upload-$name.json" || {
-		echo "schema-check: fleetrune-upload changed $name without a removal" >&2
-		exit 1
-	}
-done
-"$work/fleetrune-upload" "$work/docs/nodev-checksums.json" --remove-label --remove-composer --print-body >"$work/docs/upload-nodev-checksums.json"
-grep -q '"composer_development_left_out": false' "$work/docs/upload-nodev-checksums.json" && grep -q '"compared": 1,' "$work/docs/upload-nodev-checksums.json" || {
-	echo "schema-check: fleetrune-upload --remove-composer of a 1.2 scan with --no-composer-dev" >&2
-	exit 1
-}
+# The format allows a copy of a report without the reasons, and one without the
+# packages. fleetrune must read both too.
+"$PYTHON" -I -c '
+import json, pathlib, sys
+docs = pathlib.Path(sys.argv[1])
+doc = json.loads((docs / "standard-accepted.json").read_text(encoding="utf-8"))
+marks = [f[k] for f in doc["findings"] for k in ("accepted", "expired_acceptance", "suspended_acceptance") if f[k]]
+for m in marks: m["reason"] = None
+assert marks, "no accepted finding to leave the reason out of"
+(docs / "left-out-reasons.json").write_text(json.dumps(doc), encoding="utf-8")
+for name in ("bedrock-composer", "nodev-checksums"):
+    doc = json.loads((docs / (name + ".json")).read_text(encoding="utf-8"))
+    assert doc["composer"], "no packages to leave out"
+    doc["composer"] = None
+    doc["label"] = None
+    next(c for c in doc["checks"] if c["id"] == "composer").update(status="skipped", reason="not_enabled")
+    if name == "nodev-checksums":
+        assert doc["composer_development_left_out"] and doc["core_checksums"]["compared"] == 1
+        doc["composer_development_left_out"] = False
+    (docs / ("left-out-" + name + ".json")).write_text(json.dumps(doc), encoding="utf-8")' "$work/docs"
+"$work/fleetrune" validate "$work"/docs/left-out-*.json >/dev/null
 for f in testdata/inventories/*.json; do cp "$f" "$work/docs/testdata-$(basename "$f")"; done
 cp "$ds" "$packages" "$advice" testdata/advisories/sample-local.json "$work/data/"
 cp "$list" "$work/exploited/"
@@ -318,26 +306,16 @@ for name in ("theme", "plugin", "reviewed"):
         control(inv, "component without a header", result, lambda d: d.update(plugins=None, themes=None))
 combined = load(pathlib.Path(sys.argv[2]) / "combined.json")
 control(inv, "slug source on a site", combined, lambda d: d["wordpress"].update(slug_source="folder"))
-sent = load(pathlib.Path(sys.argv[2]) / "upload-combined.json")
-cloud = Draft202012Validator(load("schemas/inventory-v1.2.json"), format_checker=checker)
-cloud.validate(sent)
 extra, = combined["additional_advisories"]
-if (combined["schema_version"] != "1.4" or extra["source"] != "local" or "additional_advisories" in sent
-        or sent["advisories"]["source"] != "combined" or sent["advisories"]["fetched_at"] != extra["fetched_at"]
-        or sent["advisories"]["records"] != combined["advisories"]["records"] + extra["records"]
-        or extra["attribution"] not in sent["advisories"]["attribution"]):
-    sys.exit("schema-check: expected both WordPress datasets in the upload")
+if combined["schema_version"] != "1.4" or extra["source"] != "local":
+    sys.exit("schema-check: expected both WordPress datasets in 1.4")
 branch = combined["composer_advisories"]["undetermined"][0]
 if not branch["checked_by_hand"] or not combined["plugin_coverage"] or not combined["wp_cli"] or combined["client"] != "north":
     sys.exit("schema-check: expected saved coverage, a list, a client ID and a branch checked by hand")
 control(inv, "invalid review date", combined, lambda d: d["composer_advisories"]["undetermined"][0].update(until="2099-02-29"))
 control(inv, "date without review", combined, lambda d: d["composer_advisories"]["undetermined"][0].pop("checked_by_hand"))
-if branch.pop("until") != load(pathlib.Path(sys.argv[6]) / "scan.json")["accepted"][0]["expires"]:
+if branch["until"] != load(pathlib.Path(sys.argv[6]) / "scan.json")["accepted"][0]["expires"]:
     sys.exit("schema-check: expected the last day of the review")
-branch.pop("checked_by_hand")
-if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["checks"][4]["reason"] != "undetermined"
-        or sent["composer_advisories"] != combined["composer_advisories"] or {"client", "wp_cli", "plugin_coverage"}.intersection(sent)):
-    sys.exit("schema-check: unexpected change in upload of a branch checked by hand")
 component = load(pathlib.Path(sys.argv[2]) / "component-coverage.json")
 if component["wordpress"]["slug_source"] != "folder" or not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
     sys.exit("schema-check: expected plugin coverage for one component")
@@ -353,10 +331,6 @@ control(inv, "empty list of extra data", several, lambda d: d.update(additional_
 control(inv, "invalid extra data", several, lambda d: d["additional_advisories"][0].update(records=-1))
 control(inv, "WordPress report without additional data", several, lambda d: d.pop("additional_advisories"))
 control(inv, "package group on a core report", several, lambda d: d["findings"][0]["also_reported"][0].update(composer_group="runtime"))
-sent = load(pathlib.Path(sys.argv[2]) / "upload-several.json")
-cloud.validate(sent)
-if sent["schema_version"] != "1.2" or "additional_advisories" in sent or len(sent["findings"]) != len(several["findings"]):
-    sys.exit("schema-check: bad upload of several datasets")
 
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 def detail(d):
@@ -447,17 +421,6 @@ for path in pathlib.Path(sys.argv[2]).glob("*.json"):
         released13.validate(report)
         if report["schema_version"] != "1.3":
             released.validate(report)
-for name in ("activation", "client", "coverage", "grouped"):
-    original = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
-    sent = load(pathlib.Path(sys.argv[2]) / ("upload-" + name + ".json"))
-    original.pop("client", None)
-    original.pop("wp_cli", None)
-    original.pop("plugin_coverage", None)
-    original["schema_version"] = "1.2"
-    for entry in original["plugins"] + original["themes"]:
-        entry["active"] = None
-    if sent != original:
-        sys.exit("schema-check: unexpected change in upload of " + name)
 for name in ("grouped", "grouped-rematch"):
     report = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
     if "not_listed" not in report["plugin_coverage"] or report["wp_cli"] != activation["wp_cli"]:
