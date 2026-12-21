@@ -6,6 +6,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/report"
@@ -74,7 +75,7 @@ func (opts Options) RematchOrder(stored *model.Inventory) ([]int, error) {
 func Rematch(stored *model.Inventory, opts Options, maxAge time.Duration) (*model.Inventory, error) {
 	now := opts.Now
 	if now.IsZero() {
-		now = time.Now()
+		now = clock.Now()
 	}
 	if err := report.Validate(stored); err != nil {
 		return nil, err

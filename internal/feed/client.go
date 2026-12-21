@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
@@ -153,7 +154,7 @@ func (c *Client) Fetch(ctx context.Context, src Source, apiKey string) (doc Docu
 		// A first location that hangs must leave time for the mirror.
 		one, cancel := ctx, context.CancelFunc(func() {})
 		if end, ok := ctx.Deadline(); ok && i+1 < len(endpoints) {
-			one, cancel = context.WithTimeout(ctx, time.Until(end)/2)
+			one, cancel = context.WithTimeout(ctx, clock.Until(end)/2)
 		}
 		doc, st, err = c.fetch(one, src, endpoint, apiKey)
 		cancel()
@@ -219,7 +220,7 @@ func (c *Client) fetch(ctx context.Context, src Source, endpoint, apiKey string)
 		return Document{}, Stats{}, &HTTPError{Kind: ErrHTTPStatus, Status: resp.StatusCode}
 	}
 
-	now := time.Now
+	now := clock.Now
 	if c.Now != nil {
 		now = c.Now
 	}

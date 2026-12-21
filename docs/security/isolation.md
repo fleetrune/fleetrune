@@ -275,6 +275,12 @@ undefined libc symbols and proves nothing; build your own copy for this
 check. `make guard` checks the package graph on six platforms and the
 linked symbols on the host. The fetcher serves as a positive control.
 
+`make guard` also checks all three programs for the test clock.
+It looks for the environment variable name in stripped binaries and
+the clock override in the symbol tables of unstripped builds. Both
+must be present in a scanner built with the [test tag](../contributing/build.md#testing-dates)
+and absent from ordinary builds.
+
 <!-- docs-check: skip (symbol counts depend on the build and toolchain) -->
 ```text
 guard: deps ok for linux/amd64 (144 packages, none forbidden)

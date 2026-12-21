@@ -28,7 +28,7 @@ func (n *nightly) next() {
 	if err := os.RemoveAll(old); err != nil {
 		n.t.Fatal(err)
 	}
-	if err := os.Rename(filepath.Join(dir, time.Now().Format("2006-01-02")), old); err != nil {
+	if err := os.Rename(filepath.Join(dir, testNow.Format("2006-01-02")), old); err != nil {
 		n.t.Fatal(err)
 	}
 }
@@ -44,7 +44,7 @@ func (n *nightly) check(step string, env []string, want int, has, hasNot []strin
 	}
 	// What was printed can be read later, with the day it is from.
 	if last, _ := os.ReadFile(filepath.Join(n.base, "last-report.txt")); want != 0 && !strings.Contains(out, "ALERT_ON") &&
-		(string(last) != out || !strings.HasPrefix(out, "FleetRune: "+time.Now().Format("2006-01-02"))) {
+		(string(last) != out || !strings.HasPrefix(out, "FleetRune: "+testNow.Format("2006-01-02"))) {
 		n.t.Errorf("%s: last-report.txt has\n%s\nprinted was\n%s", step, last, out)
 	}
 	flat := strings.Join(strings.Fields(out), " ")
@@ -95,7 +95,7 @@ func TestNightlyExample(t *testing.T) {
 	next()
 
 	writeFile(t, exploited, string(list1))
-	check("now exploited", nil, 5, []string{"FLEET CHANGES:", " (UTC)", "compared with the run of " + time.Now().Format("2006-01-02"), "CVE-2026-90009"}, []string{"acme-premium"})
+	check("now exploited", nil, 5, []string{"FLEET CHANGES:", " (UTC)", "compared with the run of " + testNow.Format("2006-01-02"), "CVE-2026-90009"}, []string{"acme-premium"})
 	next()
 	check("the day after", nil, 0, nil, nil)
 	next()
@@ -110,10 +110,10 @@ func TestNightlyExample(t *testing.T) {
 		t.Helper()
 		writeFile(t, accepted, `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"00000000-0000-4000-8000-000000000011","component_type":"plugin","slug":"acme-premium","reason":"Patched.","expires":"`+expires.Format("2006-01-02")+`"}]}`)
 	}
-	entry(time.Now().AddDate(0, 1, 0))
+	entry(testNow.AddDate(0, 1, 0))
 	check("accepted", nil, 0, nil, nil)
 	next()
-	entry(time.Now().AddDate(0, 0, -2))
+	entry(testNow.AddDate(0, 0, -2))
 	check("acceptance ended", nil, 5, []string{"acme-premium"}, nil)
 	next()
 	check("ended the day before", nil, 0, nil, nil)
@@ -688,7 +688,7 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)
+	current := strings.Replace(string(raw), "2026-12-15T00:00:00Z", testNow.Format(time.RFC3339), 1)
 	writeFile(t, filepath.Join(data, "releases.json"), current)
 	n.check("findings only", nil, 5, nil, []string{"6.9"})
 	n.next()
@@ -702,7 +702,7 @@ func TestNightlyReleaseAlerts(t *testing.T) {
 	n.next()
 	n.check("later release without opt-in", nil, 0, nil, nil)
 	n.next()
-	stale := strings.Replace(string(raw), "2026-12-15T00:00:00Z", time.Now().UTC().AddDate(0, 0, -9).Format(time.RFC3339), 1)
+	stale := strings.Replace(string(raw), "2026-12-15T00:00:00Z", testNow.AddDate(0, 0, -9).Format(time.RFC3339), 1)
 	writeFile(t, filepath.Join(data, "releases.json"), strings.ReplaceAll(stale, `:"6.9"`, `:"6.9.1"`))
 	n.check("stale release data", alert, 3, []string{"release data is older", "0 confirmed updates", "1 update from stale data not counted"}, nil)
 	n.next()

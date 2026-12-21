@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
 
@@ -110,7 +111,7 @@ func TestHostileDatasets(t *testing.T) {
 func TestDatasetSuppressionIsResidualRisk(t *testing.T) {
 	site := copySite(t, "standard")
 	p := filepath.Join(t.TempDir(), "cut.json")
-	header := strings.Replace(dsHeader, "2026-12-15T00:00:00Z", time.Now().UTC().Format(time.RFC3339), 1)
+	header := strings.Replace(dsHeader, "2026-12-15T00:00:00Z", clocktest.Now().Format(time.RFC3339), 1)
 	writeFile(t, p, header+`{"id":"other","type":"plugin","slug":"not-installed-anywhere","title":"x","cve":null,"cvss":null,"severity":"high","affected":[{"from":"","from_inclusive":false,"to":"9","to_inclusive":true}],"fixed_versions":[],"reference":""}]}`)
 	if r := scan(t, site, "--advisories="+p, "--format=json"); r.code != 0 {
 		t.Fatalf("%s", r)

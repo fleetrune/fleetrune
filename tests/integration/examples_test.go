@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // examples/snapshot-rsync.sh copies what the scanner reads, including
@@ -295,7 +294,7 @@ func TestCheckSitesExampleOptionalFiles(t *testing.T) {
 	}
 	writeFile(t, exploited, string(list))
 	file := filepath.Join(dir, "accepted.json")
-	writeFile(t, file, `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"00000000-0000-4000-8000-000000000010","component_type":"plugin","slug":"agency-tools","reason":"Blocked at the server.","expires":"`+time.Now().AddDate(0, 1, 0).Format("2006-01-02")+`"}]}`)
+	writeFile(t, file, `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"00000000-0000-4000-8000-000000000010","component_type":"plugin","slug":"agency-tools","reason":"Blocked at the server.","expires":"`+testNow.AddDate(0, 1, 0).Format("2006-01-02")+`"}]}`)
 	if out, code := run(); code != 1 || !strings.Contains(out, "accepted") || !strings.Contains(out, "known to be exploited") {
 		t.Errorf("with both files: exit %d\n%s", code, out)
 	}

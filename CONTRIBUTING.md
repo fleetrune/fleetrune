@@ -40,6 +40,7 @@ Architecture, package responsibilities and how to add a check:
 | Command | When |
 | --- | --- |
 | `go test ./...` | always |
+| `make test-dates` | when changing dates, expiry rules or test fixtures |
 | `go test -race ./...` | before every pull request (`make test-race`) |
 | `make fmt-check vet` | before every pull request |
 | `make guard` | whenever imports change |

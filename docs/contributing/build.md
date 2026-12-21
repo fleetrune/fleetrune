@@ -91,13 +91,14 @@ Variables: VERSION, GO, FUZZTIME (default 5s), IMAGE, ADVISORIES_IMAGE
 | `go test ./...` | all unit tests, `tests/integration` (acceptance tests A-01 to A-23, builds both binaries), `tests/security` |
 | `go test -race ./...` | the same with the race detector (`make test-race`) |
 | `go test ./tests/integration/...` | only the black-box acceptance tests |
+| `make test-dates` | the suite twice, with the clock set to 2008 and 2040 |
 | `go test ./internal/fsread/ -run TestSymlinks -v` | one test |
 | `make guard` | dependency graph, linked-symbol and link-graph checks (no network, exec or raw socket code in the scanner; file writes only through `internal/outdir`), and the modules and versions in `NOTICE` |
 | `make docker-test` | the isolated container run of [Isolation](../security/isolation.md) |
 | `make strace` | syscall trace of 21 scans and one `scan-all` run in a Linux container (needs Docker and `ptrace`; see [isolation](../security/isolation.md#linux-strace)) |
 | `make schema-check` | real output against `schemas/` with an independent validator (needs Python 3.11 or newer, and network the first time) |
 | `make docs-check` | the commands in every Markdown file, and their links ([below](#checking-the-documentation)) |
-| `make check` | the main gates; CI also runs `make strace`, `make schema-check` and `make docs-check` |
+| `make check` | the main gates; CI also runs `make test-dates`, `make strace`, `make schema-check` and `make docs-check` |
 
 Results for 0.1.0:
 
@@ -118,6 +119,35 @@ Fixtures live in `testdata/`: `testdata/sites/` (synthetic sites, each
 described in `testdata/sites/README.md`), `testdata/advisories/` (sample
 datasets, a sample list of exploited vulnerabilities and a sample of each feed), `testdata/inventories/` (inventory files
 for the fleet views). All synthetic; never add real customer data.
+
+### Testing dates
+
+Use `clock.Now()` from `internal/clock` for timestamps, ages and
+expiry dates. Pass the time to code that needs it. In unit tests,
+pass `clocktest.Now()` from `internal/clock/clocktest`. It returns
+`2026-12-15T10:00:00Z`, when the sample datasets are current.
+To test stale data or an expired decision, move the time in that test.
+Leave the sample dates and the default age limits alone.
+
+The integration and security tests build their own programs with
+`-tags=fleetrune_testclock`. Only these builds read `FLEETRUNE_TEST_NOW`
+at startup. An empty environment gives the sample date. The integration
+tests set the same date for the programs and for `date` on the scripts'
+`PATH`. Use `t.Setenv` with an RFC 3339 time in UTC to change it for a test.
+Never ship a tagged build. `make guard` checks the [binaries](../security/isolation.md#the-binary-has-no-network-or-subprocess-code).
+
+`make test-dates` runs the suite twice without the test cache. It sets
+the default clock in the Go test processes to dates far apart. A test
+that forgets to pass the sample time can then see a future or stale
+dataset. The integration tests must still give their programs the
+sample time on both runs. `TestClockImports` catches direct calls to
+`time.Now`, `time.Since` and `time.Until` outside `internal/clock` in
+production code.
+
+For elapsed time use `clock.Start` and `clock.Since`. For time limits
+use `clock.Deadline`, `clock.Expired` and `clock.Until`. These keep
+running with the test date fixed. Tests of file age with `find -mmin`
+also use the system clock.
 
 ## Fuzzing
 

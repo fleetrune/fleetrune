@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/report"
 )
 
@@ -35,7 +36,7 @@ func TestStdoutWriteFailureExits4(t *testing.T) {
 	}
 	for _, args := range cmds {
 		var errb bytes.Buffer
-		e := env{stdout: failWriter{}, stderr: &errb, getenv: func(string) string { return "" }, now: time.Now}
+		e := env{stdout: failWriter{}, stderr: &errb, getenv: func(string) string { return "" }, now: clocktest.Now}
 		if code := run(args, e); code != exitFatal {
 			t.Errorf("%q: exit %d with a failing stdout, want 4", args, code)
 		}

@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/feed"
 )
 
@@ -32,7 +33,7 @@ const apiKey = "wfkey-SECRET-7c1d9e2b4a"
 var sampleFeed = filepath.Join("..", "..", "testdata", "advisories", "wordfence-sample-feed.json")
 
 func client(srv *httptest.Server, path string) *feed.Client {
-	return &feed.Client{Endpoint: srv.URL + path, HTTPClient: srv.Client(), UserAgent: "sec-test", Now: time.Now}
+	return &feed.Client{Endpoint: srv.URL + path, HTTPClient: srv.Client(), UserAgent: "sec-test", Now: clocktest.Now}
 }
 
 func noKey(t *testing.T, what string, s string) {

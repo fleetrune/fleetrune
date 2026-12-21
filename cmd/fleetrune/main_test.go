@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 )
 
 const (
@@ -30,7 +31,7 @@ type result struct {
 
 // runWith runs the command in-process with a fixed clock and environment.
 func runWith(vars map[string]string, tty bool, args ...string) result {
-	return runAt(time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC), vars, tty, args...)
+	return runAt(clocktest.Now(), vars, tty, args...)
 }
 
 func runAt(now time.Time, vars map[string]string, tty bool, args ...string) result {

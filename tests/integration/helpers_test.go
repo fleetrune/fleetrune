@@ -26,11 +26,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 )
 
 const canary = "FLEETRUNE_CANARY_SECRET_DO_NOT_LEAK"
 
 var (
+	testNow   = clocktest.Now()
 	repoRoot  string // absolute path of the module root
 	scanBin   string // built fleetrune
 	fetchBin  string // built fleetrune-advisories
@@ -72,6 +75,10 @@ func TestMain(m *testing.M) {
 			return 1
 		}
 		defer os.RemoveAll(bin)
+		if err := setClock(bin); err != nil {
+			fmt.Fprintln(os.Stderr, "integration: test clock:", err)
+			return 1
+		}
 		exe := ""
 		if runtime.GOOS == "windows" {
 			exe = ".exe"
@@ -79,7 +86,7 @@ func TestMain(m *testing.M) {
 		scanBin = filepath.Join(bin, "fleetrune"+exe)
 		fetchBin = filepath.Join(bin, "fleetrune-advisories"+exe)
 		for out, pkg := range map[string]string{scanBin: "./cmd/fleetrune", fetchBin: "./cmd/fleetrune-advisories"} {
-			cmd := exec.Command(goBin, "build", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=999.0.0-test", "-o", out, pkg)
+			cmd := exec.Command(goBin, "build", "-tags=fleetrune_testclock", "-ldflags", "-X github.com/fleetrune/fleetrune/internal/buildinfo.Version=999.0.0-test", "-o", out, pkg)
 			cmd.Dir = root
 			if b, err := cmd.CombinedOutput(); err != nil {
 				fmt.Fprintf(os.Stderr, "integration: go build %s failed: %v\n%s", pkg, err, b)

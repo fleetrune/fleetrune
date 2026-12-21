@@ -25,6 +25,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/exploited"
 	"github.com/fleetrune/fleetrune/internal/feed"
 	"github.com/fleetrune/fleetrune/internal/model"
@@ -189,7 +190,7 @@ func main() {
 	// A closed pipe on stdout is a write error (exit code 4), not a silent
 	// SIGPIPE death.
 	signal.Ignore(syscall.SIGPIPE)
-	code := run(os.Args[1:], env{getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, now: time.Now, ctx: ctx})
+	code := run(os.Args[1:], env{getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, now: clock.Now, ctx: ctx})
 	stop()
 	os.Exit(code)
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 )
@@ -21,7 +22,7 @@ type Options struct {
 	WordPressOrder      []int                    // rematch: selected path indexes in saved order, nil for all
 	ComposerLast        bool                     // on rematch, the last path came from --composer-advisories
 	ComposerUnversioned []string                 // branch packages reviewed for this scan
-	Now                 time.Time                // zero = time.Now()
+	Now                 time.Time                // zero = clock.Now()
 	Ages                map[string]time.Duration // per-source overrides for MaxAge
 	MaxAge              time.Duration            // 0 = policy.DefaultMaxAdvisoryAge
 	// Deadline, when set, bounds matching by the real clock (the scan's
@@ -161,7 +162,7 @@ func match(paths []string, inv *model.Inventory, opts Options, lim Limits) (mode
 	}
 	now := opts.Now
 	if now.IsZero() {
-		now = time.Now()
+		now = clock.Now()
 	}
 	maxAge := opts.MaxAge
 	if maxAge <= 0 {
@@ -654,7 +655,7 @@ func (m *matcher) spend(n int) error {
 }
 
 func (m *matcher) checkClock() error {
-	if !m.deadline.IsZero() && !time.Now().Before(m.deadline) {
+	if clock.Expired(m.deadline) {
 		m.stopReason = model.ReasonDeadline
 		return errStop
 	}

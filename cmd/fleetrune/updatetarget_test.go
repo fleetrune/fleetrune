@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 )
 
 // siteOf is the standard fixture with another WordPress version.
@@ -282,7 +283,7 @@ func checkSaved(t *testing.T, p string) {
 // accepted one. The table is about the open ones, so scan says "at least" and
 // their highest fix, and every view of the saved file says the same.
 func TestUpdateTargetWithAcceptedHighest(t *testing.T) {
-	expires := time.Now().AddDate(0, 6, 0).Format(time.DateOnly)
+	expires := clocktest.Now().AddDate(0, 6, 0).Format(time.DateOnly)
 	accepted := writeFile(t, "accepted.json", `{"format":"fleetrune-accepted","version":"1.0","accepted":[{"advisory_id":"old-b","component_type":"core","slug":"wordpress","reason":"Reviewed.","expires":"`+expires+`"}]}`)
 	for name, c := range map[string]struct {
 		recs   []string

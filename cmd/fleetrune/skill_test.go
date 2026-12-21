@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/fleetrune/fleetrune/internal/brief"
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/schemas"
 )
 
@@ -174,7 +174,7 @@ func TestSkillAllowsOnlyCommandsWithoutNames(t *testing.T) {
 		if strings.Contains(line, "--for-client") {
 			args = strings.Fields(strings.NewReplacer("brief.json", one, "answer.json", oneAnswer).Replace(line))
 		}
-		r := runStdin(string(stdin), time.Now(), nil, false, args[1:]...)
+		r := runStdin(string(stdin), clocktest.Now(), nil, false, args[1:]...)
 		if r.code != 0 {
 			t.Errorf("%s: code %d, %s", line, r.code, r.stderr)
 		}

@@ -51,7 +51,7 @@ func TestCheckSitesExampleFolder(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	day := time.Now().Format("2006-01-02")
+	day := testNow.Format("2006-01-02")
 	inventory := func(label string) map[string]any {
 		raw, err := os.ReadFile(filepath.Join(base, "inventories", day, label+".json"))
 		if err != nil {
@@ -88,7 +88,7 @@ var dataDates = regexp.MustCompile(`"(fetched_at|feed_updated_at|released_at)": 
 // --out-dir=DIR` would have done the given time ago.
 func sampleData(t *testing.T, dir string, ago time.Duration) {
 	t.Helper()
-	at := time.Now().UTC().Add(-ago).Format(time.RFC3339)
+	at := testNow.Add(-ago).Format(time.RFC3339)
 	for from, to := range map[string]string{"sample-advisories": "wordfence", "sample-composer-advisories": "osv-packagist", "sample-exploited": "cisa-kev"} {
 		raw, err := os.ReadFile(filepath.Join(repoRoot, "testdata", "advisories", from+".json"))
 		if err != nil {
@@ -113,7 +113,7 @@ func TestCheckSitesMissingReadsTheSameLabels(t *testing.T) {
 	if out, code := run(nil, base); code != 1 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	day := filepath.Join(base, "inventories", time.Now().Format("2006-01-02"))
+	day := filepath.Join(base, "inventories", testNow.Format("2006-01-02"))
 	for _, label := range []string{"local.example", "mix", "tabbed", "spaced.example"} {
 		if _, err := os.Stat(filepath.Join(day, label+".json")); err != nil {
 			t.Errorf("check-sites.sh wrote no %s.json", label)
@@ -143,7 +143,7 @@ func TestCheckSitesOptionsPerSite(t *testing.T) {
 	if code != 0 && code != 1 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	day := filepath.Join(base, "inventories", time.Now().Format("2006-01-02"))
+	day := filepath.Join(base, "inventories", testNow.Format("2006-01-02"))
 	for _, label := range []string{"custom", "tabbed"} {
 		raw, err := os.ReadFile(filepath.Join(day, label+".json"))
 		if err != nil {
@@ -287,7 +287,7 @@ func TestCheckSitesCopyOnly(t *testing.T) {
 		if out, code := nightly(nil, scan); code != want {
 			t.Fatalf("nightly: %d, want %d\n%s", code, want, out)
 		}
-		day := filepath.Join(scan, "inventories", time.Now().Format("2006-01-02"))
+		day := filepath.Join(scan, "inventories", testNow.Format("2006-01-02"))
 		for _, label := range []string{"shop", "other"} {
 			raw, err := os.ReadFile(filepath.Join(day, label+".json"))
 			if label == "shop" && fault != "" {
@@ -363,7 +363,7 @@ func TestCheckSitesClient(t *testing.T) {
 	if out, code := run(nil, base); code != 0 && code != 1 {
 		t.Fatal(out)
 	}
-	raw, err := os.ReadFile(filepath.Join(base, "inventories", time.Now().Format("2006-01-02"), "shop.json"))
+	raw, err := os.ReadFile(filepath.Join(base, "inventories", testNow.Format("2006-01-02"), "shop.json"))
 	if err != nil || decodeOne(t, string(raw))["client"] != "North_1" || !strings.Contains(string(raw), `"active": false`) {
 		t.Fatalf("%v: %s", err, raw)
 	}
@@ -394,7 +394,7 @@ func TestCheckSitesWPCLI(t *testing.T) {
 	if code != 0 && code != 1 {
 		t.Fatalf("%d: %s", code, out)
 	}
-	raw, err := os.ReadFile(filepath.Join(base, "inventories", time.Now().Format("2006-01-02"), "shop.json"))
+	raw, err := os.ReadFile(filepath.Join(base, "inventories", testNow.Format("2006-01-02"), "shop.json"))
 	if err != nil || !strings.Contains(string(raw), `"active": false`) {
 		t.Fatalf("%v: %s", err, raw)
 	}

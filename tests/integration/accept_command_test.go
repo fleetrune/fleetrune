@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The command of the guide for shared hosting writes accepted.json only when it
@@ -37,17 +36,20 @@ func TestGuideAcceptsTheFindingOfEverySite(t *testing.T) {
 	if err := os.Symlink(scanBin, filepath.Join(tools, "fleetrune")); err != nil {
 		t.Fatal(err)
 	}
-	withJQ := filepath.Dir(scanBin) + string(os.PathListSeparator) + filepath.Dir(needTool(t, "jq")) + string(os.PathListSeparator) + "/usr/bin:/bin"
+	// The guide uses jq's now to set the expiry. Give it the scanner's clock.
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".jq"), "def now: (env.FLEETRUNE_TEST_NOW | fromdateiso8601);\n")
+	withJQ := filepath.Dir(needTool(t, "date")) + ":" + filepath.Dir(scanBin) + ":" + filepath.Dir(needTool(t, "jq")) + ":/usr/bin:/bin"
 	data := filepath.Join(repoRoot, "testdata", "advisories", "sample-no-fix.json")
 	for _, shell := range []string{"bash", "zsh"} {
 		t.Run(shell, func(t *testing.T) {
 			shell := needTool(t, shell)
 			dir := filepath.Join(t.TempDir(), "my sites")
-			today := filepath.Join(dir, "inventories", time.Now().Format("2006-01-02"))
+			today := filepath.Join(dir, "inventories", testNow.Format("2006-01-02"))
 			accepted := filepath.Join(dir, "accepted.json")
 			run := func(path string) (string, error) {
 				cmd := exec.Command(shell, "-c", command)
-				cmd.Env = append(cleanEnv(), "PATH="+path, "dir="+dir)
+				cmd.Env = append(cleanEnv(), "PATH="+path, "HOME="+home, "dir="+dir)
 				out, err := cmd.CombinedOutput()
 				return string(out), err
 			}

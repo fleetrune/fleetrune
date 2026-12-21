@@ -4,8 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/model"
 )
 
@@ -15,7 +15,7 @@ func TestReleaseFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	if _, err := Read(strings.NewReader(s)); err != nil {
+	if _, err := Read(strings.NewReader(s), clocktest.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{
@@ -28,7 +28,7 @@ func TestReleaseFile(t *testing.T) {
 		strings.Replace(s, `"latest":"2"`, `"latest":"2","latest":"3"`, 1),
 		strings.Replace(s, "6.9", "bad", 1),
 	} {
-		if _, err := Read(strings.NewReader(bad)); err == nil {
+		if _, err := Read(strings.NewReader(bad), clocktest.Now()); err == nil {
 			t.Error("accepted invalid file", bad)
 		}
 	}
@@ -43,7 +43,7 @@ func TestReleaseFileName(t *testing.T) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := Load(path, nil, time.Now())
+	f, err := Load(path, nil, clocktest.Now())
 	if err != nil || f.name != "withheld" {
 		t.Fatalf("%v, %v", f, err)
 	}
@@ -54,7 +54,7 @@ func FuzzRead(f *testing.F) {
 	f.Add(string(b))
 	f.Fuzz(func(t *testing.T, s string) {
 		recognised := recognise(strings.NewReader(s))
-		if _, err := Read(strings.NewReader(s)); err == nil && !recognised {
+		if _, err := Read(strings.NewReader(s), clocktest.Now()); err == nil && !recognised {
 			t.Fatal("valid release file not recognised")
 		}
 	})
@@ -78,7 +78,7 @@ func TestReleaseSourceCounts(t *testing.T) {
 	}
 	s := strings.Replace(string(data), `"duplicates":0`, `"duplicates":1`, 1)
 	older := strings.Replace(s, `,"directory":{"results":4,"duplicates":1,"invalid":0}`, "", 1)
-	if _, err := Read(strings.NewReader(older)); err != nil {
+	if _, err := Read(strings.NewReader(older), clocktest.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{
@@ -91,7 +91,7 @@ func TestReleaseSourceCounts(t *testing.T) {
 		strings.Replace(s, `"complete":true,"records":4`, `"complete":false,"records":4`, 1),
 		strings.Replace(s, `"records":1`, `"records":1,"directory":{"results":1,"duplicates":0,"invalid":0}`, 1),
 	} {
-		if _, err := Read(strings.NewReader(bad)); err == nil {
+		if _, err := Read(strings.NewReader(bad), clocktest.Now()); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
 	}
@@ -107,7 +107,7 @@ func TestReleaseInvalidReasons(t *testing.T) {
 		return strings.Replace(s, `"records":4`, `"records":4,"invalid_reasons":`+value, 1)
 	}
 	for _, valid := range []string{s, with(`["slug has invalid characters"]`)} {
-		if _, err := Read(strings.NewReader(valid)); err != nil {
+		if _, err := Read(strings.NewReader(valid), clocktest.Now()); err != nil {
 			t.Error(err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestReleaseInvalidReasons(t *testing.T) {
 		with(`["slug has invalid characters","version has no digit"]`),
 		strings.Replace(with(`["version has no digit"]`), `"invalid":1`, `"invalid":0`, 1),
 	} {
-		if _, err := Read(strings.NewReader(bad)); err == nil || strings.Contains(err.Error(), "SECRET") {
+		if _, err := Read(strings.NewReader(bad), clocktest.Now()); err == nil || strings.Contains(err.Error(), "SECRET") {
 			t.Error("unsafe reason accepted or echoed")
 		}
 	}
@@ -133,7 +133,7 @@ func TestReleaseGenerationTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, date := range []string{"0001-01-01T00:00:00Z", "2002-12-31T23:59:59Z", "9999-12-31T23:59:59Z"} {
-		if _, err := Read(strings.NewReader(strings.Replace(string(b), "2026-12-15T00:00:00Z", date, 1))); err == nil {
+		if _, err := Read(strings.NewReader(strings.Replace(string(b), "2026-12-15T00:00:00Z", date, 1)), clocktest.Now()); err == nil {
 			t.Error("accepted", date)
 		}
 	}

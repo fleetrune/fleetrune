@@ -17,6 +17,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock/clocktest"
 	"github.com/fleetrune/fleetrune/internal/feed"
 )
 
@@ -27,7 +28,7 @@ const (
 	fetchedTime = "2026-12-15T00:00:00Z"
 )
 
-var fixedNow = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+var fixedNow = clocktest.Now()
 
 type result struct {
 	code           int

@@ -15,6 +15,7 @@ import (
 
 	"github.com/fleetrune/fleetrune/internal/advisory"
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/clock"
 	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/policy"
 	"github.com/fleetrune/fleetrune/internal/releases"
@@ -52,7 +53,7 @@ func (c Client) fetchReleases(ctx context.Context) (Document, Stats, error) {
 		c.HTTPClient = NewHTTPClient()
 	}
 	c.UserAgent = "FleetRune-advisories/" + buildinfo.Version + " (+https://fleetrune.com)"
-	now := time.Now
+	now := clock.Now
 	if c.Now != nil {
 		now = c.Now
 	}
@@ -182,7 +183,7 @@ func (c *Client) releasePage(ctx context.Context, endpoint string, remaining *in
 		var he *HTTPError
 		if errors.As(err, &he) && he.RetryAfter != "" {
 			if date, e := time.Parse(time.RFC1123, he.RetryAfter); e == nil {
-				wait = max(wait, time.Until(date))
+				wait = max(wait, clock.Until(date))
 			} else if n, e := strconv.Atoi(strings.TrimSuffix(he.RetryAfter, " seconds")); e == nil {
 				wait = max(wait, time.Duration(n)*time.Second)
 			}

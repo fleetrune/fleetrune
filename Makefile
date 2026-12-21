@@ -42,7 +42,7 @@ PAGEFIND ?= pagefind
 DOCS_SEARCH ?= 0
 docs-build: export HUGO_PARAMS_SEARCH = $(if $(filter 1,$(DOCS_SEARCH)),true,false)
 
-.PHONY: help build test test-race test-integration fuzz vet fmt-check lint vuln \
+.PHONY: help build test test-race test-integration test-dates fuzz vet fmt-check lint vuln \
 	guard cross docker docker-test strace schema-check docs-check docs-gen docs-gen-check site-check docs-serve docs-build repro go-install-check release-check check clean
 
 help: ## Show this list of targets
@@ -66,6 +66,12 @@ test-race: ## Run all tests with the race detector
 
 test-integration: ## Run the black-box tests in tests/integration (builds the binaries)
 	$(GO) test -count=1 ./tests/integration/...
+
+test-dates: ## Run the tests with the clock before and after the sample dates
+	@for at in 2008-02-29T23:59:59Z 2040-01-01T00:00:00Z; do \
+		echo "Testing with FLEETRUNE_TEST_NOW=$$at"; \
+		FLEETRUNE_TEST_NOW=$$at $(GO) test -tags=fleetrune_testclock -count=1 ./... || exit 1; \
+	done
 
 fuzz: ## Smoke-run every Fuzz* target for FUZZTIME each (default 5s)
 	GO=$(GO) scripts/fuzz.sh $(FUZZTIME)

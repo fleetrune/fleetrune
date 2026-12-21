@@ -10,9 +10,7 @@ import (
 )
 
 // A-20: a finding nobody can fix can be accepted until a date. It never
-// leaves a report, and once the date has passed it counts again. The binary
-// uses the real clock, so the dates are relative to today and far from the
-// boundary; the boundary itself is tested with a fixed clock in cmd/fleetrune.
+// leaves a report, and once the date has passed it counts again.
 func TestA20AcceptedFindings(t *testing.T) {
 	needScan(t)
 	dir := t.TempDir()
@@ -28,7 +26,7 @@ func TestA20AcceptedFindings(t *testing.T) {
 {"advisory_id":"00000000-0000-4000-8000-0000000000aa","component_type":"core","slug":"wordpress","reason":"No fix exists. Reviewed by the web team.","expires":%q}]}`, expires))
 		return p
 	}
-	now := time.Now().UTC()
+	now := testNow
 	current, expired := file("current.json", now.AddDate(0, 1, 0).Format(time.DateOnly)), file("expired.json", now.AddDate(0, -1, 0).Format(time.DateOnly))
 	src := copySite(t, "standard")
 	before := snapshot(t, src)

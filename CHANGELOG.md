@@ -55,6 +55,9 @@ inventory 1.4. Plain scans still write 1.0.
 
 ### Fixed
 
+- Tests no longer fail when the sample advisories pass the default
+  age limit. The tests use a fixed date. The scanner still checks the
+  age of the data against the system clock.
 - `rematch` keeps each site's WordPress sources in order. A missing
   source gives exit 2. Use `--replace-advisories` to change the set.
 - Client reports give dates and keep source names in the required

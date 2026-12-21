@@ -77,6 +77,24 @@ CGO_ENABLED=0 "$GO" build -trimpath -o "$tmp/fleetrune-advisories" ./cmd/fleetru
 # lists to files first: grep -q on a pipe would SIGPIPE nm under pipefail.
 "$GO" tool nm "$tmp/fleetrune" >"$tmp/fleetrune.nm"
 "$GO" tool nm "$tmp/fleetrune-advisories" >"$tmp/fleetrune-advisories.nm"
+
+# The override must be absent even when the binary has no symbol table.
+# Check the unstripped copy too, and require both matches in a test build.
+for c in fleetrune fleetrune-advisories; do
+	CGO_ENABLED=0 "$GO" build -trimpath -ldflags="-s -w" -o "$tmp/$c.release" "./cmd/$c"
+	if LC_ALL=C grep -aqF FLEETRUNE_TEST_NOW "$tmp/$c.release" || grep -qF 'internal/clock.testNow' "$tmp/$c.nm"; then
+		echo "guard: FAIL: $c contains the test clock" >&2
+		fail=1
+	fi
+done
+CGO_ENABLED=0 "$GO" build -trimpath -tags=fleetrune_testclock -o "$tmp/tagged" ./cmd/fleetrune
+"$GO" tool nm "$tmp/tagged" >"$tmp/tagged.nm"
+if ! LC_ALL=C grep -aqF FLEETRUNE_TEST_NOW "$tmp/tagged" || ! grep -qF 'internal/clock.testNow' "$tmp/tagged.nm"; then
+	echo "guard: positive control failed: test clock missing from tagged scanner" >&2
+	exit 1
+fi
+((fail)) || echo "guard: test clock found only in the tagged build"
+
 forbidden_sym=' [A-Za-z] (net|net/http|os/exec|plugin|crypto/tls)\.'
 if grep -qE "$forbidden_sym" "$tmp/fleetrune.nm"; then
 	echo "guard: FAIL: fleetrune binary links forbidden symbols, e.g.:" >&2
