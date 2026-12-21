@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.5 is new and has had **no external
+is left over. FleetRune 0.6 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test
@@ -236,7 +236,7 @@ A different folder name gives a note. A guess from that name makes
 the scan partial even without a finding (`TestGuessedSlugPartial`).
 A pull request can change the header. Pin the installed slug
 with `--slug` or `COMPONENT_SLUG` in a trusted workflow. Protect the
-commit setting, cache, job summary and inventory. See `TestComponentReads`,
+`FLEETRUNE_REF` setting, cache, job summary and inventory. See `TestComponentReads`,
 `TestComponentRefusals`, `TestComponentSlug` and `TestCITemplates`.
 
 A [branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)

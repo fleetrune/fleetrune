@@ -7,6 +7,14 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+Check a theme or plugin repository without WordPress. Check local
+advisories alongside the public dataset and list sites with gaps in
+coverage. Client reports now name sites without a scan.
+[Upgrade readers](docs/start/upgrade.md#from-05-to-06) before writing
+inventory 1.4. Plain scans still write 1.0.
+
 ### Added
 
 - Repeat `--advisories` to check [local plugin records](docs/guides/premium-and-custom-plugins.md)
@@ -16,12 +24,9 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   need inventory 1.4.
 - Set an age limit by source with `--advisory-age=local:30d` or
   `FLEETRUNE_ADVISORY_AGES` for nightly scans and rematches.
-
-- Look up scanner, fetcher and uploader messages in
-  [troubleshooting](docs/troubleshooting.md) and the [upload guide](docs/guides/upload-to-cloud.md#if-something-goes-wrong).
+- Look up scanner and fetcher messages in [troubleshooting](docs/troubleshooting.md).
   The [AI guide](docs/guides/ai-assistant.md#read-the-warnings-and-actions)
   explains each brief warning and answer action.
-
 - [Inventory 1.4](docs/reference/inventory-schema.md#what-14-adds) saves
   `--plugin-coverage` for plugins and themes. Give the option to
   `scan-all` or to individual sites. [Fleet coverage](docs/reference/cli/fleet.md#coverage)
@@ -30,7 +35,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `--wp-cli` saves the file name, modification time and unmatched count
   with a warning code in 1.4. Reports and fleet views flag lists older
   than `--max-wp-cli-age` at collection (default seven days).
-  [Upgrade readers first](docs/start/upgrade.md#from-05-to-the-next-release).
+  [Upgrade readers first](docs/start/upgrade.md#from-05-to-06).
 - `--sites=FILE` on fleet views and client reports names sites without
   a current scan. Nightly client sections use the scan list even when
   every copy failed. Failed copies keep their client ID.
@@ -39,7 +44,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - [`scan --component DIR`](docs/guides/ci.md#theme-and-plugin-repositories)
   checks one theme or plugin repository and reads `composer.lock` if
   present. The [component workflow](examples/github-actions-component.yml)
-  builds a pinned commit on a hosted runner, caches data daily and saves
+  builds a pinned release on a hosted runner, caches data daily and saves
   the report and inventory.
 - [`--composer-unversioned=vendor/package@YYYY-MM-DD`](docs/guides/check-composer-packages.md#check-a-branch-by-hand)
   records a branch checked by hand for one scan, a fleet or one site in
@@ -47,35 +52,18 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   scanner warns that the review never expires. Reports show the last day.
   An expired review leaves the branch to check by hand again.
   Component scans and branch reviews use [inventory 1.4](docs/reference/inventory-schema.md#what-14-adds).
-- **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
-  service that is **not publicly available yet**. It sends nothing without `--send`
-  ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
-  `upload-nightly.sh` runs `nightly.sh` and sends what it found.
-- `fleetrune-upload` previews each report in one or two lines. Use
-  `--details` for the full preview. Both count findings once per advisory,
-  component and site. The full preview gives the record count too when it differs. Uploads and
-  `--print-body` stay the same.
-- Full upload previews count the records to be sent.
-- `fleetrune-upload` can preview without `--url` and warns for each
-  `SITE-ID` in a template. `--send` still needs an address and valid IDs.
-- `fleetrune-upload` refuses rematched reports. Upload the original scan.
-- `fleetrune-upload` shows available updates by component type, the age
-  of the release data and whether it was stale at scan time. It shows a
-  missing optional `composer.lock` even with `--remove-composer`.
 
 ### Fixed
 
 - Tests no longer fail when the sample advisories pass the default
   age limit. The tests use a fixed date. The scanner still checks the
   age of the data against the system clock.
-
 - `rematch` keeps each site's WordPress sources in order. A missing
   source gives exit 2. Use `--replace-advisories` to change the set.
 - Client reports give dates and keep source names in the required
   attribution. Link definitions with a source ID go there too.
 - `--composer-unversioned` refuses a last day more than 12 months
   ahead in UTC, as `accept` does.
-
 - A component scan uses `--slug`, then `Text Domain`, then the folder
   name. It names a difference, warns on a guess and saves
   `wordpress.slug_source` in 1.4. A guess makes the scan partial (exit 1,
@@ -91,7 +79,7 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ### Docs
 
-- Document inventory 1.3 in the output guide, the `--format=md` shorthand,
+- Document inventories 1.3 and 1.4 in the output guide, the `--format=md` shorthand,
   text width and colour, and `--offline`. Show how to get the samples
   after `go install` and compare exit code 3 across tools.
 - Add [troubleshooting](docs/troubleshooting.md) entries and list what the
@@ -108,7 +96,6 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - Grouped text and Markdown give each source notice once at the end.
   Each separate client report keeps its own notices. A grouped findings
   CSV carries each notice on the first row it covers.
-
 - Help, messages and reports distinguish a client ID from a display name.
   They use “accepted findings” and “accepted file”.
 - Client Markdown starts with the status, counts and data date. It
@@ -120,32 +107,6 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - [`accept --from-report`](docs/guides/accept-findings.md#known-exploited-vulnerabilities)
   refuses to add a finding marked as exploited without `--accept-exploited`.
   The flag sets the existing `accept_exploited` field.
-- The token file for `fleetrune-upload` must belong to the job user or root
-  with no group or other permissions, like the URL file for nightly alerts.
-- One build command for all three programs. Update FleetRune and
-  `fleetrune-upload` together on `next`.
-- When FleetRune Cloud opens, the release archives and the Homebrew cask
-  will hold three programs instead of two.
-- `fleetrune-upload` reads original scans through 1.4. FleetRune Cloud
-  accepts through 1.2. The uploader sends 1.3 and 1.4 site scans as 1.2 after
-  removing `client`, `plugin_coverage`, `wp_cli` and `checked_by_hand` and
-  setting each `active` to `null`. A branch kept without its mark makes
-  the advisory check partial. Cloud has no site for component scans.
-  The uploader refuses them. The full preview
-  counts plugin and theme activation states. They stay local.
-  Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
-  numbers and a state, nothing else), sums up the core comparison in one line ("core files:
-  compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`
-  while the report says it, and says why the report has format 1.2, including `--core-checksums`
-  and `--no-composer-dev`. No option changes the advice or the core comparison:
-  `--remove-composer` takes a package's findings away with their advice, and a finding about a
-  plugin or theme keeps its own. `--remove-composer` sets `composer_development_left_out` to
-  `false` together with the Composer check, as in a scan without `--include-composer`; a check
-  that had a problem with `composer.lock` stays, and so does the field. A newer format, such as
-  1.5, is refused as one ("the report has a newer format than this version of fleetrune-upload
-  can describe"), not as an invalid report because of its first unknown field.
-- The full `fleetrune-upload` preview counts core files outside the read rules.
-  It lists files that were too large separately from those not read.
 
 ## [0.5.0] - 2026-12-20
 
@@ -1101,7 +1062,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.5.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.6.0...main
+[0.6.0]: https://github.com/fleetrune/fleetrune/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fleetrune/fleetrune/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/fleetrune/fleetrune/compare/v0.3.0...v0.3.1

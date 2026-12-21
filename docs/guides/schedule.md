@@ -66,6 +66,8 @@ A refused or broken lockfile still counts. An absent one leaves no gap
 and needs at least inventory 1.2. A client ID or known activation state
 needs [1.3](../reference/inventory-schema.md#what-13-adds).
 A WP-CLI list needs [1.4](../reference/inventory-schema.md#what-14-adds).
+Upgrade [inventory readers](../start/upgrade.md#from-05-to-06) to
+FleetRune 0.6.0 or later before using these lists.
 
 If the coverage step fails, the report includes a warning and the other
 results. The next run uses the last successful list of gaps for this
@@ -147,7 +149,7 @@ update threshold.
 
 ## Local advisories
 
-On `next`, set `FLEETRUNE_EXTRA_ADVISORIES` to add
+Set `FLEETRUNE_EXTRA_ADVISORIES` to add
 [local WordPress files](premium-and-custom-plugins.md#keep-a-local-advisory-file)
 after the regular dataset. Give one path per line. Spaces in a path
 are allowed. Use absolute paths outside every site. For example, in
@@ -327,7 +329,7 @@ timer below is for local sites.
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
 list and the [scripts](../start/install.md#get-the-example-scripts).
-Copy all the scripts from the same `v0.5.0` checkout as the programs.
+Copy all the scripts from the same `v0.6.0` checkout as the programs.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts" "$HOME/fleetrune/data"
@@ -661,7 +663,7 @@ same two jobs, each with only the access it needs:
 
 Install the programs in `/usr/local/bin` first ([install](../start/install.md)). The unit
 files and scripts are not in the release archives: run this in a
-[clone of the repository](../start/install.md#build-from-source) on `v0.5.0`. On a client's server, see
+[clone of the repository](../start/install.md#build-from-source) on `v0.6.0`. On a client's server, see
 [below](#on-a-clients-server) what to leave out.
 
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->

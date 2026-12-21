@@ -189,9 +189,17 @@ cp "$here/fresh/wordfence.json" "$out/"
 			t.Errorf("component template lacks %q", want)
 		}
 	}
-	if !strings.Contains(component, "FLEETRUNE_REF: ${{ vars.FLEETRUNE_REF }}") ||
-		!strings.Contains(component, "${FLEETRUNE_REF}") {
-		t.Error("component build needs the pinned commit")
+	github := readTemplate(t, "github-actions.yml")
+	gitlab := readTemplate(t, "gitlab-ci.yml")
+	pinLine := regexp.MustCompile(`(?m)^  FLEETRUNE_REF: (v[0-9]+[.][0-9]+[.][0-9]+)$`)
+	release := pinLine.FindStringSubmatch(github)
+	if release == nil {
+		t.Fatal("site template needs a release tag")
+	}
+	for name, template := range map[string]string{"component": component, "github": github, "gitlab": gitlab} {
+		if pinLine.FindString(template) != release[0] || !strings.Contains(template, "${FLEETRUNE_REF}") {
+			t.Errorf("%s build needs the same pinned release", name)
+		}
 	}
 	build := block(t, component, "- name: Build FleetRune", "run: |")
 	// Run only the local build checks. Earlier builds either silently
@@ -201,7 +209,16 @@ cp "$here/fresh/wordfence.json" "$out/"
 	for _, pin := range []struct {
 		ref, oldField string
 		valid         bool
-	}{{"", "", false}, {"next", "", false}, {sha, "wordpress.component", false}, {sha, "wordpress.slug_source", false}, {sha, "", true}} {
+	}{
+		{"", "", false},
+		{"next", "", false},
+		{"v0.6", "", false},
+		{release[1], "", true},
+		{release[1], "wordpress.slug_source", false},
+		{sha, "wordpress.component", false},
+		{sha, "wordpress.slug_source", false},
+		{sha, "", true},
+	} {
 		base := t.TempDir()
 		if err := os.Mkdir(filepath.Join(base, "bin"), 0700); err != nil {
 			t.Fatal(err)
@@ -238,8 +255,6 @@ cp "$here/fresh/wordfence.json" "$out/"
 	} {
 		t.Run("component/"+c.name, func(t *testing.T) { runGitHub(t, component, c) })
 	}
-	github := readTemplate(t, "github-actions.yml")
-	gitlab := readTemplate(t, "gitlab-ci.yml")
 	for _, c := range cases {
 		t.Run("github/"+c.name, func(t *testing.T) {
 			runGitHub(t, github, c)

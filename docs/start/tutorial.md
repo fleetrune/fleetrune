@@ -23,7 +23,7 @@ If you already have that clone, start in its top directory.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.5.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.6.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -89,7 +89,7 @@ enforce the boundary yourself.
 ```console
 $ fleetrune scan testdata/sites/bedrock
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.5.0
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.6.0
 Status: complete
 
 COVERAGE
@@ -219,7 +219,7 @@ in every report ([staleness](../guides/vulnerability-data.md#staleness)).
 ```console
 $ fleetrune scan testdata/sites/bedrock --advisories="$HOME/fleetrune-tutorial/advisories.json" --max-advisory-age=3650d
 FleetRune report
-WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.5.0
+WordPress 6.6.2 · bedrock layout · scanned 2026-12-15 01:30 UTC · FleetRune 0.6.0
 Status: complete
 
 COVERAGE
@@ -285,7 +285,7 @@ It starts like this:
 $ head -n 11 "$HOME/fleetrune-tutorial/bedrock-site.md"
 ## WordPress maintenance report: bedrock-site (2026-12-15)
 
-Scanned 2026-12-15 01:30 UTC with FleetRune 0.5.0. The scan reads files only; it does not log in to the site or run its code.
+Scanned 2026-12-15 01:30 UTC with FleetRune 0.6.0. The scan reads files only; it does not log in to the site or run its code.
 
 **Summary**
 

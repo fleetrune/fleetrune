@@ -66,7 +66,7 @@ An entry covers a finding when all of these are true:
    `"accept_exploited": true`. Only a scan with
    [`--exploited`](../guides/known-exploited.md#accepted-findings) marks findings.
 
-On `next`, [`accept --accept-exploited`](cli/accept.md#choosing-the-entry) writes this field.
+[`accept --accept-exploited`](cli/accept.md#choosing-the-entry) writes this field.
 
 The installed version, severity and entry file play no part. An entry
 for a plugin covers all its main files in one folder without a warning.

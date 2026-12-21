@@ -187,7 +187,7 @@ version 1.1.
   List items to check by hand separately. Compare two months for one
   site or one client with several sites.
 
-## In development
+## 0.6.0 (released)
 
 - [Test dated samples](build.md#testing-dates) with a fixed clock.
   Check that release builds leave it out.
@@ -196,7 +196,6 @@ version 1.1.
   in one scan or rematch. Add local records for a site or the whole fleet.
   Set age limits by source. Keep each site's sources on a rematch.
   Show data dates in client reports and keep source names in the credits.
-
 - [Fleet coverage](../reference/cli/fleet.md#coverage) counts sites per
   plugin or theme. Use `--by=site` to see which sites lack a record.
   Grouped reports give each source notice once at the end.
@@ -204,7 +203,6 @@ version 1.1.
   explain uncertain matches. Agency reports give the age of the activation
   list. [Nightly alerts](../guides/schedule.md#without-mail) count sites
   with new findings and sites without a fresh scan.
-
 - [Command help](../reference/cli/_index.md) and [troubleshooting](../troubleshooting.md)
   cover more options and errors. Tests check new messages, script
   variables and the [brief warnings and actions](../guides/ai-assistant.md#read-the-warnings-and-actions)
@@ -214,7 +212,6 @@ version 1.1.
   plugin and theme slugs without advisory records. List them with
   `fleet coverage`, also by client. Save the date and warnings of a
   WP-CLI list and flag old lists. Compare times to the second.
-  Both additions stay out of uploads.
 - [Sites without scans](../guides/scan-many-sites.md#if-a-site-has-no-inventory)
   in client groups, reports and nightly mail. Optional site labels and
   client IDs in [chat alerts](../guides/schedule.md#without-mail).
@@ -229,15 +226,18 @@ version 1.1.
   workflow on a hosted runner with a daily cache.
 - [Record a branch checked by hand](../guides/check-composer-packages.md#check-a-branch-by-hand)
   per package and site or for a fleet. Give a last day in UTC up to
-  12 months ahead. Keep
-  the item and its date in reports. Warn on expired or undated reviews.
+  12 months ahead. Keep the item and its date in reports. Warn on expired
+  or undated reviews.
 - [Refuse an exploited finding](../guides/accept-findings.md#known-exploited-vulnerabilities)
   when adding a decision without `--accept-exploited`. Use a saved
   inventory or local advisory and exploitation data.
 
+## In development
+
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted
   service is not publicly available yet. The scanner gains no network access.
+  Saved coverage and WP-CLI list details stay out of uploads.
 - Preview an upload before filling in the site IDs or address. Upload only
   original scans. The uploader sends update advice with the findings.
 - The [full preview](../guides/upload-to-cloud.md#available-updates) (`--details`)

@@ -11,7 +11,7 @@ its version in place of `0.1.0`.
 - [Homebrew and macOS quarantine](#homebrew-and-macos-quarantine)
 
 The rehearsal on `next` includes `fleetrune-upload`. No release includes
-it yet. FleetRune Cloud is not publicly available yet. For 0.5.0, check
+it yet. FleetRune Cloud is not publicly available yet. For 0.6.0, check
 only the scanner and fetcher in the archives and Homebrew cask.
 
 ## Rehearsal
@@ -146,11 +146,10 @@ bin/fleetrune scan /path/to/site1 --label=site1 --advisories="$HOME/fleetrune/da
       `site/hugo.toml`, then `make docs-gen`. That changes every page, the CI examples, the
       links to the example scripts and the badge of the site. `make docs-gen-check` fails when a page
       names another release. Prepare this change and merge it once the release is verified.
-- [ ] Check that `make docs-gen` bumped `FLEETRUNE_REF` in both CI templates
-      in the release commit. Update the settings table in the CI guide too.
-      Once the pin supports `inspect --fail-if-stale`, remove the 0.3.1
-      fallback in both templates and the guide. Test current and stale data
-      with the pinned binaries.
+- [ ] Check that `make docs-gen` bumped `FLEETRUNE_REF` in all three CI
+      templates in the release commit. Update the settings table in the CI
+      guide too. Test `inspect --fail-if-stale` with current and stale data
+      using the pinned binaries.
 - [ ] `docs/contributing/roadmap.md`: the new version and what it contains.
 - [ ] First release with the Agent Skill only, after the tag is pushed: run the `git clone` command of
       `docs/guides/ai-assistant.md` with the released program, compare the checksums on that page, and take this

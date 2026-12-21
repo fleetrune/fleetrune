@@ -123,14 +123,15 @@ in the two directories.
 fleetrune fleet diff november december --audience=client --client-name="Gallery" > monthly.md
 ```
 
-`--client-name` and `--agency-name` are optional plain text. They appear in the heading and never
-select sites. Check the directories before sharing the file. The report
-names sites with only one scan. It cannot say what changed there.
+`--client-name` sets the display name. `--agency-name` adds your agency
+to the heading. Both are optional. Neither selects sites. Check the
+directories before sharing the file. The report names sites with only
+one scan. It cannot say what changed there.
 
 Use [release data](find-updates.md) in the later scan to include available
 updates. Use [an accepted file](accept-findings.md) to include decisions,
 reasons and last days. The monthly report shows what was accepted at the
-time of the later check. For a report of one site with acceptances as of
+time of the later check. To see the accepted findings for one site as of
 today, use the saved inventory alone.
 
 ```sh
@@ -173,7 +174,7 @@ cannot show a fix on the site.
 
 ## Separate reports
 
-Without the client option, make a report of the site and a list of changes
+Without `--audience=client`, make a report of the site and a list of changes
 as two Markdown files.
 
 You need a saved [inventory](../reference/glossary.md#inventory) from before the updates and one from

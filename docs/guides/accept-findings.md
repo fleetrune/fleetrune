@@ -254,9 +254,9 @@ without labels: [a command writes the entry](shared-hosting.md#the-finding-that-
 
 ## Known exploited vulnerabilities
 
-On `next`, `accept --from-report` stops before writing if the finding
-is marked as exploited (exit 2). Check the affected version and the
-reason again. Use a report made with `--exploited`.
+In FleetRune 0.6.0 and later, `accept --from-report` stops before writing
+if the finding is marked as exploited (exit 2). Check the affected
+version and the reason again. Use a report made with `--exploited`.
 
 Without a report, give the same files you use for the scan. This
 example stops before writing. The advisory for `agency-tools` has a

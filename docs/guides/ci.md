@@ -14,7 +14,7 @@ template has not run on GitLab yet. [What was tested](#what-was-tested).
 
 ## Theme and plugin repositories
 
-On `next`, use [component mode](../reference/cli/scan.md#component-repositories)
+Use [component mode](../reference/cli/scan.md#component-repositories)
 when the repository has no WordPress core. Try the sample theme first.
 The long age limit is only for the sample dates.
 
@@ -33,10 +33,8 @@ records. Check [your own notices](premium-and-custom-plugins.md) too.
 Copy [the component example](../../examples/github-actions-component.yml)
 to `.github/workflows/component.yml`. It runs on `ubuntu-latest`.
 
-1. Set the repository variable `FLEETRUNE_REF` to the full 40-character
-   SHA of a reviewed FleetRune commit with `wordpress.slug_source`
-   in `scan --list-data-fields` and `slug_guess` in `scan --list-checks`.
-   No release has this yet. The job builds both programs at that commit.
+1. Keep `FLEETRUNE_REF` at `v0.6.0` in the workflow. The job builds both
+   programs from that tag. Component scans need FleetRune 0.6.0 or later.
 2. Add the secret `WORDFENCE_API_KEY` as [below](#github-actions).
 3. Set `COMPONENT_SLUG` in the workflow to the installed slug. Leave it
    empty to use `Text Domain` in `style.css` or the main plugin file.
@@ -110,7 +108,7 @@ the job needs a trusted cache it can read or the check fails.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `FLEETRUNE_REF` | `v0.5.0` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
+| `FLEETRUNE_REF` | `v0.6.0` | the release to build, or the full SHA of a commit you have reviewed. Go checks a release against its public checksum database. Never a branch name |
 | `FAIL_ON` | `high,exploited` | what fails the job: `low`, `medium`, `high`, `critical`, `exploited`, `checksums`, `incomplete` or a combination with one severity |
 | `COMPOSER_INSTALL` | `"false"` | `"true"` for Bedrock and other sites whose repository has no WordPress or plugins in it until `composer install` has run |
 | `SITE_DIR` | `.` | the folder of the site in the repository |
@@ -297,7 +295,7 @@ earlier data, old data, with and without `composer.lock`.
 
 The same shell test runs the component template with a clean theme,
 a finding, a slug override, a guess, a missing key and old data. It
-checks the commit setting.
+checks that the job accepts a release tag or a full commit SHA.
 
 The component template also ran on GitHub (`ubuntu-latest`) on 20 December
 2026, pinned to commit `1adb431`, in a private repository holding a synthetic
@@ -315,7 +313,7 @@ A decoy secret in the repository appeared in no log or artifact.
 
 The GitHub site template was also run on GitHub on 20 December 2026, in a
 private repository with a sample site and real data from all three sources,
-with `FLEETRUNE_REF: v0.5.0`. The first three rows used the template as
+with `FLEETRUNE_REF` set to `v0.5.0`. The first three rows used the template as
 released in 0.5.0. The other rows used this version of the template: in
 0.5.0, a job that failed on findings did not also name old data.
 
