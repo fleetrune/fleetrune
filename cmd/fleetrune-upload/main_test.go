@@ -1874,6 +1874,8 @@ func TestCompactPreviewDecisions(t *testing.T) {
 	}
 }
 
+// Format 1.3 is sent as the scan wrote it, with the client ID and the
+// activation states. The client ID is offered for removal like the label.
 func TestUploadActivation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "shop.json")
 	inv := releaseReport(t, path, time.Hour)
@@ -1884,11 +1886,29 @@ func TestUploadActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, path, string(data))
-	want(t, details(t, path, "--site="+idA), 0, "activation: 1 active, 1 inactive", "not sent")
+	want(t, details(t, path, "--site="+idA), 0, "  client ID: private-team (sent with the report)\n", "activation: 1 active, 1 inactive, 6 unknown (plugin and theme entries, sent)\n",
+		"report format 1.3, because it was scanned with --client and --wp-cli\n", "Client IDs are sent.", "--remove-client leaves them out.")
+	want(t, exec(t, path, "--site="+idA), 0, "label: Shop (sent with the report) · client ID: private-team (sent with the report)\n", "Client IDs are sent.")
 	body := exec(t, path, "--print-body", "--remove-label")
-	want(t, body, 0, `"schema_version": "1.2"`, `"active": null`)
-	if strings.Contains(body.stdout, "private-team") || strings.Contains(body.stdout, `"active": false`) || strings.Contains(body.stdout, `"active": true`) {
-		t.Fatal(body)
+	want(t, body, 0, `"schema_version": "1.3"`, `"client": "private-team"`, `"active": false`, `"active": true`)
+	if body.stdout != strings.Replace(string(data), `"label": "Shop"`, `"label": null`, 1) {
+		t.Errorf("more than the label changed: %s", body)
+	}
+	removed := exec(t, path, "--print-body", "--remove-client")
+	want(t, removed, 0, `"schema_version": "1.3"`, `"label": "Shop"`, `"active": false`, `"active": true`)
+	if strings.Contains(removed.stdout, "private-team") || strings.Contains(removed.stdout, `"client"`) {
+		t.Fatal(removed)
+	}
+	o := details(t, path, "--site="+idA, "--remove-client")
+	want(t, o, 0, "  client ID: removed, not sent\n", "report format 1.3, because it was scanned with --client and --wp-cli\n")
+	want(t, exec(t, path, "--site="+idA, "--remove-client"), 0, " · client ID: removed, not sent\n")
+	if strings.Contains(o.stdout, "Client IDs are sent") {
+		t.Error(o)
+	}
+	// Without a client ID there is nothing to say about one.
+	inventory(t, path, "Shop", 0)
+	if o := details(t, path, "--site="+idA, "--remove-client"); strings.Contains(o.stdout, "client ID") || o.code != 0 {
+		t.Error(o)
 	}
 }
 
@@ -1898,7 +1918,7 @@ func TestUploadInventory14(t *testing.T) {
 	inv.Extend14()
 	inv.Client = "private-team"
 	inv.Plugins[0].Active, inv.Themes[0].Active = new(false), new(true)
-	inv.WPCLI = &model.WPCLIMeta{File: "private-list.json", ExportedAt: inv.CollectedAt}
+	inv.WPCLI = &model.WPCLIMeta{File: "private-list.json", ExportedAt: inv.CollectedAt, Unmatched: 2, Warning: model.Str(model.WPCLIDropPHP), Stale: true}
 	inv.Advisories = &model.AdvisoryMeta{Source: "wordfence", FetchedAt: inv.CollectedAt, Records: 9, Attribution: "x", Undetermined: []model.ComponentRef{}}
 	inv.Checks[4] = model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
 	inv.Findings = []model.Finding{}
@@ -1909,12 +1929,103 @@ func TestUploadInventory14(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, path, string(data))
-	want(t, details(t, path, "--site="+idA), 0, "WP-CLI list details and plugin coverage are not sent")
-	body := exec(t, path, "--print-body", "--remove-label")
-	want(t, body, 0, `"schema_version": "1.2"`, `"active": null`, `"release_data"`)
-	for _, local := range []string{"private-team", "private-list.json", "wp_cli", "plugin_coverage", `"active": false`, `"active": true`} {
-		if strings.Contains(body.stdout, local) {
-			t.Errorf("sent %s", local)
+	want(t, details(t, path, "--site="+idA), 0, "  client ID: private-team (sent with the report)\n",
+		"  WP-CLI list: file name private-list.json, exported 2026-12-15 09:00 UTC, 2 names with no match, warning drop_php (stale)\n",
+		"  plugin coverage: 1 plugin and 0 themes without an advisory record, by slug, 0 of them not in the public directories\n",
+		"report format 1.4, because it was scanned with --client, --wp-cli and --plugin-coverage\n")
+	body := exec(t, path, "--print-body", "--remove-label", "--remove-client")
+	want(t, body, 0, `"schema_version": "1.4"`, `"active": false`, `"release_data"`, `"wp_cli"`, `"private-list.json"`, `"plugin_coverage"`, `"agency-tools"`)
+	if strings.Contains(body.stdout, "private-team") {
+		t.Error(body)
+	}
+}
+
+// branchReport is packageReport in format 1.4, with a second WordPress
+// dataset whose report is part of a finding, and a Composer branch checked by
+// hand until a day.
+func branchReport(t *testing.T, path string) {
+	t.Helper()
+	packageReport(t, path, func(inv *model.Inventory) {
+		s := model.Str
+		inv.ScannerVersion = "0.6.0"
+		inv.Extend14()
+		inv.AdditionalAdvisories = []model.AdvisoryMeta{{Source: "local", FetchedAt: "2026-12-14T00:00:00Z", Records: 1, Attribution: "Local notices.", Undetermined: []model.ComponentRef{}}}
+		inv.Findings[2].AlsoReported = []model.OtherReport{{ComponentType: "plugin", Slug: "akismet", InstalledVersion: "5.3", AdvisoryID: "LOCAL-1", Severity: "medium", Source: "local"}}
+		inv.Composer = append(inv.Composer, model.ComposerPackage{Name: "example/branch-lib", Version: "dev-main", Group: model.ComposerDevelopment})
+		inv.ComposerAdvisories.Undetermined = []model.ComponentRef{{ComponentType: "composer", Slug: "example/branch-lib", InstalledVersion: s("dev-main"), ComposerGroup: s("development"),
+			CheckedByHand: true, Until: "2027-01-01",
+			Details: []model.UncheckedAdvisory{{AdvisoryID: "GHSA-branch", Severity: "high", Affected: []model.AffectedRange{}, AffectedVersions: []string{"1.0"}, FixedVersions: []string{}}}}}
+	})
+}
+
+// The preview names each further WordPress dataset and the branches checked
+// by hand. Both are sent; the branches go with --remove-composer.
+func TestPreviewOfFormat14Datasets(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "acme.json")
+	branchReport(t, f)
+	args := []string{f, "--site=" + idA, "--include-reasons"}
+	const why = "  report format 1.4, because it was scanned with several WordPress datasets and a Composer branch checked by hand\n"
+	const local = "  further WordPress dataset: local (fetched 2026-12-14, 1 record), sent with its dates, record count, notice and components to check by hand\n"
+	const reports = "  reports of the same vulnerability from another WordPress dataset in 1 finding record: included\n"
+	want(t, details(t, append(args, "--include-composer")...), 0, "from the advisory sources wordfence, local and osv-packagist", local, reports,
+		"  1 Composer branch checked by hand: included: example/branch-lib dev-main (until 2027-01-01)\n", why)
+	o := details(t, append(args, "--remove-composer")...)
+	want(t, o, 0, "from the advisory sources wordfence and local", local, reports,
+		"  1 Composer branch checked by hand: removed: example/branch-lib dev-main (until 2027-01-01)\n", why)
+	body := exec(t, append(args, "--include-composer", "--print-body")...)
+	want(t, body, 0, `"schema_version": "1.4"`, `"additional_advisories"`, `"LOCAL-1"`, `"checked_by_hand": true`, `"until": "2027-01-01"`)
+	body = exec(t, append(args, "--remove-composer", "--print-body")...)
+	want(t, body, 0, `"schema_version": "1.4"`, `"additional_advisories"`, `"LOCAL-1"`)
+	for _, gone := range []string{"checked_by_hand", "branch-lib", "GHSA-branch"} {
+		if strings.Contains(body.stdout, gone) {
+			t.Errorf("sent %s", gone)
+		}
+	}
+}
+
+// An older Cloud refuses a format that it does not read. The report is not
+// sent again in an older format, and the message says so plainly.
+func TestServiceRefusesFormat14(t *testing.T) {
+	for _, c := range []struct {
+		version, errors string
+		says            bool
+	}{
+		{"1.4", `"schema_version":["This report format is newer than FleetRune Cloud accepts. Nothing was stored."]`, true},
+		{"1.3", `"schema_version":["This report format is newer than FleetRune Cloud accepts. Nothing was stored."]`, true},
+		{"1.4", `"plugins[0].version":["Invalid version."]`, false},
+	} {
+		s := newService(t)
+		f := filepath.Join(t.TempDir(), "acme.json")
+		args := []string{f, "--url=" + s.URL, "--site=" + idA, "--send", "--include-reasons", "--include-composer"}
+		if c.version == "1.4" {
+			branchReport(t, f)
+		} else {
+			packageReport(t, f, func(inv *model.Inventory) {
+				inv.ScannerVersion = "0.5.0"
+				inv.Extend13()
+				inv.Client = "north"
+			})
+		}
+		s.answer = func(_ string, _ int, w http.ResponseWriter, _ *http.Request) bool {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(422)
+			io.WriteString(w, `{"message":"Invalid.","errors":{`+c.errors+`}}`)
+			return true
+		}
+		o := exec(t, args...)
+		const plain = "This FleetRune Cloud does not read report format %s yet, so it stored nothing. Contact FleetRune support to have it updated, and send the report again then."
+		want(t, o, 1, "acme.json: not sent: the service refused the report as invalid (HTTP 422)")
+		if got := strings.Contains(o.stderr, fmt.Sprintf(plain, c.version)); got != c.says {
+			t.Errorf("%s %s: %s", c.version, c.errors, o)
+		}
+		if c.says && !strings.Contains(o.stderr, "This report has format "+c.version+", because it was scanned with ") {
+			t.Error(o)
+		}
+		if strings.Contains(o.stderr, "A scan with none of") {
+			t.Errorf("suggests another format: %s", o)
+		}
+		if len(s.got[idA]) != 1 || !strings.Contains(s.got[idA][0], `"schema_version": "`+c.version+`"`) {
+			t.Errorf("sent %d times, or in another format", len(s.got[idA]))
 		}
 	}
 }
