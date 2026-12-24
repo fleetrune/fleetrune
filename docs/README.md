@@ -80,6 +80,21 @@ This is the index for readers on GitHub. Start with
 | [Verify a release](security/verify-a-release.md) | Check the signature and build provenance of a download or image |
 | [Report a vulnerability](security/report-a-vulnerability.md) | Where to write |
 
+## FleetRune Cloud
+
+The hosted service, by invitation during the pilot.
+
+| Page | What is in it |
+| --- | --- |
+| [Overview](cloud/_index.md) | What Cloud does and does not do, the steps, getting help |
+| [Get access](cloud/get-access.md) | Invitation, password, two-step login, recovery codes, a lost phone |
+| [Set up a workspace](cloud/set-up.md) | Roles, members, clients, sites, collectors and upload tokens |
+| [Uploads](cloud/uploads.md) | Nightly uploads, what Cloud does with a report and what it refuses |
+| [Read findings](cloud/findings.md) | Site states, findings, review, accepted findings, history, baselines |
+| [Client reports](cloud/client-reports.md) | Make, save and download a report for one client |
+| [Audit log, export and deletion](cloud/audit-and-data.md) | The audit log, retention, workspace export, deleting a workspace or an account |
+| [What Cloud stores](cloud/what-cloud-stores.md) | What an upload holds, what Cloud keeps and for how long |
+
 ## Help
 
 [FAQ](faq.md) · [Troubleshooting](troubleshooting.md) · [Privacy](privacy.md)
