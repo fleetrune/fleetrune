@@ -21,6 +21,11 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - `fleetrune-upload` can preview without `--url` and warns for each
   `SITE-ID` in a template. `--send` still needs an address and valid IDs.
 - `fleetrune-upload` refuses rematched reports. Upload the original scan.
+- `fleetrune-upload --remove-client` leaves out the client ID, as
+  `--remove-label` does the label. The full preview shows the client ID,
+  counts activation states and slugs without advisory records, and names the
+  WP-CLI list, each further WordPress dataset and each Composer branch checked
+  by hand with its end date.
 - `fleetrune-upload` shows available updates by component type, the age
   of the release data and whether it was stale at scan time. It shows a
   missing optional `composer.lock` even with `--remove-composer`.
@@ -34,13 +39,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   `fleetrune-upload` together on `next`.
 - When FleetRune Cloud opens, the release archives and the Homebrew cask
   will hold three programs instead of two.
-- `fleetrune-upload` reads original scans through 1.4. FleetRune Cloud
-  accepts through 1.2. The uploader sends 1.3 and 1.4 site scans as 1.2 after
-  removing `client`, `plugin_coverage`, `wp_cli` and `checked_by_hand` and
-  setting each `active` to `null`. A branch kept without its mark makes
-  the advisory check partial. Cloud has no site for component scans.
-  The uploader refuses them. The full preview
-  counts plugin and theme activation states. They stay local.
+- `fleetrune-upload` reads original scans through 1.4 and sends 1.3 and 1.4
+  unchanged, with the client ID, activation states, WP-CLI list details,
+  plugin coverage, every WordPress dataset and the Composer branches checked
+  by hand. They need a FleetRune Cloud that reads these formats. When an older
+  one refuses the format, the uploader says that this Cloud does not read it
+  yet and to contact support. It never sends an older format instead.
+  Cloud has no site for component scans. The uploader refuses them.
   Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
   compared 228, 1 different, 0 missing", or "not compared" and why), names `--no-composer-dev`

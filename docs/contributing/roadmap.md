@@ -237,7 +237,7 @@ version 1.1.
 - [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
   `next`. It will ship when FleetRune Cloud opens to users. The hosted
   service is not publicly available yet. The scanner gains no network access.
-  Saved coverage and WP-CLI list details stay out of uploads.
+  It sends inventory 1.3 and 1.4 unchanged to a Cloud that reads them.
 - Preview an upload before filling in the site IDs or address. Upload only
   original scans. The uploader sends update advice with the findings.
 - The [full preview](../guides/upload-to-cloud.md#available-updates) (`--details`)
@@ -247,7 +247,8 @@ version 1.1.
 
 ## Planned
 
-- FleetRune Cloud will accept inventory 1.3. It accepts through 1.2 today.
+- FleetRune Cloud will read inventory 1.3 and 1.4. The uploader on `next`
+  already sends them unchanged.
 
 ## Non-goals
 

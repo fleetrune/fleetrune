@@ -213,12 +213,13 @@ fleetrune-upload "$HOME/fleetrune-demo/reports/florist.json" --remove-label --re
 
 ## 4. Leave things out
 
-The uploader always removes the [client group](scan-many-sites.md#group-sites-by-client)
-field. A site label can still name the client. Check it in the preview.
+The [client ID](scan-many-sites.md#group-sites-by-client) of format 1.3 is sent
+like the label. A site label can also name the client. Check both in the preview.
 
 | Flag | What the service gets |
 | --- | --- |
 | `--remove-label` | no label (`null`). Your upload list still checks the label in the file |
+| `--remove-client` | no `client` field. The report keeps its format |
 | `--remove-composer` | nothing that names a Composer package: not the list, the [findings about packages](check-composer-packages.md), the packages that could not be checked, or the package names in findings about plugins and themes. After removal the Composer check says "skipped, not enabled", and in format 1.2 `composer_development_left_out` is `false`, as if you had scanned without `--include-composer` |
 
 Everything else in the report is sent as the scanner wrote it, and your file is
@@ -391,32 +392,25 @@ When nothing was compared, it says why, such as
 
 ### Report formats
 
-FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
-The uploader reads original scans through [1.4](../reference/inventory-schema.md#what-14-adds).
+The uploader sends original scans in report formats 1.0 through
+[1.4](../reference/inventory-schema.md#what-14-adds) as the scanner wrote
+them. Formats 1.3 and 1.4 need a FleetRune Cloud that reads them.
 It refuses component scans because Cloud has no site for them.
 
-With several WordPress datasets, the uploader sends one `advisories`
-object with source `combined`, the oldest download and feed dates, the
-total record count and each distinct notice. Any stale file makes it
-stale. It keeps records to check by hand, findings, their sources and
-the highest ratings. Extra WordPress entries in `also_reported` stay
-local. The rating source can be absent when 1.2 cannot represent it.
-Keep the original inventory for the separate dates and advisory IDs.
+A 1.3 or 1.4 report keeps its client ID, activation states, WP-CLI list
+details, plugin coverage, each WordPress dataset with its reports in
+`also_reported`, and Composer branches checked by hand with their `until`
+dates. The full preview shows the client ID, counts the activation states
+and the slugs without records, and names the list file, each further
+dataset and each branch. `--remove-composer` leaves out the branches and
+the reports of packages in `also_reported` with the packages. The reports of
+WordPress datasets stay.
 
-A Composer branch checked by hand stays in the inventory. With
-`--include-composer` the uploader sends the records without the
-`checked_by_hand` mark or its `until` date. The advisory check becomes partial again.
-With `--remove-composer` it leaves out the packages and their records.
+If this Cloud does not read the format yet, it refuses the report and stores
+nothing. The uploader says so and asks you to contact support. It never
+sends the report in an older format instead.
 
-A client ID needs 1.3. A [saved WP-CLI list](scan-a-snapshot.md#plugin-and-theme-activation)
-or saved plugin coverage needs 1.4. The uploader removes `client`,
-`wp_cli` and `plugin_coverage` and sets every plugin and theme's
-`active` to `null`. It sends 1.2, the oldest format that holds the six
-checks and update advice. The full preview counts active, inactive and
-unknown entries. Activation is not sent yet. The export and its path stay
-local. Check `--print-body` in private.
-
-Earlier formats keep their version. No `--remove-` flag changes it.
+No `--remove-` flag changes the format.
 Upload only the original scan. The uploader refuses a
 [rematch](../reference/cli/rematch.md).
 
@@ -613,7 +607,6 @@ retry. Keep reports, tokens and service replies out of tickets.
 | `--send needs --site=ID, the site this report belongs to` / `--site must be the site id from FleetRune Cloud (26 letters and digits)` / `choose --site or --sites, not both` | For one file give the site's ID with `--site`. Check the label yourself. |
 | `--details is for the preview only` / `--send, --print-body and --sites-template cannot be combined` | Preview with `--details` first. Print a body, make a template or send in separate runs. |
 | `--print-body needs one report, not a directory` / `--sites-template needs a directory of reports` | Give one file for the body and a folder for the list. |
-| `the combined WordPress data exceeds the limits of inventory 1.2` | The files together have over 500,000 records or their notices exceed 8,192 characters. Keep the report local. Do not cut a notice. |
 | `choose --include-composer or --remove-composer, not both` / `choose --include-reasons or --remove-reasons, not both` | Make one choice for packages and one for reasons. Check the preview. |
 | `plugins, themes and the findings about them cannot be left out` | Mark the whole report `skip` if these details must stay private. |
 
