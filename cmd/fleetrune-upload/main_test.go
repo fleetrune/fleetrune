@@ -2013,7 +2013,7 @@ func TestServiceRefusesFormat14(t *testing.T) {
 			return true
 		}
 		o := exec(t, args...)
-		const plain = "This FleetRune Cloud does not read report format %s yet, so it stored nothing. Contact FleetRune support to have it updated, and send the report again then."
+		const plain = "This FleetRune Cloud does not read report format %s yet, so it stored nothing. Ask support@fleetrune.com to have it updated, and send the report again then."
 		want(t, o, 1, "acme.json: not sent: the service refused the report as invalid (HTTP 422)")
 		if got := strings.Contains(o.stderr, fmt.Sprintf(plain, c.version)); got != c.says {
 			t.Errorf("%s %s: %s", c.version, c.errors, o)

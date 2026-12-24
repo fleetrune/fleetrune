@@ -100,7 +100,7 @@ func sendAll(e env, req request, items []*item) int {
 		case f.Kind == upload.Invalid && f.Names("schema_version") && model.HasFieldsOf(v, model.SchemaVersionSite):
 			// An older Cloud refuses a format it does not know. The report
 			// is never sent in an older format instead.
-			hints = append([]string{"This FleetRune Cloud does not read report format " + v + " yet, so it stored nothing. Contact FleetRune support to have it updated, and send the report again then.",
+			hints = append([]string{"This FleetRune Cloud does not read report format " + v + " yet, so it stored nothing. Ask support@fleetrune.com to have it updated, and send the report again then.",
 				"This report has format " + v + ", because " + it.because + "."}, hints...)
 		case f.Names("schema_version") && it.because != "":
 			hints = append(hints, "This report has format "+v+", because "+it.because+". A scan with none of --accepted, --exploited, --core-checksums, --no-composer-dev and a Composer dataset has format 1.0.")
