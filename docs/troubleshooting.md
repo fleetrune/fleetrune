@@ -1330,8 +1330,8 @@ A preview needs no `--url` and opens no connection.
 **"a component scan has no site in FleetRune Cloud".** The uploader exits 1.
 Keep the repository report local. Scan the installed site for Cloud.
 
-**A complete scan looks partial in the preview.** Cloud reads through
-1.2. It cannot store a mark for a Composer branch checked by hand.
+**A complete scan looks partial in the preview.** The uploader sends
+format 1.2, which cannot hold a mark for a Composer branch checked by hand.
 With `--include-composer`, the records go with the package and count
 as undetermined. [Check the body](guides/upload-to-cloud.md#report-formats)
 in private.

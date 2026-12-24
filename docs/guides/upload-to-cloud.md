@@ -9,7 +9,8 @@ weight: 150
 **FleetRune Cloud, the hosted service, is not publicly available yet.** This
 page is for people who have been given access, and for everyone who wants to
 check beforehand what would leave their machine. Nothing else in FleetRune
-needs the service.
+needs the service. Getting an account, setting up the workspace and what Cloud
+does with the reports: [FleetRune Cloud](../cloud/_index.md).
 
 `fleetrune-upload` is a separate program. It sends inventories you already have
 from `fleetrune scan` or `fleetrune scan-all`, and it sends nothing until you
@@ -46,15 +47,16 @@ sudo install -m 0755 bin/fleetrune-upload /usr/local/bin/
 
 ## 1. Set up FleetRune Cloud
 
-You need to be an admin of your workspace. In this order:
+You need to be an admin of your workspace
+([set up a workspace](../cloud/set-up.md) has the details). In this order:
 
 1. **Clients**, *Add client*: one for each client.
 2. **Collectors**, *Add collector*: one for the machine that will upload. Then open
    it and choose *Issue token*. The token is shown only once.
 3. **Sites**, *Add site*: choose its client and the collector. A token can send only
    to the sites of its own collector.
-4. Open the site and choose *Edit site*. The **Site ID** is under *Upload endpoint*:
-   26 letters and digits. You need it in the next step. For many sites, choose
+4. Open the site. The **Site ID** is on its *Summary* tab, and under *Upload endpoint*
+   on *Edit site*: 26 letters and digits. You need it in the next step. For many sites, choose
    *Export CSV* on the Sites page instead: it has the ID of every site in the list, in
    the column *Site ID*. [Below](#many-sites) is how to use it.
 
@@ -391,8 +393,8 @@ When nothing was compared, it says why, such as
 
 ### Report formats
 
-FleetRune Cloud accepts original scans in report formats 1.0, 1.1 and 1.2.
-The uploader reads original scans through [1.4](../reference/inventory-schema.md#what-14-adds).
+FleetRune Cloud accepts the original scans of current scanner releases, in the
+format that the uploader sends. The uploader reads original scans through [1.4](../reference/inventory-schema.md#what-14-adds).
 It refuses component scans because Cloud has no site for them.
 
 With several WordPress datasets, the uploader sends one `advisories`

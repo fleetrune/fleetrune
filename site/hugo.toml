@@ -24,10 +24,11 @@ home = "https://fleetrune.com"
 search = false
 # Order of the sections in the menus and in previous/next. A published page
 # outside these sections and not directly in docs/ fails the build.
-sections = ["start", "guides", "reference", "security"]
+sections = ["start", "guides", "reference", "security", "cloud"]
 # Short menu names for sections whose landing page has a longer title.
 [params.sectionLabels]
 security = "Security"
+cloud = "Cloud"
 
 [markup.goldmark.extensions.typographer]
 # "--flag" must stay "--flag".
@@ -60,7 +61,7 @@ target = "assets"
 [[module.mounts]]
 source = "../docs"
 target = "content"
-files = ["start/**", "guides/**", "reference/**", "security/**", "faq.md", "troubleshooting.md", "privacy.md"]
+files = ["start/**", "guides/**", "reference/**", "security/**", "cloud/**", "faq.md", "troubleshooting.md", "privacy.md"]
 
 # JSON Schemas, unchanged, at /schemas/.
 [[module.mounts]]
