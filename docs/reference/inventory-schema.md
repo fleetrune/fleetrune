@@ -911,8 +911,8 @@ stay `null`. Without the input every state stays `null`. In 0.5.0 the option alo
 the states. There is no new check. Findings and severity are unchanged.
 
 [Briefs](brief-and-answer.md) leave out both the client ID and activation.
-The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next` removes
-`client` and sets every `active` to `null` before sending 1.2.
+The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next` sends
+both unchanged. `--remove-client` leaves out `client`.
 
 ## What 1.4 adds
 
@@ -980,10 +980,8 @@ WP-CLI list. Otherwise it writes 1.3 with a client ID or known activation
 state and 1.2 without either.
 
 Briefs use the same source, date and attribution rules for all files. The [uploader](../guides/upload-to-cloud.md#report-formats)
-refuses component scans. For a site it combines WordPress metadata,
-leaves out extra WordPress reports, coverage, list details, branch marks and dates,
-the client ID and activation states. With Composer packages included,
-a branch without its mark makes the advisory check partial again.
+refuses component scans. It sends a site's 1.4 report unchanged, with every
+WordPress dataset, coverage, list details and branch marks with their dates.
 
 ## Findings about Composer packages
 
@@ -1192,7 +1190,7 @@ As of FleetRune 0.1 (this policy may still change before FleetRune 1.0):
   FleetRune 0.4.0 reports `schema_version: 1.3 is newer than this FleetRune reads (up to 1.2); update FleetRune`.
   FleetRune 0.5.0 reports `schema_version: 1.4 is newer than this FleetRune reads (up to 1.3); update FleetRune`.
   FleetRune 0.6 reads through 1.4.
-  `fleetrune-upload` reads original scans through 1.4 and sends through 1.2.
+  `fleetrune-upload` reads original scans through 1.4 and sends them in their own format.
 - **Your readers** should ignore unknown fields and unknown reason codes,
   reject a different major version, and treat any `null` as "not known".
 - A change to the Go types in `internal/model` is a schema change by

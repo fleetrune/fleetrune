@@ -408,6 +408,7 @@ Reports of security problems: [SECURITY.md](../SECURITY.md).
 
 ### Is there a hosted version or dashboard?
 
-FleetRune Cloud is not publicly available yet. The [uploader](guides/upload-to-cloud.md)
+FleetRune Cloud is not publicly available yet. During the pilot, accounts are by
+invitation: [FleetRune Cloud](cloud/_index.md). The [uploader](guides/upload-to-cloud.md)
 is only on `next`. No release includes it yet. It sends nothing until you tell
 it to. Everything else works without it, and the scanner stays offline.

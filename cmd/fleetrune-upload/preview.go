@@ -36,7 +36,7 @@ func preview(e env, req request, items []*item) int {
 		b.WriteString("Address: no address given (--url=URL)\n")
 	}
 
-	ready, skipped, placeholders, named := 0, 0, 0, false
+	ready, skipped, placeholders, named, clients := 0, 0, 0, false, false
 	for _, it := range items {
 		to := "no site id"
 		if it.siteID != "" {
@@ -53,8 +53,12 @@ func preview(e env, req request, items []*item) int {
 		fmt.Fprintf(&b, "%s -> %s", it.name, to)
 		if it.inv != nil {
 			named = named || it.inv.Label != nil
+			clients = clients || it.inv.Client != ""
 			if !req.details {
 				fmt.Fprintf(&b, " · %s", previewLabel(it))
+				if c := previewClient(it); c != "" {
+					fmt.Fprintf(&b, " · %s", c)
+				}
 			}
 		}
 		if it.placeholder {
@@ -105,6 +109,12 @@ Labels are sent. If you gave a site none, scan-all made it from directory names
 --remove-label leaves it out.
 `)
 	}
+	if clients {
+		b.WriteString(`
+Client IDs are sent. They are the names that --client gave the sites in the
+scan, so they can be the names of clients. --remove-client leaves them out.
+`)
+	}
 	fmt.Fprintf(&b, "\n%s ready to be sent", plural(ready, "report"))
 	if skipped > 0 {
 		fmt.Fprintf(&b, ", %d skipped", skipped)
@@ -148,6 +158,18 @@ func previewLabel(it *item) string {
 		return "label: removed, not sent"
 	}
 	return "label: none"
+}
+
+// previewClient is like previewLabel for the client ID of format 1.3. A
+// report that never had one says nothing about it.
+func previewClient(it *item) string {
+	switch {
+	case it.inv.Client != "":
+		return "client ID: " + report.Sanitize(it.inv.Client) + " (sent with the report)"
+	case it.client != "":
+		return "client ID: removed, not sent"
+	}
+	return ""
 }
 
 // shortPreview uses the redacted inventory. Keep decisions and any change
@@ -204,6 +226,9 @@ func describe(b *strings.Builder, it *item) {
 	inv := it.inv
 	line := func(format string, args ...any) { fmt.Fprintf(b, "  "+format+"\n", args...) }
 	line("%s", previewLabel(it))
+	if c := previewClient(it); c != "" {
+		line("%s", c)
+	}
 	if inv.Rematched {
 		line("collected %s, rematched %s by fleetrune %s, %s", report.FormatTime(inv.CollectedAt), report.FormatTime(inv.MatchedAt), report.Sanitize(inv.MatchedBy), inv.Status)
 		if inv.CollectionStale {
@@ -226,7 +251,13 @@ func describe(b *strings.Builder, it *item) {
 		count(len(inv.Plugins), inv.Plugins == nil, "plugin"), count(len(inv.Themes), inv.Themes == nil, "theme"))
 	active, inactive := it.active, it.inactive
 	if active+inactive > 0 {
-		line("activation: %d active, %d inactive, %d unknown (plugin and theme entries, not sent)", active, inactive, len(inv.Plugins)+len(inv.Themes)-active-inactive)
+		line("activation: %d active, %d inactive, %d unknown (plugin and theme entries, sent)", active, inactive, len(inv.Plugins)+len(inv.Themes)-active-inactive)
+	}
+	if m := inv.WPCLI; m != nil {
+		line("%s", wpCLIList(m))
+	}
+	if c := inv.PluginCoverage; c != nil {
+		line("%s", coverage(c))
 	}
 	// The names most likely to say something about a client.
 	var own []string
@@ -256,6 +287,7 @@ func describe(b *strings.Builder, it *item) {
 	case it.hadList:
 		line("Composer packages: removed; the report does not claim to have checked them")
 		describePackages(line, it, "removed; the service will not know of them", "removed")
+		describeBranches(line, it, "removed")
 		describeMissing(line, inv, "the number is sent, without the names")
 		describeRatings(line, inv)
 		describeRemoval(line, it)
@@ -276,14 +308,13 @@ func describe(b *strings.Builder, it *item) {
 		if accepted > 0 {
 			more = fmt.Sprintf(", %s of them accepted", report.FormatInt(accepted))
 		}
-		from := ""
-		switch wp, packages := inv.Advisories, inv.ComposerAdvisories; {
-		case wp == nil:
-			from = "source " + report.Sanitize(packages.Source)
-		case packages == nil:
-			from = "source " + report.Sanitize(wp.Source)
-		default:
-			from = "sources " + report.Sanitize(wp.Source) + " and " + report.Sanitize(packages.Source)
+		var sources []string
+		for _, d := range report.Datasets(inv) {
+			sources = append(sources, report.Sanitize(d.Source))
+		}
+		from := "source " + sources[0]
+		if n := len(sources); n > 1 {
+			from = "sources " + strings.Join(sources[:n-1], ", ") + " and " + sources[n-1]
 		}
 		line("%s from the advisory %s%s", plural(len(groups), "finding"), from, more)
 		if len(groups) != len(inv.Findings) {
@@ -299,8 +330,10 @@ func describe(b *strings.Builder, it *item) {
 		if inv.Advisories == nil {
 			line("WordPress, plugins and themes were not checked for vulnerabilities")
 		}
+		describeDatasets(line, inv)
 		if inv.Composer != nil {
 			describePackages(line, it, "included", "included")
+			describeBranches(line, it, "included")
 		}
 		describeExploited(line, inv, groups)
 		if it.advised > 0 {
@@ -327,6 +360,82 @@ func describe(b *strings.Builder, it *item) {
 	line("%s bytes", report.FormatInt(it.size))
 	if it.note != "" {
 		line("note: %s", it.note)
+	}
+}
+
+// wpCLIList sums up the saved activation list of format 1.4: what the
+// report says about the file, not its contents.
+func wpCLIList(m *model.WPCLIMeta) string {
+	s := fmt.Sprintf("WP-CLI list: file name %s, exported %s, %s with no match", report.Sanitize(m.File), report.FormatTime(m.ExportedAt), plural(m.Unmatched, "name"))
+	if m.Warning != nil {
+		s += ", warning " + report.Sanitize(*m.Warning)
+	}
+	if m.Stale {
+		s += " (stale)"
+	}
+	return s
+}
+
+// coverage counts the slugs that the WordPress datasets had no record for
+// (format 1.4). The report lists them by name.
+func coverage(c *model.PluginCoverage) string {
+	count := func(names []string, one string) string {
+		if names == nil {
+			return one + "s not available"
+		}
+		return plural(len(names), one)
+	}
+	s := fmt.Sprintf("plugin coverage: %s and %s without an advisory record, by slug", count(c.Plugins, "plugin"), count(c.Themes, "theme"))
+	if n := c.NotListed; n != nil {
+		s += fmt.Sprintf(", %s of them not in the public directories", report.FormatInt(len(n.Plugins)+len(n.Themes)))
+	}
+	return s
+}
+
+// describeDatasets names the further WordPress datasets (format 1.4) and
+// counts the findings that hold their reports.
+func describeDatasets(line func(string, ...any), inv *model.Inventory) {
+	if len(inv.AdditionalAdvisories) == 0 {
+		return
+	}
+	var each []string
+	for _, d := range inv.AdditionalAdvisories {
+		s := fmt.Sprintf("%s (fetched %s, %s", report.Sanitize(d.Source), report.FormatDate(d.FetchedAt), plural(d.Records, "record"))
+		if d.Stale {
+			s += ", stale"
+		}
+		each = append(each, s+")")
+	}
+	what, its := "further WordPress datasets", "their"
+	if len(each) == 1 {
+		what, its = "further WordPress dataset", "its"
+	}
+	line("%s: %s, sent with %s dates, record count, notice and components to check by hand", what, strings.Join(each, ", "), its)
+	n := 0
+	for _, f := range inv.Findings {
+		if slices.ContainsFunc(f.AlsoReported, func(r model.OtherReport) bool { return r.ComponentType != model.ComponentComposer }) {
+			n++
+		}
+	}
+	if n > 0 {
+		line("reports of the same vulnerability from another WordPress dataset in %s: included", plural(n, "finding record"))
+	}
+}
+
+// describeBranches lists the Composer branches checked by hand (format 1.4)
+// and the last day of each review.
+func describeBranches(line func(string, ...any), it *item, what string) {
+	if n := len(it.branches); n > 0 {
+		const show = 10
+		list := it.branches
+		if n > show {
+			list = append(slices.Clone(list[:show]), fmt.Sprintf("and %d more", n-show))
+		}
+		branches := report.FormatInt(n) + " Composer branches"
+		if n == 1 {
+			branches = "1 Composer branch"
+		}
+		line("%s checked by hand: %s: %s", branches, what, strings.Join(list, ", "))
 	}
 }
 

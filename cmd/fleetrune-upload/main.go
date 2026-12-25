@@ -74,6 +74,9 @@ What to send:
   --remove-label       Leave out the label. If you gave the site none, scan-all
                        made it from directory names (bakery-public_html), so it
                        can be the name of a client or an account.
+  --remove-client      Leave out the client ID (format 1.3 and later). It is
+                       the name that --client gave the site in the scan, so
+                       it can be the name of a client.
   --remove-composer    Leave out the Composer packages: the list, the findings
                        about them, which of them could not be checked, and
                        their names in other findings. The report then says that
@@ -106,12 +109,11 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
-  Cloud reads through format 1.2. The uploader leaves out the client ID,
-  activation states, WP-CLI list details and plugin coverage.
-  It sends 1.3 and 1.4 site scans as 1.2. Marks for branches checked by hand
-  stay local. With the packages included, the advisory check becomes partial.
-  Several WordPress files share one summary with the oldest dates and all
-  notices. Extra WordPress reports in also_reported stay local.
+  Formats 1.3 and 1.4 are sent as the scan wrote them, and need a FleetRune
+  Cloud that reads them. The full preview shows the client ID, counts the
+  activation states and the slugs without advisory records, and names the
+  WP-CLI list, each further WordPress dataset and the Composer branches
+  checked by hand with their end dates.
   Cloud has no site for a component scan. Upload a WordPress site scan instead.
 
 Sending:
@@ -240,7 +242,7 @@ func parse(args []string) (request, error) {
 		fs.StringVar(p, name, "", "")
 	}
 	var noPlugins, noThemes, noFindings bool
-	for name, p := range map[string]*bool{"remove-label": &req.remove.Label, "remove-composer": &req.remove.Composer, "include-composer": &req.composer,
+	for name, p := range map[string]*bool{"remove-label": &req.remove.Label, "remove-client": &req.remove.Client, "remove-composer": &req.remove.Composer, "include-composer": &req.composer,
 		"remove-reasons": &req.remove.Reasons, "include-reasons": &req.reasons,
 		"details": &req.details, "send": &req.send, "print-body": &req.printBody, "sites-template": &req.template, "version": &req.showVersion,
 		"remove-plugins": &noPlugins, "remove-themes": &noThemes, "remove-findings": &noFindings} {

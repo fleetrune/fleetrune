@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fleetrune/fleetrune/internal/buildinfo"
+	"github.com/fleetrune/fleetrune/internal/model"
 	"github.com/fleetrune/fleetrune/internal/report"
 	"github.com/fleetrune/fleetrune/internal/upload"
 )
@@ -95,8 +96,14 @@ func sendAll(e env, req request, items []*item) int {
 		hints := advice(f)
 		// Other reasons have nothing to do with the format. Scanning with fewer
 		// checks would not help, and the report would say less.
-		if f.Names("schema_version") && it.because != "" {
-			hints = append(hints, "This report has format "+it.inv.SchemaVersion+", because "+it.because+". A scan with none of --accepted, --exploited, --core-checksums, --no-composer-dev and a Composer dataset has format 1.0.")
+		switch v := it.inv.SchemaVersion; {
+		case f.Kind == upload.Invalid && f.Names("schema_version") && model.HasFieldsOf(v, model.SchemaVersionSite):
+			// An older Cloud refuses a format it does not know. The report
+			// is never sent in an older format instead.
+			hints = append([]string{"This FleetRune Cloud does not read report format " + v + " yet, so it stored nothing. Ask support@fleetrune.com to have it updated, and send the report again then.",
+				"This report has format " + v + ", because " + it.because + "."}, hints...)
+		case f.Names("schema_version") && it.because != "":
+			hints = append(hints, "This report has format "+v+", because "+it.because+". A scan with none of --accepted, --exploited, --core-checksums, --no-composer-dev and a Composer dataset has format 1.0.")
 		}
 		if f.Names("collected_at") {
 			hints = append(hints, "The report says that it was scanned "+report.FormatTime(it.inv.CollectedAt)+". Check the clock of this computer, and of the one that made the scan if it was another. Then scan again.")

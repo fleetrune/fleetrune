@@ -37,12 +37,14 @@ type item struct {
 	note        string           // worth knowing, but no reason to stop
 	inv         *model.Inventory // what would be sent; nil if unreadable
 	label       string           // before any removal
+	client      string           // before any removal
 	scanner     string           // version that wrote the report
 	hadList     bool             // of Composer packages, before any removal
 	// How many findings were about a Composer package, and how many others
 	// named one, before any removal.
 	aboutPackages, namePackages int
 	unchecked                   []string // packages that could not be checked, before any removal
+	branches                    []string // Composer branches checked by hand, before any removal
 	active, inactive            int
 	wasPartial                  bool   // before any removal
 	because                     string // why the report has format 1.1 or 1.2; "" = 1.0
@@ -73,11 +75,12 @@ type loaded struct {
 	body     []byte
 	inv      *model.Inventory // what body holds
 	label    string           // the label before any removal; "" = none
+	client   string           // the client ID before any removal; "" = none
 	composer bool             // there was a list of Composer packages
 	reasons  bool             // there were reasons of accepted findings
 	// As in item.
 	aboutPackages, namePackages int
-	unchecked                   []string
+	unchecked, branches         []string
 	active, inactive            int
 	wasPartial                  bool
 	because                     string
@@ -99,7 +102,7 @@ func load(path string, r upload.Removal) (loaded, error) {
 	if err != nil {
 		return loaded{}, err
 	}
-	l := loaded{composer: before.Composer != nil, reasons: upload.HasReasons(before)}
+	l := loaded{composer: before.Composer != nil, reasons: upload.HasReasons(before), client: before.Client}
 	if before.Label != nil {
 		l.label = *before.Label
 	}
@@ -123,7 +126,7 @@ func load(path string, r upload.Removal) (loaded, error) {
 		}
 	}
 	l.aboutPackages, l.namePackages = packageFindings(before)
-	l.unchecked, l.wasPartial = uncheckedPackages(before), before.Status == model.StatusPartial
+	l.unchecked, l.branches, l.wasPartial = uncheckedPackages(before), checkedBranches(before), before.Status == model.StatusPartial
 	_, more := updateAdvice(data)
 	l.because = whyExtended(before, more)
 	if l.body, l.inv, err = upload.Redact(data, r); err == nil {
@@ -201,6 +204,30 @@ func uncheckedPackages(inv *model.Inventory) []string {
 	return out
 }
 
+// checkedBranches names the Composer branches checked by hand (format 1.4),
+// with the last day of each review.
+func checkedBranches(inv *model.Inventory) []string {
+	if !inv.HasBranchReview() {
+		return nil
+	}
+	var out []string
+	for _, r := range inv.ComposerAdvisories.Undetermined {
+		if !r.CheckedByHand {
+			continue
+		}
+		name := r.Slug
+		if r.InstalledVersion != nil {
+			name += " " + *r.InstalledVersion
+		}
+		until := "no end date"
+		if r.Until != "" {
+			until = "until " + r.Until
+		}
+		out = append(out, report.Sanitize(name)+" ("+until+")")
+	}
+	return out
+}
+
 func optionalLockMissing(inv *model.Inventory) bool {
 	return slices.ContainsFunc(inv.Checks, func(c model.Check) bool {
 		return c.NoLockfile() && *c.Reason == model.ReasonOptionalNotFound
@@ -224,18 +251,8 @@ func whyExtended(inv *model.Inventory, more int) string {
 	if inv.Rematched {
 		return "it records a new comparison of a saved inventory"
 	}
-	if inv.SchemaVersion == model.SchemaVersionCoverage {
-		why := "Cloud reads through 1.2. The client ID, activation states, WP-CLI list details and plugin coverage are not sent"
-		if len(inv.AdditionalAdvisories) > 0 {
-			why += ". WordPress datasets share one summary with the oldest dates and all notices. Extra WordPress reports stay local. Findings keep their sources and highest ratings"
-		}
-		if inv.HasBranchReview() {
-			why += ". Marks for branches checked by hand stay local"
-		}
-		return why
-	}
-	if inv.SchemaVersion == model.SchemaVersionSite {
-		return "Cloud reads through 1.2. The client ID and activation states are not sent"
+	if model.HasFieldsOf(inv.SchemaVersion, model.SchemaVersionSite) {
+		return whySite(inv)
 	}
 	var with []string
 	if inv.AcceptedFile {
@@ -282,6 +299,36 @@ func whyExtended(inv *model.Inventory, more int) string {
 		return why
 	default:
 		return why + ", and its findings have update_advice, which format 1.1 does not have"
+	}
+}
+
+// whySite says which options of the scan gave the report format 1.3 or 1.4.
+func whySite(inv *model.Inventory) string {
+	var with []string
+	if inv.Client != "" {
+		with = append(with, "--client")
+	}
+	if inv.WPCLI != nil || slices.ContainsFunc(inv.Plugins, func(p model.Plugin) bool { return p.Active != nil }) ||
+		slices.ContainsFunc(inv.Themes, func(t model.Theme) bool { return t.Active != nil }) {
+		with = append(with, "--wp-cli")
+	}
+	if inv.PluginCoverage != nil {
+		with = append(with, "--plugin-coverage")
+	}
+	if len(inv.AdditionalAdvisories) > 0 {
+		with = append(with, "several WordPress datasets")
+	}
+	if inv.HasBranchReview() {
+		with = append(with, "a Composer branch checked by hand")
+	}
+	switch n := len(with); n {
+	case 0:
+		previous := model.SchemaVersions[slices.Index(model.SchemaVersions, inv.SchemaVersion)-1]
+		return "it holds details that format " + previous + " does not have"
+	case 1:
+		return "it was scanned with " + with[0]
+	default:
+		return "it was scanned with " + strings.Join(with[:n-1], ", ") + " and " + with[n-1]
 	}
 }
 
@@ -479,7 +526,7 @@ var (
 func (it *item) read(req request) {
 	l, err := load(it.path, req.remove)
 	if l.inv != nil {
-		it.label, it.scanner = l.label, l.inv.ScannerVersion
+		it.label, it.client, it.scanner = l.label, l.client, l.inv.ScannerVersion
 	}
 	if err != nil {
 		it.refuse(loadError(err), "")
@@ -487,7 +534,7 @@ func (it *item) read(req request) {
 	}
 	it.inv, it.hadList = l.inv, l.composer
 	it.aboutPackages, it.namePackages, it.because, it.advised = l.aboutPackages, l.namePackages, l.because, l.advised
-	it.unchecked, it.wasPartial = l.unchecked, l.wasPartial
+	it.unchecked, it.branches, it.wasPartial = l.unchecked, l.branches, l.wasPartial
 	it.active, it.inactive = l.active, l.inactive
 	it.sum, it.size = sha256.Sum256(l.body), len(l.body)
 	switch {

@@ -54,6 +54,9 @@ What to send:
   --remove-label       Leave out the label. If you gave the site none, scan-all
                        made it from directory names (bakery-public_html), so it
                        can be the name of a client or an account.
+  --remove-client      Leave out the client ID (format 1.3 and later). It is
+                       the name that --client gave the site in the scan, so
+                       it can be the name of a client.
   --remove-composer    Leave out the Composer packages: the list, the findings
                        about them, which of them could not be checked, and
                        their names in other findings. The report then says that
@@ -86,12 +89,11 @@ Preview:
   With --releases the full preview counts available updates and shows the age of
   the release data at scan time. The comparisons and file name are sent.
   A missing optional composer.lock is reported even with --remove-composer.
-  Cloud reads through format 1.2. The uploader leaves out the client ID,
-  activation states, WP-CLI list details and plugin coverage.
-  It sends 1.3 and 1.4 site scans as 1.2. Marks for branches checked by hand
-  stay local. With the packages included, the advisory check becomes partial.
-  Several WordPress files share one summary with the oldest dates and all
-  notices. Extra WordPress reports in also_reported stay local.
+  Formats 1.3 and 1.4 are sent as the scan wrote them, and need a FleetRune
+  Cloud that reads them. The full preview shows the client ID, counts the
+  activation states and the slugs without advisory records, and names the
+  WP-CLI list, each further WordPress dataset and the Composer branches
+  checked by hand with their end dates.
   Cloud has no site for a component scan. Upload a WordPress site scan instead.
 
 Sending:
@@ -152,21 +154,22 @@ entry files match, the full preview also gives the number of records
 in the upload. It counts advisory records to check by hand, including the
 IDs, severity, affected versions and fixes that would be sent.
 
-FleetRune Cloud accepts scans through 1.2. It has no site for a component
-scan, so the uploader refuses one. For 1.3 and 1.4 site scans it removes
-`client`, `plugin_coverage`, `wp_cli` and `checked_by_hand`, sets each plugin
-and theme's `active` to `null` and sends 1.2. A branch included without
-its mark makes the advisory check partial again. The full preview counts the original states. `--print-body` shows
-the result after removal.
-For several WordPress datasets the uploader [combines the metadata](../../guides/upload-to-cloud.md#report-formats)
-and removes extra WordPress entries in `also_reported`.
-Check the site label separately. It can name the same client.
+The uploader sends 1.3 and 1.4 site scans unchanged, with their format
+number, and needs a FleetRune Cloud that reads them. Cloud has no site for a
+component scan, so the uploader refuses one. The full preview shows the client
+ID, counts activation states and slugs without advisory records, and names the
+WP-CLI list, each further WordPress dataset and each Composer branch checked by
+hand with its end date ([report formats](../../guides/upload-to-cloud.md#report-formats)).
+`--remove-client` leaves out `client`. Check the site label separately. It can
+name the same client. An older Cloud refuses these formats with
+`schema_version` (exit 1). The uploader then says that this Cloud does not read
+the format yet and to contact support. It does not send an older format instead.
 
 A report that has reasons of accepted findings needs
 `--include-reasons` or `--remove-reasons`, and one that has a list of Composer packages
 needs `--include-composer` or `--remove-composer`. These options leave the format alone.
-1.0 cannot say that a finding is accepted and would show it as open. FleetRune Cloud
-takes original scans in 1.0, 1.1 and 1.2. The uploader refuses a report
+1.0 cannot say that a finding is accepted and would show it as open. The uploader
+sends original scans in 1.0 through 1.4. It refuses a report
 with `rematched: true` (exit 1). The message gives the comparison date and
 the collection date. Upload the original scan.
 

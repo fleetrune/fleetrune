@@ -173,13 +173,10 @@ months before comparing site labels. Briefs leave out the client ID and
 activation states. The matcher tracks slugs with no record only when asked.
 A rematch repeats that comparison. Activation list details stay with
 the collection. Briefs keep attribution from each dataset.
-The uploader refuses component scans. For sites it combines WordPress
-metadata into one summary and drops extra WordPress reports from
-`also_reported`. It leaves out coverage, activation list details and the
-mark and date of a Composer branch checked by hand. With packages
-included, the advisory check becomes partial again.
-The uploader removes the client ID and restores `active: null`
-for Cloud. The six checks and update advice still need 1.2.
+The uploader refuses component scans. It sends 1.3 and 1.4 site scans
+unchanged, with every WordPress dataset, coverage, activation list details
+and the branches checked by hand. `--remove-client` takes out the client ID,
+and `--remove-composer` takes the branches out with the packages.
 
 ## Rules and how they are enforced
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -810,11 +811,21 @@ func FuzzRedact(f *testing.F) {
 		inv.Client = "north"
 		inv.Plugins[0].Active, inv.Themes[0].Active = new(false), new(true)
 	}), true, true, true)
+	f.Add(composerSample(f, func(inv *model.Inventory) {
+		inv.ScannerVersion = "0.6.0"
+		inv.Extend14()
+		inv.Client = "north"
+		inv.WPCLI = &model.WPCLIMeta{File: "private.json", ExportedAt: inv.CollectedAt}
+		inv.AdditionalAdvisories = []model.AdvisoryMeta{{Source: "local", FetchedAt: "2026-12-14T00:00:00Z", Records: 1, Attribution: "x", Undetermined: []model.ComponentRef{}}}
+		inv.Findings[4].AlsoReported = append(inv.Findings[4].AlsoReported, model.OtherReport{ComponentType: "plugin", Slug: "contact-form-7", InstalledVersion: "5.3.1",
+			AdvisoryID: "LOCAL-1", Severity: "medium", Source: "local"})
+	}), true, true, true)
 	f.Add(advisedPackages(f, true), true, true, true)
 	f.Add(checkedSample(f, false, nil), true, true, true)
 	f.Add(checkedSample(f, true, nil), true, true, true)
 	f.Fuzz(func(t *testing.T, in []byte, label, composer, reasons bool) {
-		out, inv, err := Redact(in, Removal{Label: label, Composer: composer, Reasons: reasons})
+		// The client ID goes with the label, so that the seeds keep their form.
+		out, inv, err := Redact(in, Removal{Label: label, Client: label, Composer: composer, Reasons: reasons})
 		if err != nil {
 			if errors.Is(err, errRedact) {
 				t.Fatal("a valid report that cannot be redacted")
@@ -822,11 +833,11 @@ func FuzzRedact(f *testing.F) {
 			return
 		}
 		got := decode(t, out)
-		if got.SchemaVersion == "1.3" || got.Client != "" || !reflect.DeepEqual(got, inv) || label && got.Label != nil || composer && got.Composer != nil {
+		if got.SchemaVersion != decode(t, in).SchemaVersion || label && got.Client != "" || !reflect.DeepEqual(got, inv) || label && got.Label != nil || composer && got.Composer != nil {
 			t.Fatal("redaction incomplete")
 		}
 		for _, f := range got.Findings {
-			if composer && (f.ComponentType == model.ComponentComposer || len(f.AlsoReported) > 0) {
+			if composer && (f.ComponentType == model.ComponentComposer || f.ReportedByComposer()) {
 				t.Fatal("a package is left")
 			}
 			for _, a := range []*model.Acceptance{f.Accepted, f.ExpiredAcceptance, f.SuspendedAcceptance} {
@@ -864,68 +875,156 @@ func TestRedactInconsistentScan(t *testing.T) {
 	}
 }
 
+// The client ID is sent as it is, unless --remove-client leaves it out. Then
+// the member goes with one comma and the space before it, whatever its
+// spelling and place, and the format stays 1.3.
 func TestRedactClient(t *testing.T) {
 	original := strings.Replace(string(advisedSample(t, nil)), `"schema_version": "1.2"`, `"schema_version": "1.3"`, 1)
-	for _, data := range []string{
-		strings.Replace(original, "{", `{"client":"private-team",`, 1),
-		strings.Replace(original, `"label":`, `"clie\u006et":"private-team","label":`, 1),
-		strings.TrimSuffix(strings.TrimSpace(original), "}") + `,"client":"private-team"}`,
+	end := strings.TrimSuffix(strings.TrimSpace(original), "}")
+	label := func(before string) string { return strings.Replace(original, ",\n  \"label\":", before+`"label":`, 1) }
+	for _, c := range []struct{ data, without string }{
+		{strings.Replace(original, "{", `{"client":"private-team",`, 1), original},
+		{strings.Replace(original, `"label":`, `"clie\u006et":"private-team","label":`, 1), label(",")},
+		{end + `,"client":"private-team"}`, strings.TrimSpace(end) + `}`},
+		{strings.Replace(original, `"label":`, `"client" : "private-team" ,"label":`, 1), label(" ,")},
 	} {
-		for _, remove := range []bool{false, true} {
-			out, _, err := Redact([]byte(data), Removal{Label: remove})
-			if err != nil || strings.Contains(string(out), "private-team") {
-				t.Fatalf("client in upload or error: %v", err)
+		for _, label := range []bool{false, true} {
+			out, inv, err := Redact([]byte(c.data), Removal{Label: label})
+			if err != nil || inv.Client != "private-team" || inv.SchemaVersion != "1.3" || !label && string(out) != c.data {
+				t.Fatalf("client not sent as it is: %v\n%s", err, out)
+			}
+			out, inv, err = Redact([]byte(c.data), Removal{Label: label, Client: true})
+			if err != nil || strings.Contains(string(out), "private-team") || inv.Client != "" || inv.SchemaVersion != "1.3" || label == (inv.Label != nil) {
+				t.Fatalf("client in upload or error: %v\n%s", err, out)
+			}
+			if !label && string(out) != c.without {
+				t.Errorf("more than the client changed:\n%s", out)
 			}
 		}
 	}
+	// Nothing to remove: every byte stays.
+	out, _, err := Redact([]byte(original), Removal{Client: true})
+	if err != nil || string(out) != original {
+		t.Fatalf("%v\n%s", err, out)
+	}
 }
 
-func TestRedact13(t *testing.T) {
-	original := advisedSample(t, nil)
-	for _, client := range []string{"", "private-team"} {
-		inv := decode(t, original)
-		inv.SchemaVersion, inv.Client = "1.3", client
-		inv.Plugins[0].Active = new(false)
-		data, err := report.MarshalJSON(inv)
-		if err != nil {
-			t.Fatal(err)
+// siteSample is advisedSample in format 1.3 or 1.4, with a client ID and
+// known states, and in 1.4 a saved WP-CLI list and coverage.
+func siteSample(t *testing.T, version string, edit func(*model.Inventory)) []byte {
+	return advisedSample(t, func(inv *model.Inventory) {
+		inv.ScannerVersion = "0.6.0"
+		inv.Extend13()
+		inv.Client = "private-team"
+		inv.Plugins[0].Active, inv.Plugins[1].Active, inv.Themes[0].Active = new(false), new(true), new(true)
+		if version == model.SchemaVersionCoverage {
+			inv.Extend14()
+			inv.WPCLI = &model.WPCLIMeta{File: "private-list.json", ExportedAt: "2026-12-15T08:00:00Z", Unmatched: 1, Warning: model.Str(model.WPCLIUnmatched)}
+			inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"example-booking"}, Themes: []string{"storefront"}}
 		}
-		for _, r := range []Removal{{}, {Label: true, Composer: true, Reasons: true}} {
-			want, _, err := Redact(original, r)
+		if edit != nil {
+			edit(inv)
+		}
+	})
+}
+
+// Formats 1.3 and 1.4 are sent with their own version and every field. Each
+// removal does what it does to the same report in 1.2, and nothing else.
+func TestRedactSendsFormats13And14(t *testing.T) {
+	removals := []Removal{{}, {Label: true}, {Client: true}, {Reasons: true}, {Composer: true}, {Label: true, Client: true, Composer: true, Reasons: true}}
+	for _, version := range []string{model.SchemaVersionSite, model.SchemaVersionCoverage} {
+		in := siteSample(t, version, nil)
+		original := decode(t, in)
+		for _, r := range removals {
+			out, got, err := Redact(in, r)
+			if err != nil {
+				t.Fatalf("%s %+v: %v", version, r, err)
+			}
+			if r == (Removal{}) && !bytes.Equal(out, in) {
+				t.Errorf("%s: bytes changed without a removal", version)
+			}
+			// The same removal from the same report in 1.2.
+			old := *original
+			old.SchemaVersion, old.Client, old.WPCLI, old.PluginCoverage = model.SchemaVersionAdvice, "", nil, nil
+			old.Plugins, old.Themes = slicesWithoutActivation(original.Plugins), themesWithoutActivation(original.Themes)
+			oldBytes, err := report.MarshalJSON(&old)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, got, err := Redact(data, r)
-			if err != nil || got.SchemaVersion != "1.2" || !bytes.Equal(out, want) {
-				t.Fatalf("client %q, %+v: %v\n%s", client, r, err, out)
+			_, want, err := Redact(oldBytes, Removal{Label: r.Label, Composer: r.Composer, Reasons: r.Reasons})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want.SchemaVersion, want.WPCLI, want.PluginCoverage = version, original.WPCLI, original.PluginCoverage
+			want.Plugins, want.Themes = original.Plugins, original.Themes
+			if !r.Client {
+				want.Client = original.Client
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s %+v: not the removal of 1.2:\n%s", version, r, out)
+			}
+			for _, kept := range []string{`"schema_version": "` + version + `"`, `"active": false`, `"active": true`} {
+				if !bytes.Contains(out, []byte(kept)) {
+					t.Errorf("%s %+v: lacks %s", version, r, kept)
+				}
+			}
+			if version == model.SchemaVersionCoverage && (!bytes.Contains(out, []byte(`"private-list.json"`)) || !bytes.Contains(out, []byte(`"plugin_coverage"`))) {
+				t.Errorf("%s %+v: list details or coverage left out:\n%s", version, r, out)
+			}
+			if bytes.Contains(out, []byte("private-team")) == r.Client {
+				t.Errorf("%s %+v: client ID", version, r)
 			}
 		}
 	}
 }
 
+func slicesWithoutActivation(in []model.Plugin) []model.Plugin {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Active = nil
+	}
+	return out
+}
+
+func themesWithoutActivation(in []model.Theme) []model.Theme {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Active = nil
+	}
+	return out
+}
+
+// The fields of 1.4 are sent wherever they are and however their keys are
+// spelled. Only --remove-client takes one of them away.
 func TestRedact14(t *testing.T) {
-	original := string(advisedSample(t, nil))
+	original := strings.Replace(string(advisedSample(t, nil)), `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1)
 	local := `"client":"north","wp_cli":{"file":"private.json","exported_at":"2026-12-01T10:00:00Z","unmatched":1,"warning":"unmatched","stale":true},"plugin_coverage":{"plugins":[],"themes":[]}`
 	client, lists, _ := strings.Cut(local, ",")
 	escaped := strings.Replace(lists, "wp_cli", `wp_\u0063li`, 1)
-	for _, doc := range []string{
-		strings.Replace(strings.Replace(original, "{", "{"+client+",", 1), "\n}", ","+escaped+"\n}", 1),
-		strings.Replace(original, "{", "{"+local+",", 1),
-		strings.Replace(original, `"schema_version": "1.2"`, `"schema_version": "1.2",`+local, 1),
-		strings.Replace(original, "\n}", ","+local+"\n}", 1),
+	for _, c := range []struct{ doc, without string }{
+		{strings.Replace(strings.Replace(original, "{", "{"+client+",", 1), "\n}", ","+escaped+"\n}", 1), strings.Replace(original, "\n}", ","+escaped+"\n}", 1)},
+		{strings.Replace(original, "{", "{"+local+",", 1), strings.Replace(original, "{", "{"+lists+",", 1)},
+		{strings.Replace(original, `"schema_version": "1.4",`, `"schema_version": "1.4",`+local+",", 1), strings.Replace(original, `"schema_version": "1.4",`, `"schema_version": "1.4",`+lists+",", 1)},
+		{strings.Replace(original, "\n}", ","+local+"\n}", 1), strings.Replace(original, "\n}", ","+lists+"\n}", 1)},
 	} {
-		doc = strings.Replace(doc, `"schema_version": "1.2"`, `"schema_version": "1.4"`, 1)
-		out, inv, err := Redact([]byte(doc), Removal{})
-		if err != nil || inv.SchemaVersion != "1.2" || string(out) != original {
-			t.Errorf("redact 1.4: %v, original bytes restored: %v", err, string(out) == original)
+		out, inv, err := Redact([]byte(c.doc), Removal{})
+		if err != nil || inv.SchemaVersion != "1.4" || inv.Client != "north" || inv.WPCLI == nil || inv.PluginCoverage == nil || string(out) != c.doc {
+			t.Errorf("1.4 not sent as it is: %v\n%s", err, out)
+		}
+		out, inv, err = Redact([]byte(c.doc), Removal{Client: true})
+		if err != nil || inv.SchemaVersion != "1.4" || inv.Client != "" || inv.WPCLI == nil || string(out) != c.without {
+			t.Errorf("remove the client of 1.4: %v\n%s", err, out)
 		}
 	}
 }
 
+// A branch checked by hand is sent with its mark and end date. Without the
+// packages it goes with their dataset, and the advisory check says only how
+// the other components went.
 func TestRedactBranchReview(t *testing.T) {
 	for _, stale := range []bool{false, true} {
 		in := composerSample(t, func(inv *model.Inventory) {
-			inv.ScannerVersion = "0.5.0-dev"
+			inv.ScannerVersion = "0.6.0"
 			inv.Extend14()
 			inv.Client = "north"
 			inv.PluginCoverage = &model.PluginCoverage{Plugins: []string{"example-booking"}, Themes: []string{}}
@@ -942,42 +1041,89 @@ func TestRedactBranchReview(t *testing.T) {
 		})
 		dated := bytes.Replace(in, []byte(`"checked_by_hand": true`), []byte(`"checked_by_hand": true, "until": "2027-01-01"`), 1)
 		for _, data := range [][]byte{in, dated, bytes.Replace(in, []byte(`"checked_by_hand": true,`), []byte(`"checked_by_\u0068and": true,`), 1)} {
-			for _, remove := range []bool{false, true} {
-				out, inv, err := Redact(data, Removal{Composer: remove})
-				if err != nil || inv.SchemaVersion != "1.2" || inv.Client != "" || inv.WPCLI != nil || inv.PluginCoverage != nil || inv.HasBranchReview() {
-					t.Fatalf("remove %v: %v\n%s", remove, err, out)
-				}
-				if remove {
-					if inv.ComposerAdvisories != nil || inv.Status != model.StatusComplete {
-						t.Fatal(string(out))
-					}
-					continue
-				}
-				reason := model.ReasonUndetermined
-				if stale {
-					reason = model.ReasonMultipleReasons
-				}
-				if inv.Status != model.StatusPartial || inv.Checks[4].Status != "partial" || deref(inv.Checks[4].Reason) != reason ||
-					len(inv.ComposerAdvisories.Undetermined[0].Details) != 1 || inv.ComposerAdvisories.Attribution != "made-up source" {
-					t.Fatal(string(out))
-				}
+			out, inv, err := Redact(data, Removal{Label: true})
+			if err != nil || inv.SchemaVersion != "1.4" || !inv.HasBranchReview() || inv.Client != "north" || inv.WPCLI == nil || inv.PluginCoverage == nil {
+				t.Fatalf("branch review not sent: %v\n%s", err, out)
+			}
+			if bytes.Equal(data, dated) && inv.ComposerAdvisories.Undetermined[0].Until != "2027-01-01" {
+				t.Fatalf("end date not sent:\n%s", out)
+			}
+			if inv.Status != model.StatusComplete || !reflect.DeepEqual(inv.Checks, decode(t, data).Checks) {
+				t.Fatalf("checks changed:\n%s", out)
+			}
+			out, inv, err = Redact(data, Removal{Composer: true})
+			if err != nil || inv.SchemaVersion != "1.4" || inv.ComposerAdvisories != nil || inv.HasBranchReview() || inv.Status != model.StatusComplete ||
+				bytes.Contains(out, []byte("checked_by")) || bytes.Contains(out, []byte(`"until"`)) || inv.Client != "north" || inv.WPCLI == nil {
+				t.Fatalf("remove Composer: %v\n%s", err, out)
+			}
+			want := model.Check{ID: "advisories", Status: "ok", Skipped: []model.SkippedCount{}}
+			if stale {
+				want.Status, want.Reason = "stale", model.Str("stale_dataset")
+			}
+			if !reflect.DeepEqual(inv.Checks[4], want) {
+				t.Fatalf("advisory check %+v", inv.Checks[4])
 			}
 		}
 	}
 }
 
-func TestRedactSeveralDatasets(t *testing.T) {
-	in := sample(t, func(inv *model.Inventory) {
-		inv.ScannerVersion = "0.5.0-dev"
+// severalDatasets is composerSample in format 1.4 with a second WordPress
+// dataset. Its report of the plugin's vulnerability is in also_reported next
+// to the package's.
+func severalDatasets(t *testing.T, edit func(*model.Inventory)) []byte {
+	return composerSample(t, func(inv *model.Inventory) {
+		inv.ScannerVersion = "0.6.0"
 		inv.Extend14()
-		inv.Findings[0].CVE = model.Str("CVE-2026-1234")
+		inv.AdditionalAdvisories = []model.AdvisoryMeta{{Source: "local", FetchedAt: "2026-12-14T00:00:00Z", Records: 1, Attribution: "Local notices.", Undetermined: []model.ComponentRef{}}}
+		merged := &inv.Findings[4]
+		merged.AlsoReported = append(merged.AlsoReported, model.OtherReport{ComponentType: "plugin", Slug: "contact-form-7", InstalledVersion: "5.3.1",
+			AdvisoryID: "LOCAL-1", Severity: "medium", Source: "local"})
+		if edit != nil {
+			edit(inv)
+		}
 	})
-	doc := strings.Replace(string(in), `"advisories": {`, `"additional_advisories":[{"source":"local","fetched_at":"2026-10-01T00:00:00Z","feed_updated_at":null,"records":1,"stale":true,"attribution":"Local notices.","undetermined":[]}],"advisories": {`, 1)
-	doc = strings.Replace(doc, `"also_reported": []`, `"also_reported": [{"component_type":"plugin","slug":"contact-form-7","composer_group":null,"installed_version":"5.3.1","advisory_id":"LOCAL-1","severity":"medium","cvss":null,"fixed_version":null,"source":"local","reference":""}]`, 1)
-	for _, r := range []Removal{{}, {Composer: true}} {
-		out, inv, err := Redact([]byte(doc), r)
-		if err != nil || inv.SchemaVersion != "1.2" || bytes.Contains(out, []byte("additional_advisories")) || len(inv.Findings) != 1 || len(inv.Findings[0].AlsoReported) != 0 || !inv.Advisories.Stale || !strings.Contains(inv.Advisories.Attribution, "Local notices.") {
-			t.Errorf("%v: %s", err, out)
+}
+
+// Several WordPress datasets are sent as they are, with the reports of each.
+// Without Composer packages only the reports of packages go, and the advisory
+// check counts every WordPress dataset.
+func TestRedactSeveralDatasets(t *testing.T) {
+	staleLocal := func(inv *model.Inventory) {
+		inv.AdditionalAdvisories[0].Stale = true
+		inv.Checks[4].Reason = model.Str(model.ReasonMultipleReasons)
+	}
+	uncheckedLocal := func(inv *model.Inventory) {
+		inv.AdditionalAdvisories[0].Undetermined = []model.ComponentRef{{ComponentType: "plugin", Slug: "example-booking", EntryID: model.Str("example-booking/booking.php")}}
+	}
+	ratedLocally := func(inv *model.Inventory) {
+		inv.Findings[4].AlsoReported[1].Severity, inv.Findings[4].SeveritySource = "critical", model.Str("local")
+	}
+	for name, c := range map[string]struct {
+		edit         func(*model.Inventory)
+		check        model.Check
+		status       string
+		ratingSource *string
+	}{
+		"ok":                {nil, model.Check{ID: "advisories", Status: "ok"}, model.StatusComplete, nil},
+		"stale":             {staleLocal, model.Check{ID: "advisories", Status: "stale", Reason: model.Str("stale_dataset")}, model.StatusComplete, nil},
+		"to check by hand":  {uncheckedLocal, model.Check{ID: "advisories", Status: "partial", Reason: model.Str("undetermined")}, model.StatusPartial, nil},
+		"rated by the file": {ratedLocally, model.Check{ID: "advisories", Status: "ok"}, model.StatusComplete, model.Str("local")},
+	} {
+		in := severalDatasets(t, c.edit)
+		out, inv, err := Redact(in, Removal{})
+		if err != nil || !bytes.Equal(out, in) || len(inv.AdditionalAdvisories) != 1 || len(inv.Findings[4].AlsoReported) != 2 {
+			t.Fatalf("%s: not sent as it is: %v", name, err)
+		}
+		out, inv, err = Redact(in, Removal{Composer: true, Reasons: true})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		c.check.Skipped = []model.SkippedCount{}
+		merged := inv.Findings[1]
+		if inv.SchemaVersion != "1.4" || len(inv.AdditionalAdvisories) != 1 || inv.Advisories.Source != "wordfence" || len(inv.Findings) != 3 ||
+			len(merged.AlsoReported) != 1 || merged.AlsoReported[0].Source != "local" || merged.Severity != "critical" || !reflect.DeepEqual(merged.SeveritySource, c.ratingSource) ||
+			!reflect.DeepEqual(inv.Checks[4], c.check) || inv.Status != c.status || bytes.Contains(out, []byte("osv-packagist")) {
+			t.Errorf("%s: %+v %s\n%s", name, merged, inv.Status, out)
 		}
 	}
 }

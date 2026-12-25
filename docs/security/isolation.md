@@ -543,11 +543,11 @@ Reports can include the advisory IDs and affected versions to check
 by hand. Treat the output as private. Preview an upload outside the
 scanner with no token or destination. The preview needs no network
 access. Use `--details` in private to review package names and acceptance
-reasons. The preview can count activation states. The upload leaves
-them, the client ID, WP-CLI list details, saved coverage and branch
-reviews including their dates out. It refuses component scans.
-With several WordPress datasets, the upload includes notices from
-all of them. Check the combined summary with `--print-body` in private.
+reasons. The preview shows the client ID and counts activation states.
+The upload sends them, WP-CLI list details, saved coverage and branch
+reviews with their dates as the scan wrote them. `--remove-client` leaves
+out the client ID. It refuses component scans. With several WordPress
+datasets, the upload includes each of them. Check it with `--print-body` in private.
 Only `--send` contacts the service.
 
 - **The content of the output.** Isolation stops the scanner from writing or

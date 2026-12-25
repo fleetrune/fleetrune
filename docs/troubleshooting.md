@@ -1330,11 +1330,11 @@ A preview needs no `--url` and opens no connection.
 **"a component scan has no site in FleetRune Cloud".** The uploader exits 1.
 Keep the repository report local. Scan the installed site for Cloud.
 
-**A complete scan looks partial in the preview.** Cloud reads through
-1.2. It cannot store a mark for a Composer branch checked by hand.
-With `--include-composer`, the records go with the package and count
-as undetermined. [Check the body](guides/upload-to-cloud.md#report-formats)
-in private.
+**"This FleetRune Cloud does not read report format 1.4 yet".** The service
+refused the format and stored nothing (exit 1). Ask support@fleetrune.com to have it updated.
+The uploader does not send the report in an older format instead.
+[Report formats](guides/upload-to-cloud.md#report-formats) lists what 1.3
+and 1.4 send.
 
 A report marked `rematched: true` is refused (exit 1). Upload the original
 scan. Cloud does not yet store rematched reports.

@@ -1205,15 +1205,11 @@ service that is not publicly available yet, sends nothing either until you add
 
 - one inventory with the [fields listed above](#output-field-by-field).
   The uploader refuses component scans. It sends 1.3 and 1.4 site scans
-  as 1.2. It combines the WordPress datasets into one summary with the
-  oldest dates and all distinct notices. Separate dates and extra
-  WordPress reports in `also_reported` stay local. Findings keep their
-  source and the highest rating. It removes `client`, `wp_cli`, `plugin_coverage`,
-  `checked_by_hand` and `until`. If the branch stays, the advisory check becomes
-  partial again. The uploader sets
-  `active` to `null` for every plugin and theme. The site label can also name a client
-  or an account. The label, the Composer packages with the findings about them, and the
-  reasons of accepted findings can be left out. The last two are not sent before you
+  unchanged: the client ID, each plugin and theme's `active` state, `wp_cli`,
+  `plugin_coverage`, every WordPress dataset with its reports in
+  `also_reported`, and `checked_by_hand` with `until`. The site label can also
+  name a client or an account. The label, the client ID, the Composer packages with
+  the findings about them, and the reasons of accepted findings can be left out. The last two are not sent before you
   decide. The titles and links of findings come from the vulnerability data that you
   scanned with, and the marks of known exploited vulnerabilities from CISA's public list.
   The release comparison, requirements and release file name go with an inventory
