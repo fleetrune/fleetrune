@@ -8,7 +8,7 @@ weight: 40
 
 For the person who decides whether FleetRune may run on client servers.
 Every claim links to the code, test or document that backs it.
-FleetRune 0.6 is new and has had **no external security audit**;
+FleetRune 0.7 is new and has had **no external security audit**;
 what follows is the project's own analysis, so there is a
 [15-minute trial](#a-15-minute-trial) to check the main claims yourself.
 
@@ -68,8 +68,8 @@ For [releases](../guides/find-updates.md), the fetcher asks `api.wordpress.org`
 for core offers and pages of the public plugin and theme directories.
 It sends no site name, installed versions or list of components.
 
-An unreleased program on `next`, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
-service that is not publicly available yet. It takes inventories, not sites, shows
+A third program, `fleetrune-upload`, is needed only for FleetRune Cloud, a hosted
+service in a private pilot, by invitation. It takes inventories, not sites, shows
 what it would send, and sends nothing without `--send`
 ([threat model](threat-model.md#uploading-reports)).
 

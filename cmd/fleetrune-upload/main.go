@@ -37,7 +37,7 @@ const (
 const tokenEnv = "FLEETRUNE_CLOUD_TOKEN"
 
 const usage = `fleetrune-upload sends inventories written by fleetrune to FleetRune Cloud, a
-hosted service. The service is not publicly available yet.
+hosted service in a private pilot. Accounts are by invitation.
 
 Without --send it sends nothing: it checks the reports and shows what would be
 sent, and where. It never reads website files. The scanner, fleetrune, has no

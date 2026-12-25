@@ -1607,7 +1607,7 @@ func TestStandardLoggerIsSilent(t *testing.T) {
 }
 
 func TestHelpAndVersion(t *testing.T) {
-	want(t, exec(t, "--help"), 0, "Usage:", tokenEnv, "not publicly available")
+	want(t, exec(t, "--help"), 0, "Usage:", tokenEnv, "private pilot")
 	want(t, exec(t, "--version"), 0, "fleetrune-upload ")
 	want(t, exec(t), 2, "Usage:")
 }

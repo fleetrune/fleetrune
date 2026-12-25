@@ -21,7 +21,7 @@ This is the index for readers on GitHub. Start with
 | [Tutorial](start/tutorial.md) | A first inventory, a vulnerability report and a fleet summary |
 | [First night](start/first-night.md) | Run the nightly job twice on local folders and see what changed |
 | [Read a report](start/read-a-report.md) | What each part means, for people who did not run the scan |
-| [Upgrade](start/upgrade.md) | Replace an older version, what changed in 0.2, 0.3, 0.4, 0.5 and 0.6, or remove FleetRune |
+| [Upgrade](start/upgrade.md) | Replace an older version, what changed in 0.2, 0.3, 0.4, 0.5, 0.6 and 0.7, or remove FleetRune |
 
 ## Guides
 
@@ -46,7 +46,7 @@ This is the index for readers on GitHub. Start with
 | [Scan a snapshot](guides/scan-a-snapshot.md) | What to copy and how to add [plugin and theme activation](guides/scan-a-snapshot.md#plugin-and-theme-activation) |
 | [Run on a server](guides/run-on-a-server.md) | Scan in place, as the site's user |
 | [Bedrock and symlinks](guides/bedrock-and-symlinks.md) | Bedrock, and deploys with a `current` symlink |
-| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Build the unreleased uploader from `next` (service not publicly available yet) |
+| [Upload to FleetRune Cloud](guides/upload-to-cloud.md) | Preview and send reports you approve to the hosted service, also every night |
 
 ## Reference
 

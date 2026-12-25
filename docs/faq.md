@@ -61,7 +61,7 @@ telemetry, no update check, no DNS lookups. This is checked by tests and
 ([how](security/isolation.md#checking-it-yourself)). The second program,
 `fleetrune-advisories fetch`, connects to
 Wordfence, sending the API key, and to the public files of OSV and CISA if you ask for
-those sources. It sends nothing about your sites. A third program on `next`, for
+those sources. It sends nothing about your sites. A third program, `fleetrune-upload`, for
 [FleetRune Cloud](#is-there-a-hosted-version-or-dashboard), sends only what you have approved.
 
 ### Does it work without the advisory dataset?
@@ -325,7 +325,7 @@ not a security boundary.
 
 ### Does it run on Windows?
 
-Yes. [Build from `v0.6.0`](start/install.md#windows) with
+Yes. [Build from `v0.7.0`](start/install.md#windows) with
 `go build -trimpath -o bin/ ./cmd/...`. Run `scan` once per site on local NTFS. Give
 the path without links or junctions. There is no Windows download
 or `scan-all`. Use WSL or a Linux container for the released
@@ -408,7 +408,7 @@ Reports of security problems: [SECURITY.md](../SECURITY.md).
 
 ### Is there a hosted version or dashboard?
 
-FleetRune Cloud is not publicly available yet. During the pilot, accounts are by
-invitation: [FleetRune Cloud](cloud/_index.md). The [uploader](guides/upload-to-cloud.md)
-is only on `next`. No release includes it yet. It sends nothing until you tell
-it to. Everything else works without it, and the scanner stays offline.
+FleetRune Cloud is in a private pilot. Accounts are by invitation:
+[get access](cloud/get-access.md). The [uploader](guides/upload-to-cloud.md)
+is in the release since 0.7.0. It sends nothing until you tell it to.
+Everything else works without it, and the scanner stays offline.

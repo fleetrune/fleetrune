@@ -247,8 +247,8 @@ homebrew_casks:
     caveats: |
       fleetrune is offline and read-only. Two programs use the network:
       fleetrune-advisories downloads vulnerability data, and fleetrune-upload
-      sends reports, only with --send, to a hosted service that is not publicly
-      available yet. Verify releases with the steps in the
+      sends reports, only with --send, to FleetRune Cloud, a hosted service in
+      a private pilot. Verify releases with the steps in the
       release notes or scripts/verify-release.sh.
 
 changelog:

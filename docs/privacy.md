@@ -29,8 +29,8 @@ The service sees the fetcher's IP address and version. No site name,
 installed versions or component list go with the requests. The project
 receives no data from the scanner or fetcher.
 
-An unreleased program on `next`, `fleetrune-upload`, sends inventories to FleetRune Cloud, a hosted
-service that is not publicly available yet. It shows what it would send and sends
+A third program, `fleetrune-upload`, sends inventories to [FleetRune Cloud](cloud/_index.md), a hosted
+service in a private pilot, by invitation. It shows what it would send and sends
 nothing without `--send`
 ([what leaves your machine](security/data-collection.md#what-fleetrune-upload-sends)).
 

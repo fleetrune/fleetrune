@@ -1,7 +1,7 @@
 # Roadmap
 
-What each version contains, and what is planned. **Plans are plans:** nothing below
-"Planned" exists yet, dates are not promised, and priorities may change.
+What each version contains, and what is planned. **Plans are plans:** dates are not
+promised, and priorities may change.
 
 ## 0.1 (released)
 
@@ -232,23 +232,26 @@ version 1.1.
   when adding a decision without `--accept-exploited`. Use a saved
   inventory or local advisory and exploitation data.
 
-## In development
+## 0.7.0 (released)
 
-- [`fleetrune-upload`](../guides/upload-to-cloud.md) is in the repository on
-  `next`. It will ship when FleetRune Cloud opens to users. The hosted
-  service is not publicly available yet. The scanner gains no network access.
-  It sends inventory 1.3 and 1.4 unchanged to a Cloud that reads them.
+- [`fleetrune-upload`](../guides/upload-to-cloud.md) ships in the release
+  archives and the Homebrew cask, for [FleetRune Cloud](../cloud/_index.md),
+  a hosted service in a private pilot, by invitation. The scanner gains no
+  network access. The uploader sends nothing without `--send`.
+- It sends inventory 1.3 and 1.4 unchanged, and FleetRune Cloud reads them.
+  `--remove-client` leaves out the client ID. Component scans and rematches
+  are refused.
 - Preview an upload before filling in the site IDs or address. Upload only
   original scans. The uploader sends update advice with the findings.
 - The [full preview](../guides/upload-to-cloud.md#available-updates) (`--details`)
   counts updates for core, plugins and themes. It shows the age of the
   release data, marks stale data and names a missing optional lockfile.
   It counts core files outside the read rules, too large or not read.
-
-## Planned
-
-- FleetRune Cloud will read inventory 1.3 and 1.4. The uploader on `next`
-  already sends them unchanged.
+- [`upload-nightly.sh`](../guides/upload-to-cloud.md#6-run-it-every-night)
+  runs the nightly job and sends what it has just reported.
+- A [Cloud user guide](../cloud/_index.md): access and two-step login,
+  workspace setup, uploads, findings, client reports, the audit log and
+  what Cloud stores.
 
 ## Non-goals
 

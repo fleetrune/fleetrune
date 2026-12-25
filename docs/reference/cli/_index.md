@@ -11,8 +11,8 @@ pages is the output of the programs themselves. The examples run from the root
 of a clone, against the made-up sites in `testdata/`. The commands that you need most are on one
 page in the [cheat sheet](../cheat-sheet.md).
 
-Build `fleetrune-upload` from `next`. No release includes it yet.
-FleetRune Cloud is not publicly available yet.
+`fleetrune-upload` is in the release since 0.7.0. FleetRune Cloud is in a
+private pilot, by invitation ([get access](../../cloud/get-access.md)).
 
 ## Commands
 
@@ -34,7 +34,7 @@ FleetRune Cloud is not publicly available yet.
 | [`fleetrune-advisories fetch`](fleetrune-advisories.md) | Download from one or more sources, write a file for each | network, the `--out` file or `--out-dir` |
 | [`fleetrune-advisories convert`](fleetrune-advisories.md) | Normalize a feed file you already have | `--in`, `--out` |
 | [`fleetrune-advisories inspect FILE`](fleetrune-advisories.md) | Validate and summarize a dataset | that file |
-| [`fleetrune-upload DIR`](fleetrune-upload.md) | Show what would be sent to FleetRune Cloud (not publicly available yet) | the inventories, the sites file |
+| [`fleetrune-upload DIR`](fleetrune-upload.md) | Show what would be sent to FleetRune Cloud | the inventories, the sites file |
 | [`fleetrune-upload DIR --send`](fleetrune-upload.md) | Send the approved inventories | the same, the token, network |
 
 `fleetrune` with no arguments prints this overview and exits 0, as

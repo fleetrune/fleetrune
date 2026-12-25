@@ -11,7 +11,7 @@ disableHugoGeneratorInject = true
 # The release that the documentation describes. Change it here only, then run
 # `make docs-gen`, which writes it into the commands and samples of the pages
 # and the CI templates. The header of the site shows the first two numbers.
-release = "0.6.0"
+release = "0.7.0"
 repo = "https://github.com/fleetrune/fleetrune"
 # Links to files in the repository point at this ref. On a release branch, set
 # it to the tag (or HUGO_PARAMS_REF=v0.1.0 in the environment).

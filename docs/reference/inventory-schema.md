@@ -911,7 +911,7 @@ stay `null`. Without the input every state stays `null`. In 0.5.0 the option alo
 the states. There is no new check. Findings and severity are unchanged.
 
 [Briefs](brief-and-answer.md) leave out both the client ID and activation.
-The unreleased [uploader](../guides/upload-to-cloud.md#report-formats) on `next` sends
+The [uploader](../guides/upload-to-cloud.md#report-formats) sends
 both unchanged. `--remove-client` leaves out `client`.
 
 ## What 1.4 adds
@@ -1206,7 +1206,7 @@ exit code 0. Only the attribution string is shortened:
 ```json
 {
   "schema_version": "1.0",
-  "scanner_version": "0.6.0",
+  "scanner_version": "0.7.0",
   "collected_at": "2026-12-15T05:28:19Z",
   "label": "Acme Ltd",
   "status": "complete",

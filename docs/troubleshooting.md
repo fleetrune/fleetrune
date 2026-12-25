@@ -122,7 +122,7 @@ also works; the scan reads only the fixed WordPress paths.
 
 In the [component workflow](guides/ci.md#theme-and-plugin-repositories),
 set `COMPONENT_SLUG` to override the header. For “Set FLEETRUNE_REF”
-or “Choose a FleetRune build”, set `FLEETRUNE_REF` to `v0.6.0` in the
+or “Choose a FleetRune build”, set `FLEETRUNE_REF` to `v0.7.0` in the
 workflow. Check that `fleetrune scan --list-data-fields` lists
 `wordpress.slug_source` and `fleetrune scan --list-checks` lists `slug_guess`.
 For “Not checked”, check the fetch log, key and daily cache. If the
@@ -1320,8 +1320,8 @@ tried, the good ones are written, the others keep their old file, and the exit c
 
 ## fleetrune-upload
 
-Build `fleetrune-upload` from `next`. No release includes it yet.
-FleetRune Cloud is not publicly available yet.
+`fleetrune-upload` is in the release since 0.7.0. FleetRune Cloud is in a
+private pilot, by invitation ([get access](cloud/get-access.md)).
 
 **SITE-ID in a preview.** The site is still a placeholder. Replace
 each one with the site's ID or mark the row `skip` before `--send`.
@@ -1380,7 +1380,7 @@ in the guide: [if something goes wrong](guides/upload-to-cloud.md#if-something-g
   exits before FleetRune has written everything. That is the write-failure
   check working; use `sed -n 1,20p`, which reads to the end, or ignore exit
   4 in that pipeline.
-- **A plain Go build reports version `0.6.0-dev`**. `make
+- **A plain Go build reports version `0.7.0-dev`**. `make
   build` in a Git clone uses `git describe` instead, for example
   `e3e34d2-dirty`, and `go install ...@VERSION` reports that version. Release
   builds set the version at link time.

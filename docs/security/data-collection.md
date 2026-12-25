@@ -1199,8 +1199,8 @@ more than the scripts copy. Never put the key in a snapshot.
 
 ## What fleetrune-upload sends
 
-The scanner sends nothing. `fleetrune-upload`, an unreleased program on `next` for a hosted
-service that is not publicly available yet, sends nothing either until you add
+The scanner sends nothing. `fleetrune-upload`, the program for FleetRune Cloud, a hosted
+service in a private pilot, sends nothing either until you add
 `--send`. Then each request holds:
 
 - one inventory with the [fields listed above](#output-field-by-field).

@@ -14,7 +14,7 @@
 # --no-composer-dev, and with --no-composer-dev and core checksums together,
 # and what fleetrune-upload sends of them. Format 1.3 with a client,
 # 1.4 with coverage, activation, a component or a Composer branch checked
-# by hand, and the 1.2 reports sent to Cloud.
+# by hand, and the 1.3 and 1.4 reports sent to Cloud unchanged.
 #
 # Negative controls: changed documents must be rejected.
 #
@@ -318,15 +318,12 @@ for name in ("theme", "plugin", "reviewed"):
         control(inv, "component without a header", result, lambda d: d.update(plugins=None, themes=None))
 combined = load(pathlib.Path(sys.argv[2]) / "combined.json")
 control(inv, "slug source on a site", combined, lambda d: d["wordpress"].update(slug_source="folder"))
+# fleetrune-upload sends 1.3 and 1.4 as the scan wrote them.
 sent = load(pathlib.Path(sys.argv[2]) / "upload-combined.json")
-cloud = Draft202012Validator(load("schemas/inventory-v1.2.json"), format_checker=checker)
-cloud.validate(sent)
+inv.validate(sent)
 extra, = combined["additional_advisories"]
-if (combined["schema_version"] != "1.4" or extra["source"] != "local" or "additional_advisories" in sent
-        or sent["advisories"]["source"] != "combined" or sent["advisories"]["fetched_at"] != extra["fetched_at"]
-        or sent["advisories"]["records"] != combined["advisories"]["records"] + extra["records"]
-        or extra["attribution"] not in sent["advisories"]["attribution"]):
-    sys.exit("schema-check: expected both WordPress datasets in the upload")
+if combined["schema_version"] != "1.4" or extra["source"] != "local" or sent != combined:
+    sys.exit("schema-check: expected the 1.4 scan with both WordPress datasets in the upload, unchanged")
 branch = combined["composer_advisories"]["undetermined"][0]
 if not branch["checked_by_hand"] or not combined["plugin_coverage"] or not combined["wp_cli"] or combined["client"] != "north":
     sys.exit("schema-check: expected saved coverage, a list, a client ID and a branch checked by hand")
@@ -334,10 +331,6 @@ control(inv, "invalid review date", combined, lambda d: d["composer_advisories"]
 control(inv, "date without review", combined, lambda d: d["composer_advisories"]["undetermined"][0].pop("checked_by_hand"))
 if branch.pop("until") != load(pathlib.Path(sys.argv[6]) / "scan.json")["accepted"][0]["expires"]:
     sys.exit("schema-check: expected the last day of the review")
-branch.pop("checked_by_hand")
-if (sent["schema_version"] != "1.2" or sent["status"] != "partial" or sent["checks"][4]["reason"] != "undetermined"
-        or sent["composer_advisories"] != combined["composer_advisories"] or {"client", "wp_cli", "plugin_coverage"}.intersection(sent)):
-    sys.exit("schema-check: unexpected change in upload of a branch checked by hand")
 component = load(pathlib.Path(sys.argv[2]) / "component-coverage.json")
 if component["wordpress"]["slug_source"] != "folder" or not component["wordpress"]["component"] or component["plugin_coverage"]["themes"] is not None:
     sys.exit("schema-check: expected plugin coverage for one component")
@@ -354,9 +347,9 @@ control(inv, "invalid extra data", several, lambda d: d["additional_advisories"]
 control(inv, "WordPress report without additional data", several, lambda d: d.pop("additional_advisories"))
 control(inv, "package group on a core report", several, lambda d: d["findings"][0]["also_reported"][0].update(composer_group="runtime"))
 sent = load(pathlib.Path(sys.argv[2]) / "upload-several.json")
-cloud.validate(sent)
-if sent["schema_version"] != "1.2" or "additional_advisories" in sent or len(sent["findings"]) != len(several["findings"]):
-    sys.exit("schema-check: bad upload of several datasets")
+inv.validate(sent)
+if sent != several:
+    sys.exit("schema-check: unexpected change in upload of several datasets")
 
 unchecked = load(pathlib.Path(sys.argv[2]) / "standard-advisories.json")
 def detail(d):
@@ -450,13 +443,7 @@ for path in pathlib.Path(sys.argv[2]).glob("*.json"):
 for name in ("activation", "client", "coverage", "grouped"):
     original = load(pathlib.Path(sys.argv[2]) / (name + ".json"))
     sent = load(pathlib.Path(sys.argv[2]) / ("upload-" + name + ".json"))
-    original.pop("client", None)
-    original.pop("wp_cli", None)
-    original.pop("plugin_coverage", None)
-    original["schema_version"] = "1.2"
-    for entry in original["plugins"] + original["themes"]:
-        entry["active"] = None
-    if sent != original:
+    if original["schema_version"] not in ("1.3", "1.4") or sent != original:
         sys.exit("schema-check: unexpected change in upload of " + name)
 for name in ("grouped", "grouped-rematch"):
     report = load(pathlib.Path(sys.argv[2]) / (name + ".json"))

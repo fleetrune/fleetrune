@@ -86,8 +86,8 @@ the page with the details. For `jq` over saved results, see the
 
 ## Upload to FleetRune Cloud
 
-Build `fleetrune-upload` from `next`. No release includes it yet.
-FleetRune Cloud is not publicly available yet.
+`fleetrune-upload` is in the release since 0.7.0. FleetRune Cloud is in a
+private pilot, by invitation ([get access](../cloud/get-access.md)).
 
 Use original scans and your [site list](../guides/upload-to-cloud.md).
 Set `URL` to the service address. Review the preview before sending.

@@ -11,11 +11,11 @@ FleetRune cannot detect malware or prove that a site is safe.
 ## Install
 
 On Linux or macOS, use Git and Go 1.26 or newer for the examples below.
-Start in a clone of `v0.6.0` for the sample sites, scripts and both programs.
+Start in a clone of `v0.7.0` for the sample sites, scripts and programs.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.6.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.7.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -24,11 +24,12 @@ CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
 export PATH="$PWD/bin:$PATH"
 ```
 
-This builds the scanner `fleetrune` and the fetcher `fleetrune-advisories`.
+This builds the scanner `fleetrune`, the fetcher `fleetrune-advisories` and
+the [upload tool](docs/guides/upload-to-cloud.md) `fleetrune-upload` for FleetRune Cloud.
 The [install guide](docs/start/install.md)
 also covers Homebrew, [signed downloads](docs/security/verify-a-release.md),
 containers and [Windows](docs/start/install.md#windows).
-See [what changed in 0.6](docs/start/upgrade.md#from-05-to-06).
+See [what changed in 0.7](docs/start/upgrade.md#from-06-to-07).
 
 <a id="try-it-with-sample-sites"></a>
 
@@ -96,7 +97,7 @@ then [schedule the fetch and scan](docs/guides/schedule.md).
 
 ## Documentation
 
-FleetRune is early software (0.6). It has had no external security audit.
+FleetRune is early software (0.7). It has had no external security audit.
 Before running it on a production server, read the [security overview](docs/security/_index.md)
 and [threat model](docs/security/threat-model.md).
 
@@ -112,8 +113,9 @@ and [threat model](docs/security/threat-model.md).
 | Get help | [All documentation](docs/README.md), [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md) |
 | Contribute | [Contributing](CONTRIBUTING.md), [roadmap](docs/contributing/roadmap.md), [changelog](CHANGELOG.md), [report a vulnerability](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md) |
 
-The [upload tool](docs/guides/upload-to-cloud.md) is in the repository on
-`next`. No release includes it yet. FleetRune Cloud is not publicly available yet.
+[FleetRune Cloud](docs/cloud/_index.md), the hosted service, is in a private pilot, by
+invitation ([get access](docs/cloud/get-access.md)). The [upload tool](docs/guides/upload-to-cloud.md)
+sends it the reports you approve. Nothing else in FleetRune needs the service.
 
 ## Licence
 

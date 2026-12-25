@@ -7,8 +7,9 @@ weight: 10
 # Install
 
 `fleetrune` scans and reports without network access. `fleetrune-advisories`
-downloads vulnerability and release data.
-Each is one static binary with no background process.
+downloads vulnerability and release data. `fleetrune-upload` sends reports
+you approve to [FleetRune Cloud](#the-program-for-fleetrune-cloud), and only
+then. Each is one static binary with no background process.
 
 | You have | Use |
 | --- | --- |
@@ -46,7 +47,7 @@ Set the version and your platform: `linux_amd64`, `linux_arm64`,
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-VERSION=0.6.0
+VERSION=0.7.0
 PLATFORM=linux_amd64
 URL="https://github.com/fleetrune/fleetrune/releases/download/v$VERSION"
 curl -fL --remote-name-all "$URL/fleetrune_${VERSION}_$PLATFORM.tar.gz" "$URL/checksums.txt" "$URL/checksums.txt.sigstore.json"
@@ -72,8 +73,8 @@ Gatekeeper: [what to do](../security/verify-a-release.md#macos-gatekeeper).
 
 <!-- docs-check: skip (downloads modules) -->
 ```sh
-go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.6.0
-go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.6.0
+go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.7.0
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-advisories@v0.7.0
 ```
 
 This builds the programs from source into `$(go env GOPATH)/bin`. Go checks
@@ -85,7 +86,7 @@ or `examples/`. Get the samples for the same release with Git.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --depth 1 --branch v0.6.0 https://github.com/fleetrune/fleetrune.git
+git clone --depth 1 --branch v0.7.0 https://github.com/fleetrune/fleetrune.git
 ```
 
 Run the README and [tutorial](tutorial.md) commands from the `fleetrune`
@@ -98,7 +99,7 @@ release are in its `digests.txt`; this prints them in the form Docker uses:
 
 <!-- docs-check: skip (downloads a release) -->
 ```sh
-curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.6.0/digests.txt |
+curl -fsSL https://github.com/fleetrune/fleetrune/releases/download/v0.7.0/digests.txt |
   sed -n 's/^\([0-9a-f]*\)  \(.*\):[^:]*$/\2@sha256:\1/p' | sort -u
 ```
 
@@ -113,7 +114,7 @@ compiler is needed.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch v0.6.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.7.0 https://github.com/fleetrune/fleetrune.git
 cd fleetrune
 ```
 
@@ -124,15 +125,15 @@ export PATH="$PWD/bin:$PATH"
 
 ```console
 $ fleetrune --version
-fleetrune 0.6.0-dev (go1.27.5 darwin/arm64)
+fleetrune 0.7.0-dev (go1.27.5 darwin/arm64)
 $ fleetrune-advisories --version
-fleetrune-advisories 0.6.0-dev
+fleetrune-advisories 0.7.0-dev
 ```
 
-The build puts both programs in `bin/`. Keep the trailing slash.
+The build puts all three programs in `bin/`. Keep the trailing slash.
 Use the scripts from the same tag.
 See [what changed since 0.3](upgrade.md#from-03-to-04). A plain source build says
-`0.6.0-dev`. `make build` adds the version from Git.
+`0.7.0-dev`. `make build` adds the version from Git.
 See [building and testing](../contributing/build.md#build).
 To see which commit a binary was built from, run
 `go version -m bin/fleetrune`.
@@ -151,7 +152,7 @@ the scripts for [scheduled scans](../guides/schedule.md) and
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts"
 cd "$HOME/fleetrune/scripts"
-url="https://raw.githubusercontent.com/fleetrune/fleetrune/v0.6.0/examples"
+url="https://raw.githubusercontent.com/fleetrune/fleetrune/v0.7.0/examples"
 curl -fL --remote-name-all "$url"/{check-sites,nightly,notify,snapshot-rsync,snapshot-sftp,fetch-data,setup-collector}.sh "$url/collector.inc"
 chmod +x ./*.sh
 ```
@@ -210,7 +211,7 @@ In PowerShell, clone the release tag and build the programs.
 The sample has fixed dates. Leave out the long age limit for real sites.
 
 ```powershell
-git clone --branch v0.6.0 https://github.com/fleetrune/fleetrune.git
+git clone --branch v0.7.0 https://github.com/fleetrune/fleetrune.git
 Set-Location fleetrune
 $env:CGO_ENABLED = "0"
 go build -trimpath -o bin/ ./cmd/...
@@ -273,10 +274,31 @@ to the clone. Use your own paths and a fresh dataset. For
 
 ## The program for FleetRune Cloud
 
-`fleetrune-upload` and `upload-nightly.sh` are on `next` only. No release
-includes them yet. The 0.6.0 archives, container images and Homebrew cask
-have no uploader. FleetRune Cloud is not publicly available yet.
-[Build the uploader from source](../guides/upload-to-cloud.md).
+FleetRune Cloud is in a private pilot. Accounts are by invitation
+([get access](../cloud/get-access.md)). You need `fleetrune-upload` only for
+Cloud. It sends nothing without `--send`.
+
+Since 0.7.0 the release archives, the Homebrew cask and a build from source
+include `fleetrune-upload`. It has no container image. From a download,
+unpack it with the other programs:
+
+<!-- docs-check: skip (installs into system directories) -->
+```sh
+tar -xzf "fleetrune_${VERSION}_$PLATFORM.tar.gz" fleetrune-upload
+sudo install -m 0755 fleetrune-upload /usr/local/bin/
+fleetrune-upload --version
+```
+
+With Go:
+
+<!-- docs-check: skip (downloads modules) -->
+```sh
+go install github.com/fleetrune/fleetrune/cmd/fleetrune-upload@v0.7.0
+```
+
+Use the same release for all three programs, and take
+`examples/upload-nightly.sh` from the same tag. Then follow
+[Upload to FleetRune Cloud](../guides/upload-to-cloud.md).
 
 ## Next
 

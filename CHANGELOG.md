@@ -7,10 +7,18 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+The upload tool `fleetrune-upload` is in a release for the first time. It
+sends reports you approve to FleetRune Cloud, a hosted service in a
+private pilot, by invitation. The scanner still has no network code, and
+the inventory formats are those of 0.6.
+[What changes](docs/start/upgrade.md#from-06-to-07) when you upgrade.
+
 ### Added
 
-- **`fleetrune-upload`**, a separate program on `next`, sends results to FleetRune Cloud, a hosted
-  service that is **not publicly available yet**. It sends nothing without `--send`
+- **`fleetrune-upload`**, a separate program, sends results to FleetRune Cloud, a hosted
+  service in a private pilot ([get access](docs/cloud/get-access.md)). It sends nothing without `--send`
   ([guide](docs/guides/upload-to-cloud.md)). The scanner still has no network code.
   `upload-nightly.sh` runs `nightly.sh` and sends what it found.
 - `fleetrune-upload` previews each report in one or two lines. Use
@@ -36,15 +44,16 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
 - The token file for `fleetrune-upload` must belong to the job user or root
   with no group or other permissions, like the URL file for nightly alerts.
 - One build command for all three programs. Update FleetRune and
-  `fleetrune-upload` together on `next`.
-- When FleetRune Cloud opens, the release archives and the Homebrew cask
-  will hold three programs instead of two.
+  `fleetrune-upload` together.
+- The release archives and the Homebrew cask hold three programs instead
+  of two. The cask removes the quarantine mark from all three. The
+  uploader has no container image.
 - `fleetrune-upload` reads original scans through 1.4 and sends 1.3 and 1.4
   unchanged, with the client ID, activation states, WP-CLI list details,
   plugin coverage, every WordPress dataset and the Composer branches checked
-  by hand. They need a FleetRune Cloud that reads these formats. When an older
-  one refuses the format, the uploader says that this Cloud does not read it
-  yet and to contact support. It never sends an older format instead.
+  by hand. FleetRune Cloud reads these formats. When a Cloud that does not
+  read them yet refuses the format, the uploader says so and to contact
+  support. It never sends an older format instead.
   Cloud has no site for component scans. The uploader refuses them.
   Unknown fields still make a report invalid. The full preview counts the components that have `update_advice` (version
   numbers and a state, nothing else), sums up the core comparison in one line ("core files:
@@ -59,6 +68,13 @@ schema has its own version; see [compatibility policy](docs/reference/inventory-
   can describe"), not as an invalid report because of its first unknown field.
 - The full `fleetrune-upload` preview counts core files outside the read rules.
   It lists files that were too large separately from those not read.
+
+### Docs
+
+- A [FleetRune Cloud user guide](docs/cloud/_index.md) takes an agency from the
+  invitation to nightly uploads and a client report: access and two-step
+  login, workspace setup, uploads and what Cloud refuses, findings, client
+  reports, the audit log, export and deletion, and what Cloud stores.
 
 ## [0.6.0] - 2026-12-21
 
@@ -1115,7 +1131,8 @@ values starting with `-`, `/System/Volumes/Data`, chunked directory reads in
   `.fleetrune-*.tmp` file in `--out`.
 - No external security audit has been done.
 
-[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.6.0...main
+[Unreleased]: https://github.com/fleetrune/fleetrune/compare/v0.7.0...main
+[0.7.0]: https://github.com/fleetrune/fleetrune/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/fleetrune/fleetrune/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fleetrune/fleetrune/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fleetrune/fleetrune/compare/v0.3.1...v0.4.0

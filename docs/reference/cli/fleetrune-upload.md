@@ -6,10 +6,10 @@ weight: 60
 
 # fleetrune-upload
 
-Build `fleetrune-upload` from `next`. No release includes it yet.
+In the release since 0.7.0 ([install](../../start/install.md#the-program-for-fleetrune-cloud)).
 
-Sends inventories to FleetRune Cloud, a hosted service that is **not publicly
-available yet**. It shows what it would send and sends nothing without `--send`.
+Sends inventories to [FleetRune Cloud](../../cloud/_index.md), a hosted service in a
+private pilot, by invitation. It shows what it would send and sends nothing without `--send`.
 It never reads a site. Step by step:
 [upload to FleetRune Cloud](../../guides/upload-to-cloud.md).
 
@@ -17,7 +17,7 @@ It never reads a site. Step by step:
 
 ```text {class=flow}
 fleetrune-upload sends inventories written by fleetrune to FleetRune Cloud, a
-hosted service. The service is not publicly available yet.
+hosted service in a private pilot. Accounts are by invitation.
 
 Without --send it sends nothing: it checks the reports and shows what would be
 sent, and where. It never reads website files. The scanner, fleetrune, has no

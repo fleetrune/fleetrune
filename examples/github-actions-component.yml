@@ -16,7 +16,7 @@ on:
 env:
   # --- Settings ---------------------------------------------------------------
   # The release to build, or the full SHA of a commit you have reviewed.
-  FLEETRUNE_REF: v0.6.0
+  FLEETRUNE_REF: v0.7.0
   # The installed slug. Leave empty to read Text Domain from the header.
   COMPONENT_SLUG: ""
   SITE_DIR: .

@@ -10,9 +10,9 @@ its version in place of `0.1.0`.
 - [If a release goes wrong](#if-a-release-goes-wrong)
 - [Homebrew and macOS quarantine](#homebrew-and-macos-quarantine)
 
-The rehearsal on `next` includes `fleetrune-upload`. No release includes
-it yet. FleetRune Cloud is not publicly available yet. For 0.6.0, check
-only the scanner and fetcher in the archives and Homebrew cask.
+Since 0.7.0 every release includes `fleetrune-upload`, and the tag is cut
+from `next` with nothing taken out. Check all three programs in the archives
+and the Homebrew cask.
 
 ## Rehearsal
 
@@ -195,8 +195,8 @@ scripts/verify-release.sh v0.1.0-rc.1 --image ghcr.io/fleetrune/advisories@sha25
 - [ ] Tag `v0.1.0` on the verified commit and repeat steps 4 and 5. Then:
       `latest` and `0.1` image tags exist, and the cask was pushed to the tap.
 - [ ] On a Mac without FleetRune: `brew install fleetrune/tap/fleetrune`,
-      then `fleetrune --version` and `fleetrune-advisories --version`.
-      Check `fleetrune-upload --version` once the cask includes it.
+      then `fleetrune --version`, `fleetrune-advisories --version` and
+      `fleetrune-upload --version`.
 - [ ] `go install github.com/fleetrune/fleetrune/cmd/fleetrune@v0.1.0` works,
       and the CI examples run with `FLEETRUNE_REF: v0.1.0`.
 - [ ] Merge the documentation change of step 3.
@@ -215,12 +215,12 @@ first.
 what a cask downloads with `com.apple.quarantine`. macOS Gatekeeper then
 refuses to run programs that are not signed with an Apple Developer ID and
 notarized, and ours are neither. So the cask runs `xattr -dr
-com.apple.quarantine` on the two installed binaries. What this means:
+com.apple.quarantine` on the three installed binaries. What this means:
 
 - It happens after Homebrew has checked the archive against the SHA-256 in
   the cask. That detects a changed download, not a malicious cask: whoever
   can write to the tap decides both.
-- Gatekeeper and Apple's notarization scan do not apply to these two files.
+- Gatekeeper and Apple's notarization scan do not apply to these three files.
   Nothing else on the system is changed.
 - Users who prefer not to rely on it can verify the archive's signature and
   install it by hand ([Verify a release](../security/verify-a-release.md)), or

@@ -6,9 +6,9 @@ weight: 50
 
 # FleetRune Cloud
 
-**FleetRune Cloud is not publicly available yet.** During the pilot an account
-comes only from an invitation. These pages are for agencies that have one. The
-address is `https://cloud.fleetrune.com`.
+**FleetRune Cloud is in a private pilot.** During the pilot an account
+comes only from an invitation ([get access](get-access.md)). These pages are for
+agencies that have one. The address is `https://cloud.fleetrune.com`.
 
 Cloud keeps the reports that your own machines make with the scanner and shows
 them per client and site: the history of each site, the findings with your

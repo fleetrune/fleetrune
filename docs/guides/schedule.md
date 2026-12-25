@@ -241,8 +241,8 @@ Fix the copy and check the site again. It may have changed since that scan.
 
 Each report goes to a new `DIR/rematch.XXXXXXXX/LABEL.json`. The mail
 gives the path. Only scans go into the daily inventories, the next
-comparison. The unreleased [upload job](upload-to-cloud.md#6-run-it-every-night)
-on `next` also skips rematches.
+comparison. The [upload job](upload-to-cloud.md#6-run-it-every-night)
+for FleetRune Cloud also skips rematches.
 Until a new scan, the same advisory can therefore appear again.
 Set `REMATCH_FAILED=0` to report the failed copy alone. The default is
 `1`. With `ALERT_ON=updates`, the script saves the rematch but leaves it
@@ -329,7 +329,7 @@ timer below is for local sites.
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` with your
 list and the [scripts](../start/install.md#get-the-example-scripts).
-Copy all the scripts from the same `v0.6.0` checkout as the programs.
+Copy all the scripts from the same `v0.7.0` checkout as the programs.
 
 ```sh
 mkdir -p -m 700 "$HOME/fleetrune" "$HOME/fleetrune/scripts" "$HOME/fleetrune/data"
@@ -663,7 +663,7 @@ same two jobs, each with only the access it needs:
 
 Install the programs in `/usr/local/bin` first ([install](../start/install.md)). The unit
 files and scripts are not in the release archives: run this in a
-[clone of the repository](../start/install.md#build-from-source) on `v0.6.0`. On a client's server, see
+[clone of the repository](../start/install.md#build-from-source) on `v0.7.0`. On a client's server, see
 [below](#on-a-clients-server) what to leave out.
 
 <!-- docs-check: skip (installs system files; needs root and a Linux host) -->

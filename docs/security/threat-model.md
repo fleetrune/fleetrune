@@ -7,7 +7,7 @@ weight: 40
 # Threat model
 
 What FleetRune protects, against whom, how, which tests show it, and what
-is left over. FleetRune 0.6 is new and has had **no external
+is left over. FleetRune 0.7 is new and has had **no external
 security audit**. An internal adversarial test pass before 0.1.0 found no
 critical or high problems, one medium, seven low and six informational, all
 since fixed or accepted as described below. Its test
@@ -83,7 +83,7 @@ where the name alone is ambiguous.
 5. **Your machine ↔ hosted service.** `fleetrune-upload` is a third binary with
    its own credential, the token. Only reports you approved cross, and only with
    `--send`. What comes back is untrusted: it is bounded, cleaned and shown, and
-   never decides what is sent or where. The service is not publicly available yet.
+   never decides what is sent or where. The service is in a private pilot.
 6. **Site server ↔ collection machine.** SSH and rsync run outside the scanner.
    The server enforces the key's rights. The scanner treats the copy as hostile like
    a live site. The [systemd example](../guides/collect.md#with-systemd) gives the

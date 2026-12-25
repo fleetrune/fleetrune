@@ -6,10 +6,10 @@ weight: 150
 
 # Upload to FleetRune Cloud
 
-**FleetRune Cloud, the hosted service, is not publicly available yet.** This
-page is for people who have been given access, and for everyone who wants to
-check beforehand what would leave their machine. Nothing else in FleetRune
-needs the service.
+**FleetRune Cloud, the hosted service, is in a private pilot.** Accounts are
+by invitation ([get access](../cloud/get-access.md)). This page is for people
+who have been given access, and for everyone who wants to check beforehand
+what would leave their machine. Nothing else in FleetRune needs the service.
 
 `fleetrune-upload` is a separate program. It sends inventories you already have
 from `fleetrune scan` or `fleetrune scan-all`, and it sends nothing until you
@@ -25,13 +25,15 @@ site again. Its `matched_at` and `matched_by` describe that comparison.
 No report marked `rematched: true` is sent. Other reports in the directory
 are handled as usual.
 
-No release includes `fleetrune-upload` yet. Build all three programs from
-the same commit on `next`. With Git and Go 1.26 or newer, start in a new folder.
+Since 0.7.0 the release archives and the Homebrew cask include
+`fleetrune-upload` ([install](../start/install.md#the-program-for-fleetrune-cloud)).
+Use the same release for all three programs. To build them from source, with
+Git and Go 1.26 or newer, start in a new folder.
 
 <!-- docs-check: skip (clones from the network) -->
 ```sh
-git clone --branch next https://github.com/fleetrune/fleetrune.git fleetrune-next
-cd fleetrune-next
+git clone --branch v0.7.0 https://github.com/fleetrune/fleetrune.git
+cd fleetrune
 ```
 
 ```sh
@@ -191,7 +193,7 @@ florist.json -> site 01jfz3k8r2x9q4m7v6c5b1n0tb
   WOULD NOT BE SENT: has a list of Composer packages, and nobody has decided whether to send it
     Add --include-composer or --remove-composer.
   label: florist (sent with the report)
-  scanned 2026-12-16 21:51 UTC by fleetrune 0.6.0-dev, complete
+  scanned 2026-12-16 21:51 UTC by fleetrune 0.7.0-dev, complete
   WordPress 6.6.2 (bedrock layout), 6 plugins, 1 theme
   11 Composer packages
   1 finding from the advisory source wordfence
@@ -500,7 +502,7 @@ exploited ones and the Composer packages that you choose to send.
 
 You need the [folder](../start/install.md#one-folder-for-everything) `~/fleetrune` as for
 `nightly.sh`. Copy `upload-nightly.sh`, `nightly.sh` and `check-sites.sh` from
-`examples/` in the same clone of `next` to `~/fleetrune/scripts/`.
+`examples/` of the same release as the programs to `~/fleetrune/scripts/`.
 Make `~/fleetrune/upload-list.txt` from the results of a day.
 
 <!-- docs-check: skip (your own results) -->

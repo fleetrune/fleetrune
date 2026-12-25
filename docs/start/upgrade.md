@@ -6,16 +6,9 @@ weight: 40
 
 # Upgrade and uninstall
 
-Upgrade the scanner and fetcher together.
+Upgrade the scanner, the fetcher and, if you use FleetRune Cloud, the
+[uploader](install.md#the-program-for-fleetrune-cloud) together.
 FleetRune has no database to migrate or background process to restart.
-
-The [uploader](install.md#the-program-for-fleetrune-cloud) is only on `next`.
-No release includes it yet. FleetRune Cloud is not publicly available yet.
-The [uploader](../guides/upload-to-cloud.md#report-formats) sends 1.3 and 1.4
-site scans unchanged, with the client ID, activation states, list details,
-plugin coverage and branches checked by hand. They need a FleetRune Cloud that
-reads 1.3 and 1.4. It refuses component scans. `--remove-client` leaves out the
-client ID. Check the label separately. It can name a client.
 
 Read [CHANGELOG.md](../../CHANGELOG.md) for output changes. With Homebrew,
 `brew upgrade fleetrune` replaces the installed programs.
@@ -34,7 +27,7 @@ unpack the new programs in a folder of their own and continue with step 2.
    [`make build`](../contributing/build.md#build) takes the version from
    `git describe` and drops the leading `v`. After a tag you can see a
    commit count and hash, as in `0.4.0-14-g98cf279`. Local changes can
-   add `-dirty`. Without Git information the default is `0.6.0-dev`,
+   add `-dirty`. Without Git information the default is `0.7.0-dev`,
    as for a plain `go build`.
 
 2. Replace each program where you use it. Upgrade the machines that read
@@ -64,6 +57,30 @@ unpack the new programs in a folder of their own and continue with step 2.
 
 To go back, put the old binaries in place again. Files written by the newer
 version may be refused by the older one (below).
+
+## From 0.6 to 0.7
+
+The inventory formats stay the same. FleetRune 0.7 reads and writes
+what 0.6 does, through [1.4](../reference/inventory-schema.md#what-14-adds),
+so 0.6 and 0.7 can read each other's inventories.
+
+The release archives and the Homebrew cask now hold a third program,
+[`fleetrune-upload`](install.md#the-program-for-fleetrune-cloud), for
+FleetRune Cloud. Cloud is in a private pilot, by invitation
+([get access](../cloud/get-access.md)). The uploader sends nothing without
+`--send`. If you do not use Cloud, you need not install it.
+`brew upgrade fleetrune` installs it with the other two.
+
+If you built the uploader from `next` before, replace it with the release.
+It now [sends 1.3 and 1.4](../guides/upload-to-cloud.md#report-formats) site
+scans unchanged, with the client ID, activation states, list details,
+plugin coverage and branches checked by hand. Earlier builds sent them as
+1.2 without these. `--remove-client` leaves out the client ID. Check the
+label separately. It can name a client. Run one upload without `--send`
+and read the preview before the next night. Component scans and rematches
+are still refused. Take `upload-nightly.sh` from the same tag.
+
+Set `FLEETRUNE_REF` to `v0.7.0` in the [CI templates](../guides/ci.md).
 
 ## From 0.5 to 0.6
 
@@ -297,11 +314,11 @@ fleetrune validate "$HOME/fleetrune-accepted.json"
 
 | File | Across versions |
 | --- | --- |
-| Saved inventories (`scan --format=json`, `scan-all`) | Read `schema_version`. [FleetRune 0.6](#from-05-to-06) reads through 1.4. [FleetRune 0.5](#from-04-to-05) reads through 1.3. FleetRune 0.4 reads [1.0, 1.1 and 1.2](../reference/inventory-schema.md). FleetRune 0.2 and 0.3 read through 1.1, and 0.1 reads only 1.0. Readers before 0.4 name the first unknown field, such as `missing_software` in 1.1 or `matched_at` or `release_data` in 1.2 ([mixed versions](#mixed-fleetrune-versions)). |
+| Saved inventories (`scan --format=json`, `scan-all`) | Read `schema_version`. [FleetRune 0.6](#from-05-to-06) and [0.7](#from-06-to-07) read through 1.4. [FleetRune 0.5](#from-04-to-05) reads through 1.3. FleetRune 0.4 reads [1.0, 1.1 and 1.2](../reference/inventory-schema.md). FleetRune 0.2 and 0.3 read through 1.1, and 0.1 reads only 1.0. Readers before 0.4 name the first unknown field, such as `missing_software` in 1.1 or `matched_at` or `release_data` in 1.2 ([mixed versions](#mixed-fleetrune-versions)). |
 | Inventories of 0.2.0 and earlier | Still read, but they can miss vulnerabilities of WordPress itself ([below](#scan-again-after-020)). `report`, the `fleet` commands and `fleet brief` say so for such a site. Scan again. |
 | Inventories from builds before 0.1.0 | Schema 1.0 was not frozen before the first release: required fields were added without a new number. Such files fail `fleetrune validate` and are skipped by `fleet`. Scan again. |
 | Datasets (`wordfence.json`, `osv-packagist.json`; `advisories.json` in 0.1) | Format `fleetrune-advisories` 1.x. Wordfence datasets are 1.0 in every version and can be used across them. The Composer dataset is 1.1, which FleetRune 0.1 refuses. Datasets written by earlier pre-release builds (with `fixed_version` instead of `fixed_versions`) are refused. There is nothing to convert: fetch a new one. |
-| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. FleetRune 0.4 through 0.6 read 1.0 and 1.1. A brief with `spellings` or `totals.notices` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
+| Briefs and answers (`fleet brief`, `fleet check-answer`) | 0.3.1 reads brief 1.0. FleetRune 0.4 through 0.7 read 1.0 and 1.1. A brief with `spellings` or `totals.notices` needs 1.1. Answers stay at 1.0. 0.2 has no command that reads them. |
 | `nightly.sh` memory (`reported/`) | Saved inventories, read by the `fleet diff` of the version that runs next. Keep it across an upgrade; [From 0.2 to 0.3](#from-02-to-03) says what the first run then shows. |
 | Text and Markdown reports | Plain files; nothing reads them back. Their wording can change between versions. |
 | Your scripts over the JSON | Ignore fields you do not know, and stop on another major `schema_version` ([compatibility policy](../reference/inventory-schema.md#compatibility-policy)). |
@@ -467,7 +484,7 @@ only where you told it to. The guides set up the parts below; skip what you neve
 
    <!-- docs-check: skip (removes system files; needs root and Docker) -->
    ```sh
-   sudo rm -f /usr/local/bin/fleetrune /usr/local/bin/fleetrune-advisories
+   sudo rm -f /usr/local/bin/fleetrune /usr/local/bin/fleetrune-advisories /usr/local/bin/fleetrune-upload
    sudo rm -rf /usr/local/share/fleetrune
    sudo userdel fleetrune
    docker image rm fleetrune:dev fleetrune-advisories:dev
@@ -476,8 +493,9 @@ only where you told it to. The guides set up the parts below; skip what you neve
    `/usr/local/share/fleetrune` holds the data on a server where you
    [scan in place](../guides/run-on-a-server.md); delete it there, with the program, and the folder
    `fleetrune-data` in the home of the account that copied it. Installed with Homebrew: `brew uninstall
-   fleetrune`. With `go install`: delete both programs from `$(go env GOPATH)/bin`. Published images:
-   `docker image ls 'ghcr.io/fleetrune/*'` lists them.
+   fleetrune`. With `go install`: delete the programs from `$(go env GOPATH)/bin`. Published images:
+   `docker image ls 'ghcr.io/fleetrune/*'` lists them. For FleetRune Cloud, delete the token file
+   `~/.config/fleetrune/cloud-token` and [revoke the collector](../cloud/set-up.md#revoke-a-collector).
 
 8. **CI jobs** made from `examples/github-actions.yml` or
    `examples/gitlab-ci.yml`, their cached dataset, and the variable `FLEETRUNE_ACCEPTED`.

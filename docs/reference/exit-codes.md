@@ -456,8 +456,8 @@ dates above gives 5 with or without that flag.
 
 ## fleetrune-upload
 
-Build `fleetrune-upload` from `next`. No release includes it yet.
-FleetRune Cloud is not publicly available yet.
+`fleetrune-upload` is in the release since 0.7.0. FleetRune Cloud is in a
+private pilot, by invitation ([get access](../cloud/get-access.md)).
 
 | Code | Meaning |
 | --- | --- |
